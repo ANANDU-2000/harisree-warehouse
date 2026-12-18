@@ -1,0 +1,322 @@
+/**
+ * Port of home/presentation/home_page.dart (owner dashboard). Staff never reach /home (route guard sends them to /staff/home),
+ * so the non-dashboard HomeQuickActionsGrid branch is not reachable here.
+ * Data: GET /reports/home-overview?compact&shell_bundle (one call: summary, unit totals, stock_in_hand, home_operational),
+ * GET /stock/opening/missing, GET /notifications?kind=reorder_request&unread_only.
+ */
+import { useQuery } from '@tanstack/react-query'
+import { clsx } from 'clsx'
+import {
+  BarChart3, Bell, Cloud, CloudOff, History, Package, PencilLine, QrCode, RefreshCw, RefreshCcw, Settings, ShoppingCart, Truck, TriangleAlert, Users,
+} from 'lucide-react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useNavigate } from 'react-router'
+import { canSeeMoney, roleLabel } from '@/auth/permissions'
+import { useBusinessId, useSession } from '@/auth/session'
+import { localWipDraft } from '@/features/purchase/domain/purchaseDraft'
+import type { HomeActivityItem } from './activityFeed'
+import { useHomeOverviewRaw } from './useHomeOverview'
+import { ActivityCompactRow, ActivityDetailSheet, PeriodFilterRow, activityTitle, useWarehouseActivity } from './activityUi'
+import { Button, Sheet, Skeleton, useBreakpoint } from '@/ui'
+import {
+  homeInr, openingStockMissing, parseHomeOverview, periodLabel, pipelineBuckets,
+  pipelinePending, refreshAgo, shortWarehouseName, unitsLine, unreadReorderRequests, useHomePeriod, warehouseCode,
+  type HomePeriod,
+} from './homeData'
+
+
+function useOnline() {
+  const [on, setOn] = useState(typeof navigator === 'undefined' ? true : navigator.onLine)
+  useEffect(() => {
+    const up = () => setOn(true), down = () => setOn(false)
+    window.addEventListener('online', up); window.addEventListener('offline', down)
+    return () => { window.removeEventListener('online', up); window.removeEventListener('offline', down) }
+  }, [])
+  return on
+}
+
+export default function HomePage() {
+  const bid = useBusinessId()
+  const business = useSession((s) => s.business)
+  const superAdmin = useSession((s) => s.profile?.is_super_admin ?? false)
+  const navigate = useNavigate()
+  const bp = useBreakpoint()
+  const online = useOnline()
+  const period = useHomePeriod((s) => s.period)
+  const showMoney = business ? canSeeMoney(business.role, superAdmin) : false
+
+  // 60s soft poll while visible (_setHomePollingActive); refetch on focus (resume refresh).
+  const overview = useHomeOverviewRaw(bid, { poll: true })
+  const dash = useMemo(() => (overview.data ? parseHomeOverview(overview.data) : undefined), [overview.data])
+  const opening = useQuery({ queryKey: ['home', bid, 'opening-missing'], queryFn: () => openingStockMissing(bid), enabled: !!bid && overview.isSuccess, staleTime: 120_000 })
+  const reorders = useQuery({ queryKey: ['home', bid, 'reorder-requests'], queryFn: () => unreadReorderRequests(bid), enabled: !!bid && overview.isSuccess, staleTime: 60_000 })
+  const [statusOpen, setStatusOpen] = useState(false)
+  const [, tick] = useState(0)
+  useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 30_000); return () => clearInterval(t) }, [])
+
+  const op = dash?.operational ?? null
+  const counts = op?.stockStatusCounts ?? {}
+  const low = (counts.low ?? 0) + (counts.critical ?? 0)
+  const out = counts.out ?? 0
+  const openingN = Number((opening.data as { missing_count?: unknown } | undefined)?.missing_count ?? 0) || 0
+  let pending = pipelinePending(op?.deliveryPipeline)
+  if (pending === 0) pending = dash?.pendingDeliveryCount ?? 0
+  const lowCount = low + out
+  const sh = dash?.stockInHand ?? null
+  const inv = sh ? unitsLine(sh) : ''
+  const failure = !!overview.error || !!dash?.degraded
+  const syncKind: 'live' | 'saved' | 'offline' = !online ? 'offline' : failure ? 'saved' : 'live'
+  const syncLabel = { live: 'Live', saved: 'Showing saved data', offline: 'Offline' }[syncKind]
+  const title = shortWarehouseName(business?.branding_title || business?.name || 'Warehouse')
+  const role = business ? roleLabel(business.role, superAdmin).toUpperCase() : 'OWNER'
+  const bell = op?.notificationsUnread ?? 0
+  const wip = bid ? localWipDraft(bid) : null
+  const retry = () => { void overview.refetch(); void opening.refetch(); void reorders.refetch() }
+
+  return (
+    <div className="mx-auto flex w-full max-w-[1100px] flex-col gap-3" data-testid="home-page">
+      {/* HomeCompactHeader */}
+      <header className="flex items-center gap-3">
+        <div className="grid size-11 shrink-0 place-items-center rounded-full bg-primary text-lg font-black text-white">{title.trim()[0]?.toUpperCase() ?? 'H'}</div>
+        <div className="min-w-0 flex-1">
+          <h1 className="truncate text-xl font-extrabold text-text">{title}</h1>
+          <p className="text-sm font-bold text-muted">{`${warehouseCode(bid)} · ${role}`}</p>
+        </div>
+        {bp !== 'desktop' && (
+          <>
+            <button type="button" aria-label="Notifications" onClick={() => void navigate('/notifications')} className="relative grid size-11 place-items-center rounded-full hover:bg-surface2">
+              <Bell className="size-6" />
+              {bell > 0 && <span className="absolute -top-0.5 -right-0.5 rounded-full bg-error px-1.5 text-xs font-bold text-white" data-testid="home-bell-count">{bell > 99 ? '99+' : bell}</span>}
+            </button>
+            <button type="button" aria-label="Settings" onClick={() => void navigate('/settings')} className="grid size-11 place-items-center rounded-full hover:bg-surface2"><Settings className="size-6" /></button>
+          </>
+        )}
+      </header>
+
+      {/* HomeLiveStatusBar */}
+      <div className="flex items-center gap-2 rounded-xl border-2 border-border bg-card px-3 py-1.5" data-testid="home-status-bar">
+        <button type="button" className="flex min-h-11 flex-1 items-center gap-2 text-left" onClick={() => setStatusOpen(true)}>
+          {syncKind === 'offline' ? <CloudOff className="size-5 text-error" /> : <Cloud className={clsx('size-5', syncKind === 'live' ? 'text-success' : 'text-warning')} />}
+          <span className="font-bold text-text">{syncLabel}</span>
+          <span className="text-sm text-muted">{`· Updated ${refreshAgo(overview.dataUpdatedAt || null)}`}</span>
+        </button>
+        {syncKind !== 'live' && <Button small variant="secondary" icon={<RefreshCw className="size-4" />} onClick={retry}>Retry</Button>}
+      </div>
+
+      {/* ResumePurchaseDraftBanner */}
+      {wip && (
+        <button type="button" data-testid="home-resume-draft" onClick={() => void navigate('/purchase/new?resumeDraft=true')}
+          className="flex items-center gap-3 rounded-xl border-2 border-primary-soft2 bg-primary-soft px-4 py-3 text-left">
+          <PencilLine className="size-6 text-primary" />
+          <span className="min-w-0 flex-1">
+            <span className="block font-extrabold text-text">Resume purchase draft</span>
+            <span className="block text-sm text-body">{wip.subtitle}</span>
+          </span>
+        </button>
+      )}
+
+      {/* HomeSessionDataBanner */}
+      {dash && (failure || (dash.purchaseCount === 0 && overview.isError)) && (
+        <div className="flex flex-wrap items-center gap-2 rounded-md bg-warning-bg px-3 py-2" data-testid="home-data-banner">
+          <p className="flex-1 text-sm font-semibold text-warning">{dash.degraded ? 'Showing saved data — pull to refresh when online.' : 'Could not load live totals — check connection and retry.'}</p>
+          <Button small variant="secondary" onClick={retry}>Retry</Button>
+        </div>
+      )}
+
+      {/* HomeStickyPeriodHeader / HomePeriodFilterRow */}
+      <PeriodFilterRow />
+
+      {!dash ? (
+        overview.isError ? (
+          <div className="flex flex-col items-center gap-3 rounded-xl border-2 border-border bg-card p-6 text-center">
+            <p className="font-bold text-text">Could not load live totals — check connection and retry.</p>
+            <Button onClick={retry}>Retry</Button>
+          </div>
+        ) : (
+          <div className="rounded-xl border-2 border-border bg-card p-4"><Skeleton className="h-6" /><Skeleton className="mt-2 h-6" /><Skeleton className="mt-2 h-6" /><Skeleton className="mt-2 h-6" />
+            <p className="mt-2 text-center text-sm text-muted">Loading dashboard…</p></div>
+        )
+      ) : (
+        <>
+          {/* alert chips */}
+          {(low > 0 || pending > 0 || openingN > 0 || out > 0) && (
+            <div className="flex flex-wrap gap-2" data-testid="home-alert-chips">
+              {low > 0 && <AlertChip selected label={`Below reorder · ${low}`} onClick={() => void navigate('/stock/low-stock')} />}
+              {pending > 0 && <AlertChip selected={low <= 0} label={`Pending delivery · ${pending}`} onClick={() => void navigate('/purchase?filter=pending_delivery')} />}
+              {openingN > 0 && <AlertChip selected={low <= 0 && pending <= 0} label={`Opening stock · ${openingN}`} onClick={() => void navigate('/stock/opening-setup')} />}
+              {out > 0 && <AlertChip selected={low <= 0 && pending <= 0 && openingN <= 0} label={`Out of stock · ${out}`} onClick={() => void navigate('/stock?status=out')} />}
+            </div>
+          )}
+
+          {/* KPI grid */}
+          <div className="grid grid-cols-2 gap-2 lg:grid-cols-4" data-testid="home-kpis">
+            <Kpi secondary label="Purchases" value={String(dash.purchaseCount)} sub={periodLabel(period)} onClick={() => void navigate('/purchase')} />
+            <Kpi label="Pending delivery" value={String(pending)} sub={pending > 0 ? 'All dates, needs action' : 'All dates, clear'} accent={pending > 0} onClick={() => void navigate('/purchase?filter=pending_delivery')} />
+            <Kpi label="Need attention" value={String(lowCount)} sub={out > 0 ? `Below reorder ${low} · Out ${out}` : 'Below reorder + out of stock'} onClick={() => void navigate('/stock/low-stock')} />
+            <Kpi secondary label="Warehouse" value={inv || String(sh?.itemCount ?? dash.itemSliceCount)} sub={inv ? `${sh!.itemCount} items on hand` : 'Active items'} onClick={() => void navigate('/stock')} />
+          </div>
+
+          <div className="grid gap-3 lg:grid-cols-2">
+            <PipelineCard pipeline={op?.deliveryPipeline ?? null} showMoney={showMoney} go={(r) => void navigate(r)} />
+            <ControlCenter dash={dash} period={period} showMoney={showMoney} />
+          </div>
+
+          <QuickActions lowStock={lowCount} go={(r) => void navigate(r)} />
+
+          <ActivityFeed bid={bid} period={period} bundled={op?.recentTradePurchases ?? null} go={(r) => void navigate(r)} />
+        </>
+      )}
+
+      <Sheet open={statusOpen} onClose={() => setStatusOpen(false)} title="Stock status">
+        <div className="flex flex-col gap-2" data-testid="home-stock-status">
+          <p className="text-sm text-muted">Need attention = below reorder + out of stock</p>
+          {([
+            ['Need attention', op ? (counts.low ?? 0) + (counts.critical ?? 0) + (counts.out ?? 0) : 0, '/stock/low-stock'],
+            ['Staff reorder requests', reorders.data?.length ?? 0, '/notifications'],
+            ['Pending delivery', Math.max(op?.warehouseAlerts.pendingDeliveries ?? 0, pipelinePending(op?.deliveryPipeline)), '/purchase?filter=pending_delivery'],
+            ['Missing barcode labels', op?.warehouseAlerts.missingBarcode ?? 0, '/stock/missing-barcodes'],
+            ['Stock mismatch', op?.warehouseAlerts.pendingVerifications ?? 0, '/reports'],
+          ] as [string, number, string][]).map(([label, n, route]) => (
+            <button key={label} type="button" onClick={() => { setStatusOpen(false); void navigate(route) }}
+              className="flex min-h-12 items-center justify-between rounded-md border border-border px-3 text-left hover:bg-surface2">
+              <span className="font-semibold text-text">{label}</span>
+              <span className={clsx('rounded-full px-2.5 py-0.5 font-black', n > 0 ? 'bg-error-bg text-error' : 'bg-surface2 text-body')}>{n > 999 ? '999+' : n}</span>
+            </button>
+          ))}
+        </div>
+      </Sheet>
+
+    </div>
+  )
+}
+
+function AlertChip({ label, selected, onClick }: { label: string; selected: boolean; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick}
+      className={clsx('rounded-full border-2 px-4 py-2 text-base font-extrabold', selected ? 'border-primary-edge bg-primary text-white' : 'border-border bg-card text-text')}>{label}</button>
+  )
+}
+
+function Kpi({ label, value, sub, onClick, accent, secondary }: { label: string; value: string; sub: string; onClick: () => void; accent?: boolean; secondary?: boolean }) {
+  return (
+    <button type="button" onClick={onClick} data-testid={`kpi-${label}`}
+      className={clsx('flex min-h-[124px] flex-col rounded-[18px] border-2 border-border p-3 text-left shadow-[0_3px_0_var(--color-border)]', secondary ? 'bg-surface2' : 'bg-card')}>
+      <span className="truncate text-base font-semibold text-body">{label}</span>
+      <span className={clsx('flex flex-1 items-center', secondary ? 'text-[17px] font-bold' : 'text-[22px] font-extrabold', accent ? 'text-error' : secondary ? 'text-body' : 'text-text')} data-testid="kpi-value">{value}</span>
+      <span className="line-clamp-2 text-base text-muted">{sub}</span>
+    </button>
+  )
+}
+
+function Card({ children, testId }: { children: ReactNode; testId?: string }) {
+  return <section className="flex flex-col gap-2 rounded-xl border-2 border-border bg-card p-4" data-testid={testId}>{children}</section>
+}
+
+/** home_delivery_pipeline_card.dart */
+function PipelineCard({ pipeline, showMoney, go }: { pipeline: Record<string, unknown> | null; showMoney: boolean; go: (r: string) => void }) {
+  if (!pipeline) return null
+  const b = pipelineBuckets(pipeline)
+  const rows: [string, string][] = []
+  if (b.dispatched > 0) rows.push([`${b.dispatched} dispatched`, '/purchase?filter=delivery_dispatched'])
+  if (b.arrived > 0) rows.push([`${b.arrived} at warehouse — verify now`, '/purchase?filter=delivery_arrived'])
+  if (b.readyCommit > 0) rows.push([`${b.readyCommit} verified — commit to stock`, '/purchase?filter=delivery_commit'])
+  if (b.stale > 0) rows.push([`${b.stale} stale, over 30 days — cancel or close`, '/purchase?filter=delivery_stale'])
+  if (!rows.length && !(showMoney && b.pendingAmount >= 0.01)) return null
+  return (
+    <Card testId="home-pipeline">
+      <button type="button" className="flex items-center gap-2 text-left" onClick={() => go('/purchase?filter=pending_delivery')}>
+        <Truck className="size-5 text-warning" /><span className="text-lg font-extrabold text-text">Delivery pipeline</span>
+      </button>
+      <p className="text-sm text-muted">Not yet in system stock until staff verify and commit</p>
+      {rows.map(([t, r]) => (
+        <button key={r} type="button" onClick={() => go(r)} className="flex min-h-11 items-center rounded-md bg-surface2 px-3 text-left font-bold text-text">{t}</button>
+      ))}
+      {showMoney && b.pendingAmount >= 0.01 && <p className="font-bold text-text">{`Pending value · ${homeInr(b.pendingAmount)}`}</p>}
+      <p className="text-sm text-muted">Tap a row or card for filtered purchases</p>
+    </Card>
+  )
+}
+
+/** home_purchase_control_center.dart */
+function ControlCenter({ dash, period, showMoney }: { dash: ReturnType<typeof parseHomeOverview>; period: HomePeriod; showMoney: boolean }) {
+  const units: string[] = []
+  const q = (n: number) => (Math.abs(n) < 0.001 ? '' : Number.isInteger(n) ? String(n) : n.toFixed(1))
+  if (dash.totalBags > 0.001) units.push(`${q(dash.totalBags)} bags`)
+  if (dash.totalKg > 0.001) units.push(`${q(dash.totalKg)} KG`)
+  if (dash.totalBoxes > 0.001) units.push(`${q(dash.totalBoxes)} boxes`)
+  if (dash.totalTins > 0.001) units.push(`${q(dash.totalTins)} tins`)
+  return (
+    <Card testId="home-control-center">
+      <p className="text-lg font-extrabold text-text">{`Purchases (${periodLabel(period)})`}</p>
+      {showMoney && <p className="text-2xl font-black text-primary" data-testid="home-total-purchase">{homeInr(dash.totalPurchase)}</p>}
+      {units.length > 0 && <p className="font-bold text-text" data-testid="home-units">{units.join(' · ')}</p>}
+      {(dash.supplierCount > 0 || dash.brokerCount > 0) && <p className="text-body">{`${dash.supplierCount} suppliers${dash.brokerCount > 0 ? ` · ${dash.brokerCount} brokers` : ''}`}</p>}
+      <p className="text-body">{`${dash.purchaseCount} bills total`}</p>
+      <div className="flex flex-wrap gap-2">
+        {dash.receivedDeliveryCount > 0 && <span className="rounded-full bg-success-bg px-3 py-1 text-sm font-bold text-success">{`${dash.receivedDeliveryCount} received`}</span>}
+        {dash.pendingDeliveryCount > 0 && <span className="rounded-full bg-warning-bg px-3 py-1 text-sm font-bold text-warning">{`${dash.pendingDeliveryCount} pending delivery`}</span>}
+      </div>
+      {showMoney && Math.abs(dash.totalProfit) > 0.01 && (
+        <p className="text-body">Estimated Profit <b className="text-text">{`${homeInr(dash.totalProfit)}${dash.profitPercent != null ? ` (${dash.profitPercent.toFixed(1)}%)` : ''}`}</b></p>
+      )}
+    </Card>
+  )
+}
+
+/** home_owner_quick_actions.dart */
+function QuickActions({ lowStock, go }: { lowStock: number; go: (r: string) => void }) {
+  const actions: [string, ReactNode, string, number?][] = [
+    ['Purchase', <ShoppingCart key="p" />, '/purchase/new'],
+    ['Stock', <Package key="s" />, '/stock'],
+    ['Low stock', <TriangleAlert key="l" />, '/stock/low-stock', lowStock],
+    ['Deliveries', <Truck key="d" />, '/purchase?filter=delivery_commit'],
+    ['Reports', <BarChart3 key="r" />, '/reports'],
+    ['Users', <Users key="u" />, '/settings/users'],
+    ['Scan', <QrCode key="q" />, '/barcode/scan'],
+    ['Reorder', <RefreshCcw key="o" />, '/stock/reorder'],
+    ['Daily log', <History key="h" />, '/home/activity'],
+  ]
+  return (
+    <Card testId="home-tools">
+      <p className="text-lg font-extrabold text-text">Tools</p>
+      <div className="grid grid-cols-2 gap-2 min-[360px]:grid-cols-4 lg:grid-cols-6">
+        {actions.map(([label, icon, route, badge]) => (
+          <button key={label} type="button" onClick={() => go(route)} className="relative flex min-h-20 flex-col items-center justify-center gap-1 rounded-lg bg-surface2 p-2 text-primary hover:bg-primary-soft">
+            {icon}<span className="text-sm font-bold text-text">{label}</span>
+            {badge ? <span className="absolute top-1 right-1 rounded-full bg-error px-1.5 text-xs font-bold text-white">{badge > 99 ? '99+' : badge}</span> : null}
+          </button>
+        ))}
+      </div>
+    </Card>
+  )
+}
+
+/** home_warehouse_activity_feed.dart (maxRows 3; homeRecentActivityFeedProvider: bundled purchases + stock audit). */
+function ActivityFeed({ bid, period, bundled, go }: { bid: string; period: HomePeriod; bundled: Record<string, unknown>[] | null; go: (r: string) => void }) {
+  const [expanded, setExpanded] = useState(false)
+  const [sheet, setSheet] = useState<HomeActivityItem | null>(null)
+  const q = useWarehouseActivity(bid, { full: false, bundled })
+  const cap = 3
+  const rows = q.data ?? []
+  const visible = expanded ? rows : rows.slice(0, cap)
+  return (
+    <Card testId="home-activity">
+      <div className="flex items-center justify-between gap-2">
+        <div><p className="text-lg font-extrabold text-text">{activityTitle(period)}</p>{rows.length > 0 && <p className="text-sm text-muted">{`${rows.length} events in period`}</p>}</div>
+        <button type="button" className="font-bold text-primary" onClick={() => go('/home/activity')}>View all</button>
+      </div>
+      {q.isError && !q.data ? (
+        <div className="py-3 text-center"><p className="font-bold text-text">Activity unavailable</p><p className="text-sm text-muted">Check your connection, then retry.</p>
+          <Button small variant="secondary" className="mt-2" onClick={() => void q.refetch()}>Retry</Button></div>
+      ) : q.isPending ? (
+        <div className="flex flex-col gap-2 py-2"><Skeleton className="h-6" /><Skeleton className="h-6" /><Skeleton className="h-6" /></div>
+      ) : rows.length === 0 ? (
+        <div className="py-3 text-center"><p className="font-bold text-text">No activity in this period</p><p className="text-sm text-muted">Stock updates and purchases will appear here.</p></div>
+      ) : (
+        <div className="divide-y divide-border">{visible.map((a, i) => <ActivityCompactRow key={`${a.routeId ?? ''}-${a.at.getTime()}-${i}`} item={a} onTap={() => setSheet(a)} />)}</div>
+      )}
+      {!expanded && rows.length > cap && <button type="button" className="self-start font-bold text-primary" onClick={() => setExpanded(true)}>{`Show ${rows.length - cap} more`}</button>}
+      <ActivityDetailSheet item={sheet} onClose={() => setSheet(null)} />
+    </Card>
+  )
+}

@@ -1,0 +1,26 @@
+import { QueryClientProvider } from '@tanstack/react-query'
+import { lazy, StrictMode, Suspense } from 'react'
+import { createRoot } from 'react-dom/client'
+import { RouterProvider } from 'react-router'
+import { queryClient } from '@/app/queryClient'
+import { router } from '@/app/router'
+import { useSession } from '@/auth/session'
+import { ConfirmHost, ToastHost } from '@/ui'
+import './styles.css'
+
+const StockCommitHost = lazy(() => import('@/features/purchase/stockCommit').then((m) => ({ default: m.StockCommitHost })))
+
+void useSession.getState().restore()
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <QueryClientProvider client={queryClient}>
+      <RouterProvider router={router} />
+      <ToastHost />
+      <ConfirmHost />
+      <Suspense fallback={null}>
+        <StockCommitHost />
+      </Suspense>
+    </QueryClientProvider>
+  </StrictMode>,
+)

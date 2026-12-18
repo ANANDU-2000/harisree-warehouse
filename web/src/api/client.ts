@@ -1,0 +1,147 @@
+/** Single API client. Screens never call fetch directly (enforced by ESLint). */
+import { tokenStore } from '@/auth/tokens'
+
+export class ApiError extends Error {
+  readonly status: number
+  readonly detail: unknown
+  readonly code: string | undefined
+  constructor(status: number, detail: unknown) {
+    super(ApiError.messageOf(status, detail))
+    this.status = status
+    this.detail = detail
+    this.code =
+      detail && typeof detail === 'object' && 'code' in detail ? String((detail as { code: unknown }).code) : undefined
+  }
+  /** FastAPI errors: {detail: string} | {detail: [{msg}]} | {detail: {message}}. */
+  static messageOf(status: number, detail: unknown): string {
+    if (typeof detail === 'string') return detail
+    if (Array.isArray(detail) && detail[0] && typeof detail[0] === 'object' && 'msg' in detail[0]) {
+      return String((detail[0] as { msg: unknown }).msg).replace(/^Value error, /, '')
+    }
+    if (detail && typeof detail === 'object' && 'message' in detail) return String((detail as { message: unknown }).message)
+    if (status === 0) return 'No connection. Check the network and try again.'
+    if (status >= 500) return 'Server error. Please try again.'
+    return `Request failed (${status})`
+  }
+}
+
+type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
+export interface ApiOptions {
+  method?: Method
+  body?: unknown
+  query?: Record<string, string | number | boolean | null | undefined>
+  headers?: Record<string, string>
+  signal?: AbortSignal
+  /** Skip auth header + refresh (login/refresh/public endpoints). */
+  anonymous?: boolean
+  timeoutMs?: number
+}
+
+/** Backend CSRF guard (main.py app_requested_with_guard) rejects browser writes without this header. */
+export const APP_HEADERS = { 'X-Requested-With': 'harisree-app' } as const
+
+type RefreshResult = 'ok' | 'rejected' | 'network'
+let refreshInFlight: Promise<RefreshResult> | null = null
+let onAuthLost: (() => void) | null = null
+export function setAuthLostHandler(fn: () => void) {
+  onAuthLost = fn
+}
+
+/** Single-flight refresh: concurrent 401s share one /auth/refresh call. */
+async function refreshTokens(): Promise<RefreshResult> {
+  if (refreshInFlight) return refreshInFlight
+  const refresh = tokenStore.refresh()
+  if (!refresh) return 'rejected'
+  refreshInFlight = (async () => {
+    try {
+      const res = await fetch('/v1/auth/refresh', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...APP_HEADERS },
+        body: JSON.stringify({ refresh_token: refresh }),
+      })
+      if (!res.ok) return res.status >= 500 ? 'network' : 'rejected'
+      const data = (await res.json()) as { access_token: string; refresh_token: string }
+      tokenStore.set(data.access_token, data.refresh_token)
+      return 'ok'
+    } catch {
+      // Network failure is not an auth failure: keep the tokens so Retry can resume.
+      return 'network'
+    } finally {
+      refreshInFlight = null
+    }
+  })()
+  return refreshInFlight
+}
+
+function buildUrl(path: string, query?: ApiOptions['query']): string {
+  if (!query) return path
+  const qs = new URLSearchParams()
+  for (const [k, v] of Object.entries(query)) if (v !== undefined && v !== null && v !== '') qs.set(k, String(v))
+  const s = qs.toString()
+  return s ? `${path}?${s}` : path
+}
+
+export async function api<T>(path: string, opts: ApiOptions = {}, retried = false): Promise<T> {
+  const headers: Record<string, string> = { Accept: 'application/json', ...APP_HEADERS, ...opts.headers }
+  const isForm = typeof FormData !== 'undefined' && opts.body instanceof FormData
+  if (opts.body !== undefined && !isForm) headers['Content-Type'] = 'application/json'
+  const access = tokenStore.access()
+  if (!opts.anonymous && access) headers.Authorization = `Bearer ${access}`
+
+  const ctrl = new AbortController()
+  const timer = setTimeout(() => ctrl.abort(), opts.timeoutMs ?? 30_000)
+  opts.signal?.addEventListener('abort', () => ctrl.abort())
+
+  let res: Response
+  try {
+    res = await fetch(buildUrl(path, opts.query), {
+      method: opts.method ?? 'GET',
+      headers,
+      body: opts.body === undefined ? undefined : isForm ? (opts.body as FormData) : JSON.stringify(opts.body),
+      signal: ctrl.signal,
+    })
+  } catch (e) {
+    if (opts.signal?.aborted) throw e
+    throw new ApiError(0, null)
+  } finally {
+    clearTimeout(timer)
+  }
+
+  if (res.status === 401 && !opts.anonymous && !retried) {
+    const r = await refreshTokens()
+    if (r === 'ok') return api<T>(path, opts, true)
+    if (r === 'network') throw new ApiError(0, null)
+    tokenStore.clear()
+    onAuthLost?.()
+  }
+  if (res.status === 204) return undefined as T
+  const text = await res.text()
+  const data: unknown = text ? safeJson(text) : null
+  if (!res.ok) {
+    const detail = data && typeof data === 'object' && 'detail' in data ? (data as { detail: unknown }).detail : data
+    throw new ApiError(res.status, detail)
+  }
+  return data as T
+}
+
+function safeJson(t: string): unknown {
+  try {
+    return JSON.parse(t)
+  } catch {
+    return t
+  }
+}
+
+/** Business-scoped path helper: biz('/stock/list') -> /v1/businesses/{id}/stock/list */
+export function bizPath(businessId: string, path: string): string {
+  return `/v1/businesses/${businessId}${path.startsWith('/') ? path : `/${path}`}`
+}
+
+/** Binary download (exports). Same auth + one refresh retry as api(). */
+export async function apiBlob(path: string, query?: ApiOptions['query'], retried = false): Promise<Blob> {
+  const access = tokenStore.access()
+  const res = await fetch(buildUrl(path, query), { headers: { ...APP_HEADERS, ...(access ? { Authorization: `Bearer ${access}` } : {}) } })
+  if (res.status === 401 && !retried && (await refreshTokens()) === 'ok') return apiBlob(path, query, true)
+  if (!res.ok) throw new ApiError(res.status, null)
+  return res.blob()
+}

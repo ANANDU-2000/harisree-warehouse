@@ -1,0 +1,151 @@
+/** Ports: stock_audit_session_page, stock_audit_summary_page, stock_missing_labels_page, barcode_quick_create_page, public_item_scan_page. */
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
+import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router'
+import { ApiError, api, bizPath } from '@/api/client'
+import { useBusinessId, useIsStaff } from '@/auth/session'
+import { friendlyApiError } from '@/lib/friendlyApiError'
+import { formatStockQtyForUnit } from '@/features/stock/stockList'
+import { parseKgFromName, normalizeItemCode, isValidItemCode, MODE_LABEL, PACKAGING_MODES, catalogUnitForMode } from '@/features/catalog/CatalogItemForm'
+import { Button, Card, Chip, EmptyState, ErrorState, formatDate, formatMoney, Input, PageHeader, Select, SkeletonList, toast } from '@/ui'
+import { assignBarcode, type Obj } from './barcodeApi'
+
+const s = (v: unknown) => (v == null ? '' : String(v))
+const num = (v: unknown) => { const n = Number(v); return Number.isFinite(n) ? n : 0 }
+
+/* ---------- stock audit ---------- */
+export const auditCounts = (lines: Obj[]) => { let matched = 0, mismatch = 0; for (const l of lines) { if (Math.abs(num(l.difference_qty)) < 0.01) matched++; else mismatch++ } return { matched, mismatch } }
+const Stat = ({ label, value, tone }: { label: string; value: number; tone?: string }) => <div className="flex-1 rounded-lg border-2 border-border bg-card py-2.5 text-center"><div className={`text-xl font-extrabold ${tone ?? ''}`}>{value}</div><div className="text-body">{label}</div></div>
+
+export function AuditSessionPage() {
+  const bid = useBusinessId(); const nav = useNavigate(); const qc = useQueryClient()
+  const q = useQuery({ queryKey: ['stock', bid, 'audit-active'], enabled: !!bid, queryFn: () => api<Obj | null>(bizPath(bid, '/stock-audits/active')) })
+  const start = useMutation({ mutationFn: () => api<Obj>(bizPath(bid, '/stock-audits'), { method: 'POST', body: { notes: '', items: [] } }), onSuccess: () => qc.invalidateQueries({ queryKey: ['stock', bid, 'audit-active'] }), onError: (e) => toast.error(friendlyApiError(e)) })
+  const end = useMutation({ mutationFn: (id: string) => api(bizPath(bid, `/stock-audits/${id}/complete`), { method: 'POST', body: {} }).then(() => id), onSuccess: (id) => { void qc.invalidateQueries({ queryKey: ['stock', bid] }); nav(`/barcode/audit-summary?id=${id}`, { replace: true }) }, onError: (e) => toast.error(friendlyApiError(e)) })
+  const audit = q.data ?? null
+  const lines = ((audit?.items as Obj[]) ?? [])
+  const { matched, mismatch } = auditCounts(lines)
+  return (
+    <div data-testid="audit-session-page">
+      <PageHeader title="Stock audit" actions={<Button small variant="secondary" onClick={() => nav('/barcode/scan')}>Scan next</Button>} />
+      {q.isLoading ? <SkeletonList rows={5} /> : q.isError ? <ErrorState message="Could not load audit" onRetry={() => void q.refetch()} />
+        : !audit ? <EmptyState title="No active audit" message="Start a session to scan and match warehouse stock." action={<Button loading={start.isPending} onClick={() => start.mutate()}>Start audit session</Button>} />
+        : <>
+          <div className="mb-3 flex gap-2"><Stat label="Scanned" value={lines.length} /><Stat label="Matched" value={matched} tone="text-success" /><Stat label="Mismatch" value={mismatch} tone="text-error" /></div>
+          <ul className="space-y-2">{lines.map((l, i) => { const d = num(l.difference_qty); return (
+            <li key={s(l.item_id) || i} data-testid="audit-line"><Card className="flex items-center gap-2 p-3"><div className="flex-1"><span className="block font-extrabold">{s(l.item_name) || `Item ${s(l.item_id).slice(0, 8)}`}</span><span className="text-body">System {s(l.system_qty)} → counted {s(l.counted_qty)}</span></div><span className={`font-extrabold ${d === 0 ? 'text-success' : 'text-error'}`}>{d === 0 ? 'OK' : `Difference ${d}`}</span></Card></li>) })}</ul>
+          <div className="mt-3"><Button block loading={end.isPending} onClick={() => end.mutate(s(audit.id))}>End audit &amp; review</Button></div></>}
+    </div>
+  )
+}
+
+export function AuditSummaryPage() {
+  const bid = useBusinessId(); const nav = useNavigate(); const [sp] = useSearchParams(); const id = sp.get('id') ?? ''
+  const q = useQuery({ queryKey: ['stock', bid, 'audit', id], enabled: !!bid && !!id, queryFn: () => api<Obj>(bizPath(bid, `/stock-audits/${id}`)) })
+  if (!id) return <EmptyState title="Could not load audit summary" message="Missing audit session." action={<Button onClick={() => nav(-1)}>Back</Button>} />
+  const lines = ((q.data?.items as Obj[]) ?? [])
+  const bad = lines.filter((l) => Math.abs(num(l.difference_qty)) >= 0.01); const ok = lines.filter((l) => Math.abs(num(l.difference_qty)) < 0.01)
+  return (
+    <div data-testid="audit-summary-page">
+      <PageHeader title="Audit summary" />
+      {q.isLoading ? <SkeletonList rows={4} /> : q.isError ? <ErrorState message="Could not load audit summary" onRetry={() => void q.refetch()} /> : (
+        <div className="space-y-3">
+          <Card className="space-y-1 p-4"><p className="text-lg font-extrabold">Session complete</p><p>Items scanned: <b>{lines.length}</b></p><p>Matching: <b className="text-success">{ok.length}</b></p><p>Discrepancies: <b className="text-error">{bad.length}</b></p></Card>
+          {bad.length > 0 && <><h2 className="font-extrabold">Discrepant</h2>{bad.map((l, i) => <Card key={i} className="p-3"><span className="block font-bold">{s(l.item_name) || s(l.item_id)}</span><span className="text-body">System {s(l.system_qty)} → counted {s(l.counted_qty)} (Difference {s(l.difference_qty)})</span></Card>)}</>}
+          {ok.length > 0 && <><h2 className="font-extrabold">Matching</h2>{ok.map((l, i) => <Card key={i} className="p-3"><span className="block font-bold">{s(l.item_name) || s(l.item_id)}</span></Card>)}</>}
+          <div className="flex gap-2"><Button onClick={() => nav('/barcode/scan')}>Scan again</Button><Button variant="secondary" onClick={() => nav('/stock')}>Done</Button></div>
+        </div>)}
+    </div>
+  )
+}
+
+/* ---------- missing labels ---------- */
+export function MissingLabelsPage() {
+  const bid = useBusinessId(); const nav = useNavigate(); const staff = useIsStaff(); const qc = useQueryClient()
+  const [tab, setTab] = useState<'barcode' | 'code'>('barcode')
+  const q = useQuery({ queryKey: ['stock', bid, 'missing-labels', tab], enabled: !!bid, queryFn: async ({ signal }) => {
+    const r = await api<{ items?: Obj[] }>(bizPath(bid, '/stock/list'), { signal, query: { page: 1, per_page: 500, status: 'all', sort: 'name', ...(tab === 'barcode' ? { missing_barcode: 'true' } : { missing_item_code: 'true' }) } })
+    return r.items ?? []
+  } })
+  const inform = async (id: string) => { try { await api(bizPath(bid, `/stock/${id}/notify-owner`), { method: 'POST', query: { alert: 'missing_barcode' }, body: {} }); toast.success('Owner informed') } catch (e) { toast.error(friendlyApiError(e)) } }
+  const assign = async (it: Obj) => { const code = window.prompt('Barcode to assign') ?? ''; if (!code.trim()) return; try { await assignBarcode(bid, s(it.id), code); toast.success(`Barcode ${code.trim()} assigned`); void qc.invalidateQueries({ queryKey: ['stock', bid] }) } catch (e) { toast.error(friendlyApiError(e)) } }
+  const rows = q.data ?? []
+  return (
+    <div data-testid="missing-labels-page">
+      <PageHeader title="Missing labels" actions={!staff && <Button small variant="secondary" onClick={() => nav('/barcode/bulk-print')}>Bulk print labels</Button>} />
+      <div className="mb-3 flex gap-2" role="tablist"><Chip selected={tab === 'barcode'} onClick={() => setTab('barcode')}>Missing barcode</Chip><Chip selected={tab === 'code'} onClick={() => setTab('code')}>Missing item code</Chip></div>
+      {q.isLoading ? <SkeletonList rows={6} /> : q.isError ? <ErrorState message="Unable to load data" onRetry={() => void q.refetch()} />
+        : rows.length === 0 ? <EmptyState title={tab === 'barcode' ? 'All items have packaging barcodes' : 'All items have internal codes'} message={tab === 'barcode' ? 'No packaging barcodes are missing right now.' : 'No internal item codes are missing right now.'} action={<Button onClick={() => nav(staff ? '/staff/stock' : '/stock')}>Open stock</Button>} />
+        : <>
+          {staff && <p className="mb-2 rounded-lg bg-warning-bg p-3 font-semibold">Ask owner/manager to assign barcodes and print labels.</p>}
+          <ul className="space-y-2">{rows.map((it) => { const id = s(it.id); return (
+            <li key={id} data-testid="missing-label-row"><Card className="space-y-2 p-3"><span className="block font-extrabold">{s(it.name)}</span><span className="text-body">{s(it.category_name)}</span>
+              <div className="flex flex-wrap gap-2">
+                {staff ? <Button small variant="secondary" onClick={() => void inform(id)}>Inform owner</Button> : <>
+                  {tab === 'barcode' ? <Button small variant="secondary" onClick={() => void assign(it)}>Assign barcode</Button> : <Button small variant="secondary" onClick={() => nav(`/catalog/item/${id}/edit`)}>Edit item code</Button>}
+                  <Button small variant="ghost" onClick={() => nav(`/barcode/print/${id}`)}>Print label</Button></>}
+                <Button small variant="ghost" onClick={() => nav('/barcode/scan')}>Scan barcode</Button>
+              </div></Card></li>) })}</ul></>}
+    </div>
+  )
+}
+
+/* ---------- create item from a scanned barcode ---------- */
+export function QuickCreateFromScanPage() {
+  const bid = useBusinessId(); const nav = useNavigate(); const qc = useQueryClient(); const [sp] = useSearchParams()
+  const code = sp.get('code') ?? ''
+  const [name, setName] = useState(''); const [itemCode, setItemCode] = useState(normalizeItemCode(code)); const [catId, setCatId] = useState(''); const [typeId, setTypeId] = useState(''); const [mode, setMode] = useState('loose_kg'); const [kg, setKg] = useState('')
+  const [err, setErr] = useState<Record<string, string>>({})
+  const cats = useQuery({ queryKey: ['catalog', bid, 'cats'], enabled: !!bid, queryFn: () => api<Obj[]>(bizPath(bid, '/item-categories')) })
+  const types = useQuery({ queryKey: ['catalog', bid, 'types', catId], enabled: !!bid && !!catId, queryFn: () => api<Obj[]>(bizPath(bid, `/item-categories/${catId}/category-types`)) })
+  const save = useMutation({
+    mutationFn: () => { const unit = catalogUnitForMode(mode); return api<Obj>(bizPath(bid, '/catalog-items/from-scan'), { method: 'POST', body: { barcode: code.trim(), item_code: normalizeItemCode(itemCode), name: name.trim().toUpperCase(), type_id: typeId, default_unit: unit, ...(unit === 'bag' && Number(kg) > 0 ? { default_kg_per_bag: Number(kg) } : {}) } }) },
+    onSuccess: (it) => { toast.success('Item created'); void qc.invalidateQueries({ queryKey: ['catalog', bid] }); nav(`/catalog/item/${s(it.id)}`, { replace: true }) },
+    onError: (e) => toast.error(friendlyApiError(e)),
+  })
+  const submit = () => {
+    const e: Record<string, string> = {}
+    if (!isValidItemCode(normalizeItemCode(itemCode))) e.code = 'Enter a valid item code (A-Z, 0-9, -, _)'
+    if (!name.trim()) e.name = 'Item name is required'
+    if (!typeId) e.type = 'Pick a subcategory from search results'
+    if (catalogUnitForMode(mode) === 'bag' && !(Number(kg) > 0) && !(parseKgFromName(name) ?? 0)) e.kg = 'Enter kg per bag'
+    setErr(e); if (!Object.keys(e).length) save.mutate()
+  }
+  return (
+    <div data-testid="quick-create-scan-page">
+      <PageHeader title="Create from barcode" />
+      <div className="space-y-3">
+        <Input label="Barcode" value={code} readOnly />
+        <Input label="Item name" value={name} error={err.name} onChange={(e) => setName(e.target.value)} />
+        <Input label="Item code" value={itemCode} error={err.code} onChange={(e) => setItemCode(e.target.value)} />
+        <Select label="Category" placeholder="Select" value={catId} onChange={(e) => { setCatId(e.target.value); setTypeId('') }} options={(cats.data ?? []).map((c) => ({ value: s(c.id), label: s(c.name) }))} />
+        <Select label="Subcategory" placeholder="Select type" value={typeId} error={err.type} onChange={(e) => setTypeId(e.target.value)} options={(types.data ?? []).map((t) => ({ value: s(t.id), label: s(t.name) }))} />
+        <Select label="Unit type" value={mode} onChange={(e) => setMode(e.target.value)} options={PACKAGING_MODES.map((m) => ({ value: m, label: MODE_LABEL[m] ?? m }))} />
+        {catalogUnitForMode(mode) === 'bag' && <Input label="Kg per bag" value={kg} inputMode="decimal" error={err.kg} onChange={(e) => setKg(e.target.value.replace(/[^\d.]/g, ''))} />}
+        <p className="text-body">Supplier and advanced settings can be added later.</p>
+        <Button block loading={save.isPending} onClick={submit}>Save item</Button>
+      </div>
+    </div>
+  )
+}
+
+/* ---------- public read-only item page (/item/:key, /scan/:token) ---------- */
+export const ScanTokenRedirect = () => { const { token = '' } = useParams(); return <Navigate to={token ? `/item/${encodeURIComponent(token)}` : '/login'} replace /> }
+export function PublicItemPage() {
+  const { lookupKey = '' } = useParams()
+  const q = useQuery({ queryKey: ['public-item', lookupKey], retry: 1, queryFn: () => api<Obj>(`/public/items/${encodeURIComponent(lookupKey)}.json`) })
+  if (q.isLoading) return <div className="p-6"><SkeletonList rows={4} /></div>
+  if (q.isError || !q.data) return <div className="p-6"><EmptyState title={q.error instanceof ApiError && q.error.status === 404 ? 'Item not found or link expired.' : 'Could not load item. Check your connection and try again.'} message="This link is read-only. Try scanning the QR on the label again." action={<Button onClick={() => void q.refetch()}>Retry</Button>} /></div>
+  const d = q.data; const unit = s(d.unit ?? d.stock_unit)
+  return (
+    <div className="mx-auto max-w-md space-y-3 p-4" data-testid="public-item-page">
+      <p className="text-xs font-bold uppercase text-muted">Item Lookup - Harisree</p>
+      <h1 className="text-2xl font-extrabold">{s(d.name) || 'Item'}</h1>
+      <p className="text-body">{s(d.category) || 'Catalog item'} · Code {s(d.item_code) || '—'} · Rack {s(d.rack_location) || '—'}</p>
+      <Card className="p-4"><p className="text-xs font-bold text-muted">CURRENT STOCK</p><p className="text-2xl font-extrabold">{formatStockQtyForUnit(unit, num(d.current_stock))} {unit.toUpperCase()}</p></Card>
+      {d.last_purchase_date != null && <p className="text-body">Last purchase {s(d.last_purchase_qty)} {s(d.last_purchase_unit) || unit}{num(d.last_purchase_rate) > 0 ? ` @ ${formatMoney(num(d.last_purchase_rate))}` : ''} · {formatDate(s(d.last_purchase_date))}{d.supplier_name ? ` · ${s(d.supplier_name)}` : ''}</p>}
+      <p className="text-body">Barcode: {s(d.barcode) || '—'}</p>
+      <p className="text-sm text-muted">Read-only · open the Harisree app to update stock.</p>
+    </div>
+  )
+}

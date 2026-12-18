@@ -1,0 +1,88 @@
+"""In-app agent loop over the shared tool registry (F2).
+
+The model only ever *plans*: each step is either a tool call or final text. The loop
+executes reads itself and feeds the (already role-redacted) result back. A write tool is
+never executed here: it is proposed, the loop emits a ``confirm`` event with the
+one-time token and stops; the user confirms through ``POST /agent/confirm``.
+"""
+from __future__ import annotations
+
+import json
+from typing import Any, AsyncIterator, Awaitable, Callable
+
+from app.services.tool_registry import ToolContext, ToolError, ToolRegistry
+
+# planner(messages, tools) -> {"tool": name, "args": {...}} | {"text": "..."}
+Planner = Callable[[list[dict[str, Any]], list[dict[str, Any]]], Awaitable[dict[str, Any]]]
+
+MAX_STEPS = 4
+MAX_RESULT_CHARS = 6000
+
+
+def _clip(obj: Any) -> str:
+    text = json.dumps(obj, default=str, ensure_ascii=False)
+    return text if len(text) <= MAX_RESULT_CHARS else text[:MAX_RESULT_CHARS] + "...(truncated)"
+
+
+async def run_agent(
+    registry: ToolRegistry,
+    ctx: ToolContext,
+    planner: Planner,
+    user_text: str,
+    *,
+    max_steps: int = MAX_STEPS,
+) -> AsyncIterator[dict[str, Any]]:
+    tools = registry.describe(ctx)
+    messages: list[dict[str, Any]] = [{"role": "user", "content": user_text}]
+    for _ in range(max_steps):
+        try:
+            step = await planner(messages, tools)
+        except Exception:  # provider down, bad JSON, timeout: never leak internals
+            yield {"type": "text", "text": "I could not reach the assistant. Please try again."}
+            yield {"type": "done"}
+            return
+        name = step.get("tool") if isinstance(step, dict) else None
+        if not name:
+            text = str((step or {}).get("text") or "").strip() or "I have nothing to add."
+            yield {"type": "text", "text": text}
+            yield {"type": "done"}
+            return
+        args = step.get("args") if isinstance(step.get("args"), dict) else {}
+        spec = next((t for t in tools if t["name"] == name), None)
+        try:
+            if spec is not None and spec["writes"]:
+                proposal = await registry.propose(name, args, ctx)
+                yield {
+                    "type": "confirm",
+                    "tool": name,
+                    "summary": proposal["summary"],
+                    "confirm_token": proposal["confirm_token"],
+                }
+                yield {"type": "done"}
+                return
+            result = await registry.call_read(name, args, ctx)
+            yield {"type": "tool", "tool": name}
+            messages.append({"role": "tool", "name": name, "content": _clip(result)})
+        except ToolError as e:
+            # Unknown / forbidden / bad-argument: tell the model so it can recover.
+            messages.append({"role": "tool", "name": name, "content": "error: " + e.code})
+    yield {"type": "text", "text": "I could not finish that. Please ask in a simpler way."}
+    yield {"type": "done"}
+
+
+def build_json_planner(call_json: Callable[[str], Awaitable[dict[str, Any] | None]]) -> Planner:
+    """Planner for providers that return one JSON object per call (Gemini/OpenAI/Groq helpers)."""
+
+    async def planner(messages: list[dict[str, Any]], tools: list[dict[str, Any]]) -> dict[str, Any]:
+        prompt = (
+            "You are the assistant of a warehouse purchase app. Answer using the tools when data is needed. "
+            "Reply with ONE JSON object only: either {\"tool\": name, \"args\": {...}} to use a tool, "
+            "or {\"text\": answer} when done. Never invent numbers. Keep answers short and plain.\n"
+            "Tools: " + json.dumps(tools) + "\nConversation: " + json.dumps(messages, ensure_ascii=False)
+        )
+        out = await call_json(prompt)
+        if not isinstance(out, dict):
+            raise ValueError("planner returned no JSON")
+        return out
+
+    return planner

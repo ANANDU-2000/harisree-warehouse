@@ -1,0 +1,107 @@
+/** Port of reports_shell_page.dart + tabs (overview/items/suppliers/categories) + reports_item_report_page.dart. Totals come from the backend. */
+import { useQuery } from '@tanstack/react-query'
+import { Download } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { useNavigate, useParams, useSearchParams } from 'react-router'
+import { api, bizPath } from '@/api/client'
+import { useBusinessId } from '@/auth/session'
+import { presetRange, type PeriodPreset } from '@/features/purchase/components/HistorySheets'
+import { downloadBlob } from '@/features/purchase/pdf/purchasePdf'
+import { toApiDate } from '@/state/analyticsRange'
+import { Button, Card, Chip, EmptyState, ErrorState, formatDate, formatMoney, Input, PageHeader, SkeletonList } from '@/ui'
+
+type Obj = Record<string, unknown>
+const n = (v: unknown) => { const x = Number(v); return Number.isFinite(x) ? x : 0 }
+const s = (v: unknown) => (v == null ? '' : String(v))
+const TABS = [['overview', 'Overview'], ['items', 'Items'], ['suppliers', 'Suppliers'], ['categories', 'Categories']] as const
+type Tab = (typeof TABS)[number][0]
+const PERIODS: [Exclude<PeriodPreset, 'custom'>, string][] = [['today', 'Today'], ['week', 'Week'], ['month', 'Month'], ['year', 'Year'], ['allTime', 'All time']]
+
+export const csvEscape = (v: unknown) => { const t = s(v); return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t }
+export const toCsv = (head: string[], rows: unknown[][]) => [head, ...rows].map((r) => r.map(csvEscape).join(',')).join('\n')
+
+function usePeriod() {
+  const [sp, setSp] = useSearchParams()
+  const p = (sp.get('period') as Exclude<PeriodPreset, 'custom'>) || 'month'
+  const custom = sp.get('from') && sp.get('to') ? { from: sp.get('from')!, to: sp.get('to')! } : null
+  const range = useMemo(() => { if (custom) return custom; const r = presetRange(p); return { from: toApiDate(r.from), to: toApiDate(r.to) } }, [p, custom?.from, custom?.to]) // eslint-disable-line react-hooks/exhaustive-deps
+  const set = (next: Record<string, string | null>) => { const q = new URLSearchParams(sp); for (const [k, v] of Object.entries(next)) if (v == null) q.delete(k); else q.set(k, v); setSp(q, { replace: true }) }
+  return { p, custom, range, set, sp }
+}
+
+export default function ReportsPage() {
+  const bid = useBusinessId(); const nav = useNavigate()
+  const { p, custom, range, set, sp } = usePeriod()
+  const tab = (sp.get('tab') as Tab) || 'overview'
+  const [text, setText] = useState('')
+  const key = (k: string) => ['reports', bid, k, range.from, range.to]
+  const get = <T,>(path: string) => ({ queryFn: ({ signal }: { signal: AbortSignal }) => api<T>(bizPath(bid, path), { signal, query: { from: range.from, to: range.to } }), enabled: !!bid })
+  const summary = useQuery({ queryKey: key('summary'), ...get<Obj>('/reports/trade-summary') })
+  const daily = useQuery({ queryKey: key('daily'), ...get<Obj[]>('/reports/trade-daily-profit'), enabled: !!bid && tab === 'overview' })
+  const items = useQuery({ queryKey: key('items'), ...get<Obj[]>('/reports/trade-items'), enabled: !!bid && tab === 'items' })
+  const suppliers = useQuery({ queryKey: key('suppliers'), ...get<Obj[]>('/reports/trade-suppliers'), enabled: !!bid && tab === 'suppliers' })
+  const cats = useQuery({ queryKey: key('cats'), ...get<Obj[]>('/reports/trade-categories'), enabled: !!bid && tab === 'categories' })
+  const sm = summary.data
+  const q = text.trim().toLowerCase()
+  const match = (v: unknown) => !q || s(v).toLowerCase().includes(q)
+  const active = tab === 'items' ? items : tab === 'suppliers' ? suppliers : tab === 'categories' ? cats : summary
+  const exportCsv = () => {
+    let csv: string
+    if (tab === 'items') csv = toCsv(['Item', 'Qty', 'Unit', 'Purchase'], (items.data ?? []).map((r) => [r.item_name, r.total_qty, r.unit, r.total_purchase]))
+    else if (tab === 'suppliers') csv = toCsv(['Supplier', 'Bills', 'Qty', 'Purchase'], (suppliers.data ?? []).map((r) => [r.supplier_name, r.purchase_count, r.total_qty, r.total_purchase]))
+    else if (tab === 'categories') csv = toCsv(['Category', 'Items', 'Purchase'], (cats.data ?? []).map((r) => [r.category_name, r.item_count, r.total_purchase]))
+    else csv = toCsv(['Metric', 'Value'], [['Total purchase', sm?.total_purchase], ['Bills', sm?.deals], ['Total qty', sm?.total_qty], ['Average cost', sm?.avg_cost]])
+    downloadBlob(new Blob([csv], { type: 'text/csv' }), `report_${tab}_${range.from}_${range.to}.csv`)
+  }
+  return (
+    <div data-testid="reports-page">
+      <PageHeader title="Reports" actions={<Button small variant="secondary" icon={<Download size={16} />} onClick={exportCsv}>Export CSV</Button>} />
+      <div className="mb-2 flex flex-wrap gap-2" role="tablist">{PERIODS.map(([k, l]) => <Chip key={k} selected={!custom && p === k} onClick={() => set({ period: k, from: null, to: null })}>{l}</Chip>)}</div>
+      <div className="mb-3 flex items-end gap-2"><Input label="From" type="date" value={range.from} onChange={(e) => e.target.value && set({ from: e.target.value, to: range.to })} /><Input label="To" type="date" value={range.to} onChange={(e) => e.target.value && set({ from: range.from, to: e.target.value })} /></div>
+      <div className="mb-3 flex gap-2 overflow-x-auto" role="tablist">{TABS.map(([k, l]) => <Chip key={k} selected={tab === k} onClick={() => set({ tab: k })}>{l}</Chip>)}</div>
+      {tab !== 'overview' && <div className="mb-3"><Input label="Search" value={text} onChange={(e) => setText(e.target.value)} /></div>}
+      {active.isLoading ? <SkeletonList rows={5} /> : active.isError ? <ErrorState message="Could not load report data" onRetry={() => void active.refetch()} />
+        : tab === 'overview' ? (
+          n(sm?.deals) === 0 ? <EmptyState title="No purchases in this period." message="Pick another period to see totals." />
+            : <div className="space-y-3">
+              <div className="grid grid-cols-2 gap-2" data-testid="report-kpis">
+                <Kpi label="Spend" value={formatMoney(n(sm?.total_purchase))} /><Kpi label="Bills" value={String(n(sm?.deals))} />
+                <Kpi label="Total qty" value={String(n(sm?.total_qty))} /><Kpi label="Avg cost" value={formatMoney(n(sm?.avg_cost))} />
+              </div>
+              <Card className="p-3"><p className="mb-1 font-extrabold">Units</p><p className="text-body">Bags {n((sm?.unit_totals as Obj)?.total_bags)} · Boxes {n((sm?.unit_totals as Obj)?.total_boxes)} · Tins {n((sm?.unit_totals as Obj)?.total_tins)} · Kg {n((sm?.unit_totals as Obj)?.total_kg)}</p></Card>
+              {(daily.data ?? []).length > 0 && <Card className="p-3"><p className="mb-1 font-extrabold">Daily</p><ul className="space-y-1">{(daily.data ?? []).map((d) => <li key={s(d.d)} className="flex justify-between"><span>{formatDate(s(d.d))}</span><b>{formatMoney(n(d.profit))}</b></li>)}</ul></Card>}
+            </div>)
+        : tab === 'items' ? <List rows={(items.data ?? []).filter((r) => match(r.item_name))} empty="No items in this period." render={(r) => ({ id: s(r.catalog_item_id), title: s(r.item_name), sub: `${n(r.total_qty)} ${s(r.unit)} · ${n(r.purchase_count)} bills`, amount: n(r.total_purchase), to: `/reports/item/${s(r.catalog_item_id)}` })} nav={nav} />
+        : tab === 'suppliers' ? <List rows={(suppliers.data ?? []).filter((r) => match(r.supplier_name))} empty="No suppliers in this period." render={(r) => ({ id: s(r.supplier_id), title: s(r.supplier_name), sub: `${n(r.deals)} bills · qty ${n(r.total_qty)}`, amount: n(r.total_purchase), to: `/supplier/${s(r.supplier_id)}/ledger` })} nav={nav} />
+        : <List rows={(cats.data ?? []).filter((r) => match(r.category_name))} empty="No categories in this period." render={(r) => ({ id: s(r.category_name), title: s(r.category_name), sub: `${n(r.item_count)} items`, amount: n(r.total_purchase), to: `/contacts/category?name=${encodeURIComponent(s(r.category_name))}` })} nav={nav} />}
+    </div>
+  )
+}
+const Kpi = ({ label, value }: { label: string; value: string }) => <Card className="p-3"><p className="text-xs font-bold text-muted">{label}</p><p className="text-xl font-extrabold">{value}</p></Card>
+function List({ rows, empty, render, nav }: { rows: Obj[]; empty: string; render: (r: Obj) => { id: string; title: string; sub: string; amount: number; to: string }; nav: (to: string) => void }) {
+  if (!rows.length) return <EmptyState title={empty} message="" />
+  return <ul className="space-y-2" data-testid="report-rows">{rows.map((r) => { const v = render(r); return <li key={v.id}><button className="block w-full text-left" onClick={() => nav(v.to)}><Card className="flex items-center gap-2 p-3"><span className="flex-1"><span className="block font-extrabold">{v.title}</span><span className="text-body">{v.sub}</span></span><b>{formatMoney(v.amount)}</b></Card></button></li> })}</ul>
+}
+
+export function ReportItemPage() {
+  const { catalogItemId = '' } = useParams()
+  const bid = useBusinessId(); const nav = useNavigate()
+  const { range } = usePeriod()
+  const q = useQuery({ queryKey: ['reports', bid, 'item', catalogItemId, range.from, range.to], enabled: !!bid && !!catalogItemId, queryFn: ({ signal }) => api<Obj>(bizPath(bid, `/reports/item/${catalogItemId}`), { signal, query: { from: range.from, to: range.to, limit: 50, offset: 0 } }) })
+  const sm = (q.data?.summary ?? {}) as Obj; const lines = (q.data?.lines as Obj[]) ?? []
+  return (
+    <div data-testid="report-item-page">
+      <PageHeader title={s(q.data?.item_name) || 'Item report'} back />
+      {q.isLoading ? <SkeletonList rows={4} /> : q.isError ? <ErrorState message="Could not load item report" onRetry={() => void q.refetch()} /> : (
+        <div className="space-y-3">
+          <div className="grid grid-cols-2 gap-2"><Kpi label="Total purchase" value={formatMoney(n(sm.total_purchase))} /><Kpi label="Total qty" value={String(n(sm.total_qty))} /><Kpi label="Bills" value={String(n(sm.purchase_count))} /><Kpi label="Avg rate" value={formatMoney(n(sm.rate_avg))} /></div>
+          <Button variant="secondary" onClick={() => nav(`/catalog/item/${catalogItemId}`)}>Open item</Button>
+          <h2 className="font-extrabold">Purchases</h2>
+          {lines.length === 0 ? <EmptyState title="No purchases in this period." message="" /> : <ul className="space-y-2">{lines.map((l) => <li key={s(l.purchase_id)}><button className="block w-full text-left" onClick={() => nav(`/reports/purchase/${s(l.purchase_id)}`)}><Card className="flex items-center gap-2 p-3"><span className="flex-1"><span className="block font-bold">{s(l.human_id)}</span><span className="text-body">{formatDate(s(l.purchase_date))} · {n(l.qty)} {s(l.unit)} @ {formatMoney(n(l.rate))} · {s(l.supplier_name)}</span></span><b>{formatMoney(n(l.line_amount))}</b></Card></button></li>)}</ul>}
+        </div>)}
+    </div>
+  )
+}
+
+export function ReportPurchaseRedirect() { const { purchaseId = '' } = useParams(); const nav = useNavigate(); useEffect(() => { void nav(`/purchase/detail/${purchaseId}`, { replace: true }) }, [purchaseId, nav]); return null }
+export function ItemAnalyticsRedirect() { const { itemKey = '' } = useParams(); const nav = useNavigate(); useEffect(() => { void nav(`/reports/item/${itemKey}`, { replace: true }) }, [itemKey, nav]); return null }

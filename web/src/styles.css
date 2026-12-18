@@ -1,0 +1,54 @@
+@import "tailwindcss";
+@import "@fontsource/plus-jakarta-sans/400.css";
+@import "@fontsource/plus-jakarta-sans/600.css";
+@import "@fontsource/plus-jakarta-sans/700.css";
+@import "@fontsource/plus-jakarta-sans/800.css";
+
+/* Tokens from source/redesign-v2 flutter_app/lib/core/theme/hexa_tokens_v2.dart (light). */
+@theme {
+  --font-sans: "Plus Jakarta Sans", system-ui, sans-serif;
+  --color-bg: #f5f8f6;
+  --color-card: #ffffff;
+  --color-surface2: #eef3f0;
+  --color-border: #dde5e0;
+  --color-border-strong: #c5d1ca;
+  --color-text: #13201c;
+  --color-body: #4b5b55;
+  --color-muted: #5f6e68;
+  --color-disabled: #a9b6af;
+  --color-primary: #0b7a5e;
+  --color-primary-edge: #075a45;
+  --color-primary-pressed: #09694f;
+  --color-primary-soft: #eaf6f1;
+  --color-primary-soft2: #cfebdd;
+  --color-fresh: #3cbe81;
+  --color-accent: #f2b33d;
+  --color-accent-soft: #fff6dc;
+  --color-accent-ink: #7a4e06;
+  --color-success: #0b7a5e;
+  --color-success-bg: #e3f5ec;
+  --color-warning: #8f5f08;
+  --color-warning-bg: #fff1cc;
+  --color-error: #b42318;
+  --color-error-bg: #fdecea;
+  --color-info: #245f94;
+  --color-info-bg: #e3effa;
+  --color-scanner: #0e1714;
+  --radius-sm: 10px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 20px;
+  --breakpoint-tablet: 600px;
+  --breakpoint-rail: 900px;
+  --breakpoint-desktop: 1024px;
+  --breakpoint-wide: 1600px;
+}
+
+html { -webkit-text-size-adjust: 100%; }
+body { @apply bg-bg text-text font-sans antialiased; font-size: 16px; }
+:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+
+@keyframes fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}

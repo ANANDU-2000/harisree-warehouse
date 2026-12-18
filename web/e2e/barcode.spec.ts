@@ -1,0 +1,72 @@
+import { expect, test } from './fixtures'
+import { call, createSupplierAndItem, seed, type Seeded } from './seed'
+
+let s: Seeded
+test.beforeAll(async () => { s = await seed() })
+const auth = (page: import('@playwright/test').Page, tok = s.owner.refresh) => page.addInitScript((t) => localStorage.setItem('hx.refresh', t), tok)
+
+test('scan: manual lookup finds an item, unknown code offers create/assign, create-from-scan works', async ({ page }) => {
+  const tag = Math.random().toString(36).slice(2, 6).toUpperCase()
+  const ref = await createSupplierAndItem(s, `SCSUP ${tag}`, `SCANX ${tag}`)
+  const item = await call<{ barcode: string; item_code: string }>(`/v1/businesses/${s.businessId}/catalog-items/${ref.itemId}`, { token: s.owner.access })
+  await auth(page)
+  await page.goto('/barcode/scan')
+  await page.getByLabel('Barcode or item code').fill(item.barcode || item.item_code)
+  await page.getByRole('button', { name: 'Look up' }).click()
+  await expect(page.getByTestId('scan-result')).toContainText(`SCANX ${tag}`)
+  await page.getByRole('button', { name: 'Continue scanning' }).click()
+  const fresh = `NEWBC${tag}${Date.now() % 100000}`
+  await page.getByLabel('Barcode or item code').fill(fresh)
+  await page.getByRole('button', { name: 'Look up' }).click()
+  await expect(page.getByTestId('scan-notfound')).toBeVisible()
+  await page.getByRole('button', { name: 'Create new item' }).click()
+  await expect(page).toHaveURL(/quick-add-from-scan/)
+  await page.getByRole('button', { name: 'Save item' }).click()
+  await expect(page.getByText('Item name is required')).toBeVisible()
+  await page.getByLabel('Item name').fill(`FROMSCAN ${tag}`)
+  await page.getByLabel('Category', { exact: true }).selectOption({ index: 1 })
+  await page.getByLabel('Subcategory').selectOption({ index: 1 })
+  await page.getByRole('button', { name: 'Save item' }).click()
+  await expect(page).toHaveURL(/\/catalog\/item\/[0-9a-f-]{36}/)
+})
+
+test('print page, bulk print download, missing labels, audit session, public item', async ({ page }) => {
+  const tag = Math.random().toString(36).slice(2, 6).toUpperCase()
+  const ref = await createSupplierAndItem(s, `PRSUP ${tag}`, `PRINTX ${tag}`)
+  await auth(page)
+  await page.goto(`/barcode/print/${ref.itemId}`)
+  await expect(page.getByTestId('label-preview')).toContainText(`PRINTX ${tag}`)
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download label PDF' }).click()])
+  expect(dl.suggestedFilename()).toMatch(/^label_.*\.pdf$/)
+  await page.goto('/barcode/bulk-print')
+  await page.getByLabel('Search items').fill(`PRINTX ${tag}`)
+  await page.getByLabel(`Select PRINTX ${tag}`).check()
+  await expect(page.getByTestId('bulk-count')).toContainText('1 selected')
+  const [dl2] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Generate PDF' }).click()])
+  expect(dl2.suggestedFilename()).toMatch(/\.pdf$/)
+  await page.goto('/stock/missing-barcodes')
+  await expect(page.getByTestId('missing-labels-page')).toBeVisible()
+  await page.goto('/barcode/audit-session')
+  await page.getByRole('button', { name: 'Start audit session' }).click()
+  await expect(page.getByRole('button', { name: /End audit/ })).toBeVisible()
+  await page.getByRole('button', { name: /End audit/ }).click()
+  await expect(page).toHaveURL(/audit-summary\?id=/)
+  await expect(page.getByTestId('audit-summary-page')).toContainText('Session complete')
+})
+
+test('staff scan lookup works', async ({ page }) => {
+  await auth(page, s.staff.refresh)
+  await page.goto('/staff/scan')
+  await page.getByLabel('Barcode or item code').fill('NOPE-12345')
+  await page.getByRole('button', { name: 'Look up' }).click()
+  await expect(page.getByTestId('scan-notfound')).toBeVisible()
+})
+
+test('public item page opens without sign-in from the label token', async ({ page }) => {
+  const tag = Math.random().toString(36).slice(2, 6).toUpperCase()
+  const ref = await createSupplierAndItem(s, `PUSUP ${tag}`, `PUBX ${tag}`)
+  const item = await call<{ public_token: string }>(`/v1/businesses/${s.businessId}/catalog-items/${ref.itemId}`, { token: s.owner.access })
+  await page.goto(`/scan/${item.public_token}`)
+  await expect(page.getByTestId('public-item-page')).toContainText(`PUBX ${tag}`)
+  await expect(page.getByText('Read-only')).toBeVisible()
+})

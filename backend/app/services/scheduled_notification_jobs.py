@@ -1,0 +1,211 @@
+"""Scheduled in-app notifications: idle deliveries, evening physical-count reminder."""
+
+from __future__ import annotations
+
+import logging
+from datetime import date, datetime, timedelta, timezone
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.services.business_time import business_today
+from app.models import Business, TradePurchase
+from app.services.notification_emitter import (
+    CATEGORY_PURCHASE,
+    CATEGORY_WAREHOUSE,
+    PRIORITY_HIGH,
+    PRIORITY_MEDIUM,
+    emit_notification,
+)
+
+logger = logging.getLogger(__name__)
+
+_IDLE_STATUSES = frozenset({"dispatched", "in_transit"})
+
+
+async def run_idle_delivery_notification_scan(db: AsyncSession) -> int:
+    """Notify owners when a purchase stays dispatched/in_transit ≥2 hours."""
+    now = datetime.now(timezone.utc)
+    cutoff = now - timedelta(hours=2)
+    day = now.strftime("%Y-%m-%d")
+
+    rows = (
+        await db.execute(
+            select(TradePurchase).where(
+                TradePurchase.delivery_status.in_(tuple(_IDLE_STATUSES)),
+                TradePurchase.dispatched_at.isnot(None),
+                TradePurchase.dispatched_at <= cutoff,
+                TradePurchase.status.notin_(("deleted", "cancelled", "draft")),
+            )
+        )
+    ).scalars().all()
+    if not rows:
+        return 0
+
+    inserted = 0
+    for tp in rows:
+        hid = tp.human_id or str(tp.id)[:8]
+        n = await emit_notification(
+            db,
+            business_id=tp.business_id,
+            kind="delivery_idle",
+            title=f"Delivery idle · {hid}",
+            body="Dispatched 2+ hours ago — follow up or mark arrived",
+            priority=PRIORITY_HIGH,
+            category=CATEGORY_PURCHASE,
+            dedupe_key=f"delivery_idle:{tp.id}:{day}",
+            action_route=f"/purchase/detail/{tp.id}",
+            related_purchase_id=tp.id,
+            owner_only=True,
+            payload={"purchase_id": str(tp.id), "delivery_status": tp.delivery_status},
+        )
+        inserted += n
+
+    if inserted:
+        await db.commit()
+    return inserted
+
+
+async def run_due_soon_payment_scan(db: AsyncSession, *, within_days: int = 3) -> int:
+    """Notify owners for unpaid trade purchases due within ``within_days``."""
+    today = business_today()
+    win = today + timedelta(days=within_days)
+    day = today.isoformat()
+
+    rows = (
+        await db.execute(
+            select(TradePurchase).where(
+                TradePurchase.paid_at.is_(None),
+                TradePurchase.due_date.isnot(None),
+                TradePurchase.due_date >= today,
+                TradePurchase.due_date <= win,
+                TradePurchase.status.notin_(("deleted", "cancelled", "draft")),
+            )
+        )
+    ).scalars().all()
+    if not rows:
+        return 0
+
+    inserted = 0
+    for tp in rows:
+        hid = tp.human_id or str(tp.id)[:8]
+        due = tp.due_date.isoformat() if tp.due_date else ""
+        n = await emit_notification(
+            db,
+            business_id=tp.business_id,
+            kind="payment_due_soon",
+            title=f"Payment due soon · {hid}",
+            body=f"Due {due} — review balance or mark paid",
+            priority=PRIORITY_HIGH,
+            category=CATEGORY_PURCHASE,
+            dedupe_key=f"payment_due_soon:{tp.id}:{day}",
+            action_route=f"/purchase/detail/{tp.id}",
+            related_purchase_id=tp.id,
+            owner_only=True,
+            payload={
+                "purchase_id": str(tp.id),
+                "due_date": due,
+                "amount": float(tp.total_amount or 0),
+            },
+        )
+        inserted += n
+
+    if inserted:
+        await db.commit()
+    return inserted
+
+
+async def run_evening_physical_count_reminder(db: AsyncSession) -> int:
+    """Daily owner reminder to verify physical stock (18:00 IST job)."""
+    now = datetime.now(timezone.utc)
+    day = now.strftime("%Y-%m-%d")
+
+    biz_rows = (await db.execute(select(Business.id))).all()
+    if not biz_rows:
+        return 0
+
+    inserted = 0
+    for (business_id,) in biz_rows:
+        n = await emit_notification(
+            db,
+            business_id=business_id,
+            kind="physical_count_reminder",
+            title="Evening stock check",
+            body="Review physical counts on the warehouse floor before closing",
+            priority=PRIORITY_MEDIUM,
+            category=CATEGORY_WAREHOUSE,
+            dedupe_key=f"evening_physical:{business_id}:{day}",
+            action_route="/stock",
+            owner_only=True,
+        )
+        inserted += n
+
+    if inserted:
+        await db.commit()
+    return inserted
+
+
+async def run_daily_summary(db: AsyncSession, *, today: date | None = None) -> int:
+    """Owner-only morning summary of yesterday's purchases and deliveries still pending.
+
+    Skipped for a business with nothing to report. Deduped per business per day, so a
+    restart or a second run never sends it twice.
+    """
+    from zoneinfo import ZoneInfo
+
+    from sqlalchemy import and_, func
+
+    from app.models import TradePurchaseLine
+    from app.services import trade_purchase_service as tps
+    from app.services import trade_query as tq
+
+    today = today or datetime.now(ZoneInfo("Asia/Kolkata")).date()
+    yesterday = today - timedelta(days=1)
+    amt = tq.trade_line_amount_expr()
+    biz_ids = [r[0] for r in (await db.execute(select(Business.id))).all()]
+    inserted = 0
+    for business_id in biz_ids:
+        m = (
+            await db.execute(
+                select(
+                    func.count(func.distinct(TradePurchase.id)).label("deals"),
+                    func.coalesce(func.sum(amt), 0.0).label("total"),
+                )
+                .select_from(TradePurchaseLine)
+                .join(TradePurchase, TradePurchase.id == TradePurchaseLine.trade_purchase_id)
+                .where(
+                    and_(
+                        TradePurchase.business_id == business_id,
+                        tq.trade_purchase_status_in_reports(),
+                        TradePurchase.purchase_date == yesterday,
+                    )
+                )
+            )
+        ).mappings().one()
+        deals = int(m["deals"] or 0)
+        pipeline = await tps.get_trade_purchase_delivery_pipeline(db, business_id)
+        pending = int(pipeline.pending or 0)
+        if deals == 0 and pending == 0:
+            continue
+        parts = []
+        if deals:
+            parts.append(f"{deals} purchase{'s' if deals != 1 else ''} yesterday, Rs {float(m['total']):,.0f}")
+        else:
+            parts.append("No purchases yesterday")
+        if pending:
+            parts.append(f"{pending} deliver{'ies' if pending != 1 else 'y'} still pending")
+        inserted += await emit_notification(
+            db,
+            business_id=business_id,
+            kind="daily_summary",
+            title="Yesterday at a glance",
+            body=". ".join(parts),
+            priority=PRIORITY_MEDIUM,
+            category=CATEGORY_PURCHASE,
+            dedupe_key=f"daily_summary:{business_id}:{today.isoformat()}",
+            action_route="/home",
+            owner_only=True,
+        )
+    if inserted:
+        await db.commit()
+    return inserted

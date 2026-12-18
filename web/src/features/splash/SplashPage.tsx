@@ -1,0 +1,98 @@
+/** Ported from source/redesign-v2 flutter_app/lib/features/splash/presentation/splash_page.dart. */
+import { AlertCircle, RefreshCw } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { useNavigate } from 'react-router'
+import { useSession } from '@/auth/session'
+import { tokenStore } from '@/auth/tokens'
+import { Button } from '@/ui'
+
+const APP_NAME = 'Harisree Warehouse'
+const APP_TAGLINE = 'Stock · Purchase · Delivery'
+
+export default function SplashPage() {
+  const navigate = useNavigate()
+  const status = useSession((s) => s.status)
+  const expired = useSession((s) => s.expired)
+  const restore = useSession((s) => s.restore)
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(true)
+  // Cold server: one automatic retry after 10 s (state, not a ref, so StrictMode re-runs stay correct).
+  const [warmup, setWarmup] = useState<'none' | 'waiting' | 'done'>('none')
+
+  useEffect(() => {
+    if (status === 'restoring') return setBusy(true)
+    if (status === 'signedIn') return // RouteGuard redirects to the post-auth path.
+    if (status === 'unreachable') {
+      if (warmup === 'none') return setWarmup('waiting')
+      if (warmup === 'waiting') return
+      if (tokenStore.refresh()) {
+        setBusy(false)
+        setError("We couldn't refresh your session. Check your connection and tap Retry.")
+        return
+      }
+      return void navigate('/login', { replace: true })
+    }
+    // signedOut
+    navigate(expired ? '/login?notice=session_expired' : '/login', { replace: true })
+  }, [status, expired, warmup, navigate])
+
+  useEffect(() => {
+    if (warmup !== 'waiting') return
+    setBusy(true)
+    setError('Still connecting. Retrying in 10 seconds…')
+    const t = setTimeout(() => {
+      setWarmup('done')
+      void restore()
+    }, 10_000)
+    return () => clearTimeout(t)
+  }, [warmup, restore])
+
+  const retry = () => {
+    setError(null)
+    void restore()
+  }
+
+  return (
+    <main className="relative flex min-h-dvh items-center justify-center bg-bg px-6">
+      <div className="flex w-full max-w-[420px] animate-[fade_0.8s_ease-out] flex-col items-center text-center">
+        <img
+          src={error ? '/scenes/error.svg' : '/scenes/receiving-stock.svg'}
+          alt="Loading"
+          className="h-[200px] w-full object-contain"
+        />
+        <h1 className="mt-4 text-2xl font-bold text-text">{APP_NAME}</h1>
+        <p className="mt-1 text-base text-body">{error ? APP_TAGLINE : `${APP_TAGLINE} · loading your workspace`}</p>
+        <div className="h-6" />
+        {busy && (
+          <span
+            role="progressbar"
+            aria-label="Loading"
+            className="size-6 animate-spin rounded-full border-[2.5px] border-primary border-t-transparent"
+          />
+        )}
+        {error && (
+          <>
+            <div role="alert" className="mt-2 flex w-full items-center gap-3 rounded-lg bg-error-bg p-3 text-left">
+              <AlertCircle className="shrink-0 text-error" aria-hidden />
+              <span className="text-base text-text">{error}</span>
+            </div>
+            <div className="h-4" />
+            <Button icon={<RefreshCw size={20} />} loading={busy} onClick={retry}>
+              Retry
+            </Button>
+            <button
+              type="button"
+              onClick={() => navigate('/login')}
+              className="mt-2 min-h-12 px-3 text-base font-extrabold text-primary"
+            >
+              Use another account
+            </button>
+          </>
+        )}
+      </div>
+      <p className="absolute inset-x-0 bottom-[calc(24px+env(safe-area-inset-bottom))] text-center text-base text-muted">
+        {APP_NAME} v1.0
+      </p>
+    </main>
+  )
+}

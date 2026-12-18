@@ -1,0 +1,43 @@
+import { defineConfig } from 'vitest/config'
+import react from '@vitejs/plugin-react'
+import tailwindcss from '@tailwindcss/vite'
+import { VitePWA } from 'vite-plugin-pwa'
+import { fileURLToPath, URL } from 'node:url'
+
+const api = process.env.API_PROXY_TARGET ?? 'http://127.0.0.1:8010'
+
+export default defineConfig({
+  plugins: [
+    react(),
+    tailwindcss(),
+    VitePWA({
+      registerType: 'autoUpdate',
+      includeAssets: ['logo.webp'],
+      manifest: {
+        name: 'Harisree Warehouse',
+        short_name: 'Harisree',
+        description: 'Stock, purchase and delivery management',
+        theme_color: '#0E4F46',
+        background_color: '#F7F9F6',
+        display: 'standalone',
+        start_url: '/',
+        icons: [{ src: 'logo.webp', sizes: '512x512', type: 'image/webp', purpose: 'any' }],
+      },
+      workbox: {
+        // Only the app shell is cached. API data is never served from cache.
+        navigateFallbackDenylist: [/^\/v1\//, /^\/health/, /^\/public\//],
+        runtimeCaching: [],
+      },
+    }),
+  ],
+  resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
+  server: {
+    port: 5173,
+    proxy: { '/v1': api, '/health': api, '/public': api },
+  },
+  test: {
+    environment: 'jsdom',
+    setupFiles: ['./src/test/setup.ts'],
+    include: ['src/**/*.test.{ts,tsx}'],
+  },
+})

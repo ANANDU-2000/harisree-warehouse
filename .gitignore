@@ -1,0 +1,27 @@
+# secrets and local files
+/*.txt
+.env
+.env.*
+!.env.example
+*.log
+/PurchaseAssiastant-main.zip
+# deps and build output
+node_modules/
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+dist/
+web/playwright-report/
+web/test-results/
+web/e2e/.tmp/
+web/e2e/*.db
+*.db
+*.sqlite
+.claude/
+
+# local scripts with hardcoded DB credentials
+backend/check_users.py
+backend/reset_owner.py

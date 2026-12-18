@@ -1,0 +1,33 @@
+# HEXA Purchase Assistant — backend
+fastapi>=0.115
+python-multipart>=0.0.9
+uvicorn[standard]>=0.32
+sqlalchemy[asyncio]>=2.0.36
+asyncpg>=0.30
+# Sync Postgres (Alembic, seed_*, verify_db_connection) — not used by the async API runtime
+psycopg2-binary>=2.9
+aiosqlite>=0.20
+pydantic>=2.10
+pydantic-settings>=2.6
+certifi>=2024.8.30
+truststore>=0.10.3
+python-jose[cryptography]>=3.4.0
+redis>=5.2
+bcrypt>=4.2
+google-auth>=2.35
+requests>=2.32
+alembic>=1.14
+greenlet>=3.1
+rapidfuzz>=3.0
+apscheduler>=3.10
+openpyxl>=3.1
+reportlab>=4.2
+
+# Tests (optional)
+pytest>=8.0
+httpx>=0.27
+sentry-sdk[fastapi]>=2.0
+
+# Pillow is installed transitively by reportlab; numpy/opencv were declared for an image
+# scanner that no code imports (removed in G1b, see ralph/progress.md).
+fakeredis>=2.26

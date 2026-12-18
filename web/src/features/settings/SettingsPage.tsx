@@ -1,0 +1,106 @@
+/** Port of settings_page.dart (/settings owner, /staff/settings staff): category hub. */
+import { useQueryClient } from '@tanstack/react-query'
+import { ChevronRight } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
+import { Link, useNavigate } from 'react-router'
+import { useIsStaff, useSession } from '@/auth/session'
+import { Button, Card, PageHeader, confirm, toast } from '@/ui'
+
+const CATS = ['Account', 'Business', 'Notifications', 'Workspace', 'Data', 'System', 'Troubleshooting'] as const
+type Cat = (typeof CATS)[number]
+export function settingsCategoriesFor(isStaff: boolean, isOwnerOrAdmin: boolean): Cat[] {
+  return CATS.filter((c) => !(c === 'Workspace' && isStaff) && !(c === 'System' && !isOwnerOrAdmin))
+}
+export const NOTIF_KINDS: [string, string][] = [['low_stock', 'Low stock alerts'], ['delivery', 'Delivery updates'], ['stock_variance', 'Stock variance'], ['staff_alert', 'Staff requests & reorder'], ['opening_stock', 'Opening stock reminders'], ['physical_reminder', 'Evening physical count']]
+const KEY = 'hx.notifKinds'
+const loadKinds = (): string[] => { try { const v = JSON.parse(localStorage.getItem(KEY) ?? 'null'); return Array.isArray(v) ? v : NOTIF_KINDS.map(([k]) => k) } catch { return NOTIF_KINDS.map(([k]) => k) } }
+
+const Nav = ({ to, title, sub }: { to: string; title: string; sub?: string }) => (
+  <Link to={to} className="flex min-h-14 items-center gap-3 border-b border-border px-3.5 last:border-0">
+    <span className="min-w-0 flex-1"><span className="block font-semibold">{title}</span>{sub && <span className="block text-body">{sub}</span>}</span><ChevronRight className="size-5 text-muted" />
+  </Link>
+)
+const Group = ({ title, children }: { title: string; children: ReactNode }) => <section className="mb-4"><h2 className="mb-1.5 text-sm font-bold tracking-wide text-muted uppercase">{title}</h2><Card className="p-0">{children}</Card></section>
+
+export default function SettingsPage() {
+  const { business, profile, signOut } = useSession()
+  const staffRole = useIsStaff()
+  const role = (business?.role ?? '').toLowerCase()
+  const isOwner = role === 'owner' || !!profile?.is_super_admin
+  const isOwnerOrAdmin = isOwner || role === 'admin'
+  const canUsers = !!business?.permissions?.user_manage || isOwnerOrAdmin
+  const nav = useNavigate()
+  const qc = useQueryClient()
+  const cats = settingsCategoriesFor(staffRole, isOwnerOrAdmin)
+  const [cat, setCat] = useState<Cat>('Account')
+  const [kinds, setKinds] = useState<string[]>(loadKinds)
+  const [optIn, setOptIn] = useState(() => localStorage.getItem('hx.notifOptIn') === '1')
+  const toggleKind = (k: string) => setKinds((cur) => { const n = cur.includes(k) ? cur.filter((x) => x !== k) : [...cur, k]; localStorage.setItem(KEY, JSON.stringify(n)); return n })
+  const home = staffRole ? '/staff' : ''
+
+  let body: ReactNode
+  switch (cat) {
+    case 'Account':
+      body = (
+        <Group title="Session">
+          <div className="p-3.5"><div className="font-semibold">Signed in</div><div className="text-body">{business?.name ?? 'No business selected'}{profile?.email ? ` · ${profile.email}` : ''}</div></div>
+          <div className="p-3.5 pt-0"><Button variant="danger" onClick={async () => { if (await confirm({ title: 'Sign out?', message: 'You will need to sign in again.', confirmLabel: 'Sign out', danger: true })) { await signOut(); nav('/login') } }}>Sign out</Button></div>
+        </Group>)
+      break
+    case 'Business':
+      body = (
+        <Group title="Business">
+          <div className="border-b border-border p-3.5"><div className="font-semibold">{business?.name ?? 'No business selected'}</div><div className="text-body">Role: {role}</div></div>
+          <Nav to={staffRole ? '/settings/business?readonly=1' : '/settings/business'} title="Purchase order / business profile" sub={staffRole ? 'View GSTIN, address, phone (read-only)' : 'GSTIN, address, phone for purchase order PDFs'} />
+          {canUsers && <Nav to="/settings/users" title="Users & roles" sub="Staff and manager logins for this workspace" />}
+        </Group>)
+      break
+    case 'Notifications':
+      body = (
+        <Group title="Notifications">
+          <label className="flex min-h-14 items-center gap-3 border-b border-border px-3.5"><input type="checkbox" className="size-5" checked={optIn} onChange={(e) => { setOptIn(e.target.checked); localStorage.setItem('hx.notifOptIn', e.target.checked ? '1' : '0') }} /><span><span className="block font-semibold">Local notifications</span><span className="block text-body">Alert on this device for the kinds below</span></span></label>
+          {optIn && NOTIF_KINDS.map(([k, l]) => <label key={k} className="flex min-h-12 items-center gap-3 border-b border-border px-3.5 last:border-0"><input type="checkbox" className="size-5" checked={kinds.includes(k)} onChange={() => toggleKind(k)} /><span>{l}</span></label>)}
+          <Nav to="/notifications" title="Open notifications" />
+        </Group>)
+      break
+    case 'Workspace':
+      body = (
+        <Group title="Workspace">
+          <Nav to="/purchase/new" title="New purchase" /><Nav to="/purchase" title="Purchases" />
+          <Nav to="/stock/low-stock" title="Reorder list" sub="Items flagged for reorder" />
+          {isOwner && <Nav to="/stock/opening-setup" title="Opening stock setup" sub="Set initial stock and lock setup values" />}
+          <Nav to="/contacts" title="Suppliers & brokers" sub="Contacts hub, categories, items, people" />
+          <Nav to="/catalog/taxonomy" title="Categories & subcategories" sub="Quick add Rice, Oil, and sub-types for items" />
+          <Nav to="/catalog" title="Item catalog" sub="Full category tree and item editor" />
+        </Group>)
+      break
+    case 'Data':
+      body = (
+        <Group title="Data">
+          <Nav to="/catalog/setup-reorder-levels" title="Set reorder levels" sub="Thresholds for low-stock alerts" />
+          <Nav to="/catalog/missing-codes" title="Missing item codes" sub="Assign codes and print barcodes" />
+          {!staffRole && <Nav to="/settings/backup" title="Export & Backup" />}
+        </Group>)
+      break
+    case 'System':
+      body = (
+        <Group title="System">
+          <Nav to="/settings/credentials" title="API credentials" sub="Encrypted WhatsApp and AI provider keys" />
+          <Nav to="/settings/owner-dashboard" title="Owner command center" sub="Exceptions, stock, backup, staff tasks" />
+          <Nav to="/staff/tasks-board" title="Staff tasks" sub="All assignments and pending work" />
+        </Group>)
+      break
+    default:
+      body = (
+        <Group title="Troubleshooting">
+          <button className="flex min-h-14 w-full items-center px-3.5 text-left" onClick={() => { void qc.invalidateQueries(); toast.info('Refreshing numbers...') }}><span><span className="block font-semibold">Refresh all stats</span><span className="block text-body">Reloads home, reports, contacts KPIs, and purchases from the server.</span></span></button>
+        </Group>)
+  }
+  return (
+    <div data-testid="settings-page">
+      <PageHeader title="Settings" back={<Button small variant="ghost" onClick={() => nav(`${home}/home`.replace('//', '/'))}>Back</Button>} />
+      <div className="mb-3 flex flex-wrap gap-2" role="tablist">{cats.map((c) => <button key={c} role="tab" aria-selected={cat === c} onClick={() => setCat(c)} className={`min-h-11 rounded-full border px-4 font-semibold ${cat === c ? 'border-primary bg-primary-soft text-primary' : 'border-border'}`}>{c}</button>)}</div>
+      {body}
+    </div>
+  )
+}
