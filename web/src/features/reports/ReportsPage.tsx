@@ -57,7 +57,7 @@ export default function ReportsPage() {
     <div data-testid="reports-page">
       <PageHeader title="Reports" actions={<Button small variant="secondary" icon={<Download size={16} />} onClick={exportCsv}>Export CSV</Button>} />
       <div className="mb-2 flex flex-wrap gap-2" role="tablist">{PERIODS.map(([k, l]) => <Chip key={k} selected={!custom && p === k} onClick={() => set({ period: k, from: null, to: null })}>{l}</Chip>)}</div>
-      <div className="mb-3 flex items-end gap-2"><Input label="From" type="date" value={range.from} onChange={(e) => e.target.value && set({ from: e.target.value, to: range.to })} /><Input label="To" type="date" value={range.to} onChange={(e) => e.target.value && set({ from: range.from, to: e.target.value })} /></div>
+      <div className="mb-3 grid grid-cols-2 items-end gap-2"><Input label="From" type="date" value={range.from} onChange={(e) => e.target.value && set({ from: e.target.value, to: range.to })} /><Input label="To" type="date" value={range.to} onChange={(e) => e.target.value && set({ from: range.from, to: e.target.value })} /></div>
       <div className="mb-3 flex gap-2 overflow-x-auto" role="tablist">{TABS.map(([k, l]) => <Chip key={k} selected={tab === k} onClick={() => set({ tab: k })}>{l}</Chip>)}</div>
       {tab !== 'overview' && <div className="mb-3"><Input label="Search" value={text} onChange={(e) => setText(e.target.value)} /></div>}
       {active.isLoading ? <SkeletonList rows={5} /> : active.isError ? <ErrorState message="Could not load report data" onRetry={() => void active.refetch()} />

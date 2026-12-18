@@ -138,10 +138,10 @@ export function bizPath(businessId: string, path: string): string {
 }
 
 /** Binary download (exports). Same auth + one refresh retry as api(). */
-export async function apiBlob(path: string, query?: ApiOptions['query'], retried = false): Promise<Blob> {
+export async function apiBlob(path: string, query?: ApiOptions['query'], retried = false, post?: unknown): Promise<Blob> {
   const access = tokenStore.access()
-  const res = await fetch(buildUrl(path, query), { headers: { ...APP_HEADERS, ...(access ? { Authorization: `Bearer ${access}` } : {}) } })
-  if (res.status === 401 && !retried && (await refreshTokens()) === 'ok') return apiBlob(path, query, true)
+  const res = await fetch(buildUrl(path, query), { method: post === undefined ? 'GET' : 'POST', headers: { ...APP_HEADERS, ...(post === undefined ? {} : { 'Content-Type': 'application/json' }), ...(access ? { Authorization: `Bearer ${access}` } : {}) }, body: post === undefined ? undefined : JSON.stringify(post) })
+  if (res.status === 401 && !retried && (await refreshTokens()) === 'ok') return apiBlob(path, query, true, post)
   if (!res.ok) throw new ApiError(res.status, null)
   return res.blob()
 }

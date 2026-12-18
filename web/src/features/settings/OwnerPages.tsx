@@ -52,9 +52,9 @@ export function OwnerDashboardPage() {
 export function BackupPage() {
   const bid = useBusinessId(); const [busy, setBusy] = useState('')
   const today = new Date().toISOString().slice(0, 10)
-  const run = async (key: string, path: string, name: string, query?: Record<string, string>) => {
+  const run = async (key: string, path: string, name: string, query?: Record<string, string>, post?: unknown) => {
     setBusy(key)
-    try { downloadBlob(await apiBlob(bizPath(bid, path), query), name); toast.success('Download ready') } catch (e) { toast.error(friendlyApiError(e)) } finally { setBusy('') }
+    try { downloadBlob(await apiBlob(bizPath(bid, path), query, false, post), name); toast.success('Download ready') } catch (e) { toast.error(friendlyApiError(e)) } finally { setBusy('') }
   }
   const month = today.slice(0, 7)
   return (
@@ -63,7 +63,7 @@ export function BackupPage() {
       <div className="space-y-3">
         <Card className="space-y-2 p-4"><p className="font-extrabold">Stock inventory (Excel)</p><Button block loading={busy === 'stock'} onClick={() => void run('stock', '/exports/stock-inventory.xlsx', `stock_inventory_${today}.xlsx`)}>Download stock Excel</Button></Card>
         <Card className="space-y-2 p-4"><p className="font-extrabold">Purchases this month (PDF)</p><Button block loading={busy === 'pdf'} onClick={() => void run('pdf', '/exports/purchases-month.pdf', `purchases_${month}.pdf`)}>Download purchases PDF</Button></Card>
-        <Card className="space-y-2 p-4"><p className="font-extrabold">Full backup (ZIP)</p><Button block loading={busy === 'zip'} onClick={() => void run('zip', '/exports/backup', `backup_${today}.zip`)}>Download full backup</Button></Card>
+        <Card className="space-y-2 p-4"><p className="font-extrabold">Full backup (ZIP)</p><Button block loading={busy === 'zip'} onClick={() => void run('zip', '/exports/backup', `backup_${today}.zip`, undefined, { range_preset: 'month' })}>Download full backup</Button></Card>
         <Card className="space-y-2 p-4"><p className="font-extrabold">Data export (JSON)</p><Button block loading={busy === 'json'} onClick={() => void run('json', '/exports/backup/export', `backup_${today}.json`)}>Download JSON</Button></Card>
       </div>
     </div>

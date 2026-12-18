@@ -25,3 +25,5 @@ web/e2e/*.db
 # local scripts with hardcoded DB credentials
 backend/check_users.py
 backend/reset_owner.py
+backend/dev.db
+dev-accounts.local.txt

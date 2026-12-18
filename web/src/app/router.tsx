@@ -2,6 +2,7 @@ import { lazy, Suspense, type ComponentType, type LazyExoticComponent, type Reac
 import { createBrowserRouter, Navigate, type RouteObject } from 'react-router'
 import { AppShell } from '@/shell/AppShell'
 import { RouteGuard } from './guards'
+import { NotFound } from './NotFound'
 import { NotMigrated } from './NotMigrated'
 import { RedirectTo, stockHistoryTarget, stockIntelligenceTarget } from './RedirectTo'
 import { ALIASES, ROUTES, type RouteSpec } from './routeTable'
@@ -125,7 +126,7 @@ export const router = createBrowserRouter([
       ...byShell('none'),
       { element: <AppShell variant="owner" />, children: byShell('owner') },
       { element: <AppShell variant="staff" />, children: byShell('staff') },
-      { path: '*', element: <Navigate to="/" replace /> },
+      { path: '*', element: <NotFound /> },
     ],
   },
 ])

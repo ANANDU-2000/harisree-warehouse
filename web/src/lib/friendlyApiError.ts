@@ -6,7 +6,7 @@ const cap = (s: string) => (s.length <= 420 ? s : `${s.slice(0, 420)}…`)
 export function friendlyApiError(e: unknown): string {
   if (!(e instanceof ApiError)) return 'Something went wrong. Please try again.'
   const sc = e.status
-  if (sc === 0) return 'No connection. Changes will sync when online.'
+  if (sc === 0) return 'No connection. Nothing was saved. Try again when you are online.'
   if (sc === 402) return 'Monthly AI usage limit reached. Ask your owner or try again next month.'
   if (sc === 403) return "You don't have permission for this action."
   if (sc === 401) return 'Session expired. Please sign in again.'
