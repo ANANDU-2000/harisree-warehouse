@@ -30,6 +30,9 @@ if (-not (Get-EnvKey 'VAPID_PRIVATE_KEY') -or -not (Get-EnvKey 'VAPID_PUBLIC_KEY
   $changed = $true; Write-Host 'push keys: generated'
 } else { Write-Host 'push keys: already set' }
 
+# 2b. skip the broken startup stock backfill (it rewrites stock on every start; an empty DB needs nothing)
+if ((Get-EnvKey 'AUTO_STOCK_BACKFILL_ON_START') -ne '0') { Set-EnvKey 'AUTO_STOCK_BACKFILL_ON_START' '0'; $changed = $true; Write-Host 'startup stock backfill: disabled' }
+
 if ($changed) {
   Set-Content $envFile $lines -Encoding ascii
   nssm restart HarisreeBackend | Out-Null; Start-Sleep 8
@@ -65,3 +68,8 @@ $trg = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionIn
 Register-ScheduledTask -TaskName 'HarisreeWatchdog' -Action $act -Trigger $trg -User 'SYSTEM' -RunLevel Highest -Force | Out-Null
 foreach ($s in 'postgresql-x64-16','HarisreeBackend','HarisreeWeb','HarisreeRunner') { sc.exe failure $s reset= 86400 actions= restart/5000/restart/10000/restart/30000 | Out-Null }
 "watchdog task: $((Get-ScheduledTask HarisreeWatchdog).State)"
+
+# 7. lock the secret files to SYSTEM + Administrators
+foreach ($f in $envFile, (Join-Path $Root 'deploy\windows\.pgpass.local')) {
+  if (Test-Path $f) { icacls $f /inheritance:r /grant:r 'SYSTEM:(F)' 'BUILTIN\Administrators:(F)' | Out-Null; "locked: $(Split-Path $f -Leaf)" }
+}

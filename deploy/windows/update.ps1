@@ -9,6 +9,8 @@ git merge --ff-only origin/main
 $after = (git rev-parse HEAD).Trim()
 if ($before -eq $after) { Write-Host "Already at $after"; exit 0 }
 Write-Host "Deploying $before -> $after"
+powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'backup.ps1')   # safety dump before any migration
+if ($LASTEXITCODE -ne 0) { throw "Pre-deploy backup failed - not deploying" }
 
 Push-Location backend
 .\.venv\Scripts\python -m pip install -q -r requirements.txt
