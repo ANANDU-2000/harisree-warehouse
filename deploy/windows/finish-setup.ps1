@@ -58,3 +58,10 @@ Get-NetTCPConnection -State Listen -LocalPort 5432,8010,8080 -ErrorAction Silent
 "--- public ---"
 (& tailscale funnel status 2>&1) | Select-Object -First 4
 "disk C: free GB: $([math]::Round((Get-PSDrive C).Free/1GB))"
+
+# 6. watchdog task + service auto-recovery
+$act = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$Root\deploy\windows\watchdog.ps1`""
+$trg = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 2)
+Register-ScheduledTask -TaskName 'HarisreeWatchdog' -Action $act -Trigger $trg -User 'SYSTEM' -RunLevel Highest -Force | Out-Null
+foreach ($s in 'postgresql-x64-16','HarisreeBackend','HarisreeWeb','HarisreeRunner') { sc.exe failure $s reset= 86400 actions= restart/5000/restart/10000/restart/30000 | Out-Null }
+"watchdog task: $((Get-ScheduledTask HarisreeWatchdog).State)"

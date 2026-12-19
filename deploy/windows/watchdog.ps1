@@ -1,0 +1,17 @@
+# Runs every 2 min (scheduled task HarisreeWatchdog, SYSTEM). Restarts what is down. Logs to logs\watchdog.log. Prints no secrets.
+$Root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+$log = Join-Path $Root 'logs\watchdog.log'
+function Log($m) { Add-Content $log ("{0} {1}" -f (Get-Date -Format 's'), $m); if ((Get-Item $log).Length -gt 2MB) { Move-Item $log "$log.old" -Force } }
+foreach ($s in 'postgresql-x64-16','HarisreeBackend','HarisreeWeb','HarisreeRunner','Tailscale') {
+  $svc = Get-Service $s -ErrorAction SilentlyContinue
+  if ($svc -and $svc.Status -ne 'Running') { Log "$s was $($svc.Status) - starting"; Start-Service $s -ErrorAction SilentlyContinue }
+}
+$ok = $false
+try { $ok = (Invoke-RestMethod http://127.0.0.1:8080/health/ready -TimeoutSec 15).schema_ok -eq $true } catch {}
+if (-not $ok) {
+  Start-Sleep 20
+  try { $ok = (Invoke-RestMethod http://127.0.0.1:8080/health/ready -TimeoutSec 15).schema_ok -eq $true } catch {}
+  if (-not $ok) { Log 'health failed twice - restarting backend and web'; & nssm restart HarisreeBackend | Out-Null; Start-Sleep 10; & nssm restart HarisreeWeb | Out-Null }
+}
+$ts = 'C:\Program Files\Tailscale\tailscale.exe'
+if (Test-Path $ts) { if (-not ((& $ts funnel status 2>&1) -match 'Funnel on')) { Log 'funnel was off - enabling'; & $ts funnel --bg 8080 | Out-Null } }
