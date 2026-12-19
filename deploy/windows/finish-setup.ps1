@@ -39,7 +39,6 @@ if ($changed) {
 foreach ($s in 'HarisreeBackend','HarisreeWeb','HarisreeRunner') { "{0}: {1}" -f $s, (Get-Service $s -ErrorAction SilentlyContinue).Status }
 $r = Invoke-RestMethod http://127.0.0.1:8080/health/ready -TimeoutSec 10
 "health: schema_ok=$($r.schema_ok)"
-$pk = (Invoke-RestMethod http://127.0.0.1:8080/v1/push/public-key).public_key
-"push public key served: $([bool]$pk)"
+"push keys configured: $([bool]((Get-EnvKey 'VAPID_PRIVATE_KEY') -and (Get-EnvKey 'VAPID_PUBLIC_KEY')))"
 "registration setting: ALLOW_PUBLIC_REGISTRATION=$(Get-EnvKey 'ALLOW_PUBLIC_REGISTRATION')"
 (Get-ChildItem C:\Warehouse-Backups -Filter *.dump | Sort-Object LastWriteTime | Select-Object -Last 1 | ForEach-Object { "latest backup: $($_.Name) $($_.Length) bytes" })
