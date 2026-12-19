@@ -51,9 +51,9 @@ def clean(s) -> str:
 def sync_url() -> str:
     raw = (os.getenv("DATABASE_URL") or "").strip()
     if not raw:
-        from app.config import settings
+        from app.config import get_settings
 
-        raw = settings.database_url
+        raw = get_settings().database_url
     raw = raw.replace("sqlite+aiosqlite", "sqlite")
     return raw.replace("postgresql+asyncpg://", "postgresql+psycopg2://").replace(
         "postgres+asyncpg://", "postgresql+psycopg2://"
