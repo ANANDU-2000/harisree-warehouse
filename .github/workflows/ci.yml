@@ -2,6 +2,7 @@ name: CI / deploy
 on:
   push: { branches: [main] }
   pull_request: { branches: [main] }
+  workflow_dispatch:
 
 jobs:
   web:
@@ -35,3 +36,11 @@ jobs:
     steps:
       - shell: powershell
         run: powershell -NoProfile -ExecutionPolicy Bypass -File C:\Warehouse\deploy\windows\update.ps1
+
+  # Manual only (gh workflow run): housekeeping on the server - closes registration once an owner exists, makes push keys, prints health. Runs the copy already on the server, so it follows a normal deploy.
+  server-setup:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: [self-hosted, windows, harisree]
+    steps:
+      - shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File C:\Warehouse\deploy\windows\finish-setup.ps1
