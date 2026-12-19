@@ -55,6 +55,7 @@ if (-not (Test-Path '.venv')) { python -m venv .venv }
 .\.venv\Scripts\python -m pip install -q --upgrade pip
 .\.venv\Scripts\python -m pip install -q -r requirements.txt
 .\.venv\Scripts\python -m alembic upgrade head
+if ($LASTEXITCODE -ne 0) { throw "Database migration failed - see the error above" }
 Pop-Location
 
 Write-Host '5/7 Web build'

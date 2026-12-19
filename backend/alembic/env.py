@@ -43,9 +43,9 @@ def _sync_url() -> str:
 
     url = (os.environ.get("DATABASE_URL") or "postgresql://user:password@localhost:5432/hexa").strip()
     if url.startswith("postgresql+asyncpg://"):
-        url = "postgresql://" + url.removeprefix("postgresql+asyncpg://")
+        url = "postgresql+psycopg2://" + url.removeprefix("postgresql+asyncpg://")
     elif url.startswith("postgres+asyncpg://"):
-        url = "postgresql://" + url.removeprefix("postgres+asyncpg://")
+        url = "postgresql+psycopg2://" + url.removeprefix("postgres+asyncpg://")
     elif "sqlite+aiosqlite" in url:
         url = url.replace("sqlite+aiosqlite", "sqlite", 1)
     return url

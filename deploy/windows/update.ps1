@@ -13,6 +13,7 @@ Write-Host "Deploying $before -> $after"
 Push-Location backend
 .\.venv\Scripts\python -m pip install -q -r requirements.txt
 .\.venv\Scripts\python -m alembic upgrade head   # migrations are additive, so the previous build still runs on the new schema
+if ($LASTEXITCODE -ne 0) { throw "Migration failed" }
 Pop-Location
 Push-Location web; npm ci; npm run build; Pop-Location
 
