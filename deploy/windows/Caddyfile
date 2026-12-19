@@ -1,0 +1,20 @@
+# Serves the built web app and forwards the API to the backend. Runs as the HarisreeWeb service.
+{
+	auto_https off
+	admin off
+}
+:80 {
+	encode zstd gzip
+	@api path /v1/* /health* /public/*
+	handle @api {
+		reverse_proxy 127.0.0.1:8010
+	}
+	handle {
+		root * C:\Warehouse\web\dist
+		# the service worker and index must never be cached, or updates would not reach phones
+		@sw path /sw.js /registerSW.js /index.html
+		header @sw Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+}

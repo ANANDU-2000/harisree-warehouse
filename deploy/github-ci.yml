@@ -1,0 +1,37 @@
+name: CI / deploy
+on:
+  push: { branches: [main] }
+  pull_request: { branches: [main] }
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: web } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: web/package-lock.json }
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+
+  backend:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: backend } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12', cache: pip, cache-dependency-path: backend/requirements.txt }
+      - run: pip install -r requirements.txt pytest
+      - run: python -m pytest -q
+
+  # Runs on the client's server (a GitHub self-hosted runner installed there). Only for pushes to main, only after CI passes.
+  deploy:
+    needs: [web, backend]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, windows, harisree]
+    steps:
+      - shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File C:\Warehouse\deploy\windows\update.ps1

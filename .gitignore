@@ -27,3 +27,4 @@ backend/check_users.py
 backend/reset_owner.py
 backend/dev.db
 dev-accounts.local.txt
+deploy/windows/.pgpass.local
