@@ -3,6 +3,12 @@ on:
   push: { branches: [main] }
   pull_request: { branches: [main] }
   workflow_dispatch:
+    inputs:
+      task:
+        description: 'setup = server housekeeping; import-dry / import-apply = client master data'
+        type: choice
+        default: setup
+        options: [setup, import-dry, import-apply]
 
 jobs:
   web:
@@ -39,8 +45,16 @@ jobs:
 
   # Manual only (gh workflow run): housekeeping on the server - closes registration once an owner exists, makes push keys, prints health. Runs the copy already on the server, so it follows a normal deploy.
   server-setup:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && inputs.task == 'setup'
     runs-on: [self-hosted, windows, harisree]
     steps:
       - shell: powershell
         run: powershell -NoProfile -ExecutionPolicy Bypass -File C:\Warehouse\deploy\windows\finish-setup.ps1
+
+  # Manual only: import the client's Tally exports (files come from the temporary `import-data` branch). import-dry writes nothing.
+  server-import:
+    if: github.event_name == 'workflow_dispatch' && startsWith(inputs.task, 'import')
+    runs-on: [self-hosted, windows, harisree]
+    steps:
+      - shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File C:\Warehouse\deploy\windows\import-master.ps1 ${{ inputs.task == 'import-apply' && '-Apply' || '' }}
