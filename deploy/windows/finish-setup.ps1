@@ -42,3 +42,19 @@ $r = Invoke-RestMethod http://127.0.0.1:8080/health/ready -TimeoutSec 10
 "push keys configured: $([bool]((Get-EnvKey 'VAPID_PRIVATE_KEY') -and (Get-EnvKey 'VAPID_PUBLIC_KEY')))"
 "registration setting: ALLOW_PUBLIC_REGISTRATION=$(Get-EnvKey 'ALLOW_PUBLIC_REGISTRATION')"
 (Get-ChildItem C:\Warehouse-Backups -Filter *.dump | Sort-Object LastWriteTime | Select-Object -Last 1 | ForEach-Object { "latest backup: $($_.Name) $($_.Length) bytes" })
+
+# 5. read-only report: folders, database, ports (no secrets, no file contents)
+"--- folders (C:\Warehouse) ---"
+Get-ChildItem $Root -Force | Where-Object { $_.Name -notin '.git','node_modules' } | ForEach-Object { "{0}{1}" -f $_.Name, $(if ($_.PSIsContainer) { '\' } else { '' }) }
+"backend\.env exists: $(Test-Path $envFile)  web\dist exists: $(Test-Path (Join-Path $Root 'web\dist\index.html'))  logs: $((Get-ChildItem (Join-Path $Root 'logs') -ErrorAction SilentlyContinue | Measure-Object).Count) files"
+"--- database harisree ---"
+& $psql -U postgres -h 127.0.0.1 -d harisree -tAc "select 'size: '||pg_size_pretty(pg_database_size('harisree'))||', tables: '||count(*) from information_schema.tables where table_schema='public'"
+& $psql -U postgres -h 127.0.0.1 -d harisree -tAc "select 'alembic head: '||version_num from alembic_version"
+$cnt = "select table_name||': '||(xpath('/row/c/text()', query_to_xml(format('select count(*) as c from %I', table_name), false, true, '')))[1]::text from information_schema.tables where table_schema='public' and table_type='BASE TABLE' order by 1"
+(& $psql -U postgres -h 127.0.0.1 -d harisree -tAc $cnt) | Where-Object { $_ -match 'users:|businesses:|catalog_items:|suppliers:|brokers:|trade_purchases:|stock' }
+"users by role:"; & $psql -U postgres -h 127.0.0.1 -d harisree -tAc "select coalesce(role,'?')||': '||count(*) from users group by 1"
+"--- ports listening ---"
+Get-NetTCPConnection -State Listen -LocalPort 5432,8010,8080 -ErrorAction SilentlyContinue | Sort-Object LocalPort | ForEach-Object { "{0} {1}" -f $_.LocalPort, $_.LocalAddress }
+"--- public ---"
+(& tailscale funnel status 2>&1) | Select-Object -First 4
+"disk C: free GB: $([math]::Round((Get-PSDrive C).Free/1GB))"
