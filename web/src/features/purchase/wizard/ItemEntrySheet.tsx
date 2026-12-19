@@ -401,7 +401,7 @@ function ItemEntryForm({ open, catalog, initial, isEdit, supplierId, brokerId, p
   if (more && profit != null && (num(selling) ?? 0) > 0 && lineTotal != null && profit < Math.max(50, lineTotal * 0.01)) softWarn.push('Profit looks unusually low after tax and charges — check Tax % and rates.')
 
   return (
-    <Sheet open={open} onClose={() => void tryClose()} title={isEdit ? 'Edit item' : 'Add item'}
+    <Sheet open={open} onClose={() => void tryClose()} title={isEdit ? 'Edit item' : 'Add item'} size="lg"
       footer={
         <div className="flex gap-2">
           {!isEdit && <Button variant="secondary" block onClick={() => commit(false)}>Add more</Button>}

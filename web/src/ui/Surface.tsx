@@ -48,10 +48,14 @@ export function SkeletonList({ rows = 6 }: { rows?: number }) {
   )
 }
 
-export function EmptyState({ title, message, action, art }: { title: string; message?: string; action?: ReactNode; art?: ArtKind }) {
+/** Larger friendly scenes (public/scenes) for the kinds that have one; the rest use the small inline art. */
+const SCENES: Partial<Record<ArtKind, string>> = { stock: '/scenes/empty-inventory.svg', scan: '/scenes/no-search-results.svg' }
+
+export function EmptyState({ title, message, action, art, scene }: { title: string; message?: string; action?: ReactNode; art?: ArtKind; scene?: string }) {
+  const src = scene ?? (art ? SCENES[art] : undefined)
   return (
     <div className="flex flex-col items-center gap-2 py-12 text-center">
-      {art && <Illustration kind={art} />}
+      {src ? <img src={src} alt="" className="mb-1 w-44 max-w-[60%]" loading="lazy" /> : art && <Illustration kind={art} />}
       <p className="text-lg font-semibold text-text">{title}</p>
       {message && <p className="max-w-sm text-body">{message}</p>}
       {action}
@@ -62,9 +66,10 @@ export function EmptyState({ title, message, action, art }: { title: string; mes
 export function ErrorState({ message, onRetry }: { message: string; onRetry?: () => void }) {
   return (
     <div role="alert" className="flex flex-col items-center gap-3 py-12 text-center">
-      <p className="text-body">{message}</p>
+      <img src="/scenes/error.svg" alt="" className="w-40 max-w-[55%]" loading="lazy" />
+      <p className="max-w-sm text-body">{message}</p>
       {onRetry && (
-        <button type="button" onClick={onRetry} className="min-h-12 rounded-md border border-border px-4 font-semibold text-primary">
+        <button type="button" onClick={onRetry} className="min-h-12 rounded-full bg-primary px-6 font-bold text-white">
           Try again
         </button>
       )}

@@ -10,7 +10,7 @@ import { useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
 import { listSuppliers } from '@/features/purchase/wizardApi'
 import type { HomePeriod } from '@/features/home/homeData'
-import { Button, Sheet, toast } from '@/ui'
+import { Button, Sheet, SkeletonList, toast } from '@/ui'
 import { useStockUpdateUi } from './stockUpdate'
 import {
   categoryTypesIndex, deliveryIndicator, diffCellLabel, diffQty, diffTone, EMPTY_OP, formatStockQtyForUnit, ledgerQty, openingQty,
@@ -159,7 +159,7 @@ export function StockDetailPane({ bid, item, isStaff }: { bid: string; item: Obj
         )}
       </div>
       <h3 className="pt-1 text-base font-extrabold text-text">Recent activity</h3>
-      {activity.isLoading ? <p className="text-muted">Loading…</p>
+      {activity.isLoading ? <SkeletonList rows={4} />
         : activity.isError ? (
           <div className="flex flex-col items-start gap-2"><p className="font-bold text-text">Could not load activity</p><p className="text-body">Check your connection, then retry.</p><Button small variant="secondary" onClick={() => void activity.refetch()}>Retry</Button></div>
         ) : events.length === 0 ? (

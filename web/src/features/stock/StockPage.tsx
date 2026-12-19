@@ -206,7 +206,7 @@ export default function StockPage({ staffMode }: { staffMode?: boolean }) {
         </label>
       )}
       {(deliveryCounts.pending > 0 || deliveryCounts.delivered > 0) && (
-        <div className="flex flex-wrap gap-2" data-testid="stock-delivery-chips">
+        <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] tablet:mx-0 tablet:flex-wrap tablet:overflow-visible tablet:px-0" data-testid="stock-delivery-chips">
           <CountChip label="All" selected={delivery === 'all'} onClick={() => setDelivery('all')} />
           <CountChip label="Pending truck" count={deliveryCounts.pending} icon={<Truck className="size-4" />} selected={delivery === 'pending'} onClick={() => setDelivery('pending')} />
           <CountChip label="Delivered" count={deliveryCounts.delivered} icon={<Truck className="size-4" />} selected={delivery === 'delivered'} onClick={() => setDelivery('delivered')} />
@@ -279,7 +279,7 @@ function IconBtn({ label, badge, onClick, children }: { label: string; badge?: s
 function CountChip({ label, count, icon, selected, onClick }: { label: string; count?: number | null; icon?: React.ReactNode; selected: boolean; onClick: () => void }) {
   return (
     <button type="button" aria-pressed={selected} onClick={onClick}
-      className={clsx('inline-flex min-h-11 items-center gap-1.5 rounded-full border-2 px-3.5 font-semibold', selected ? 'border-primary bg-primary-soft text-primary' : 'border-border bg-card text-body')}>
+      className={clsx('inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border-2 px-3.5 font-semibold whitespace-nowrap', selected ? 'border-primary bg-primary-soft text-primary' : 'border-border bg-card text-body')}>
       {icon}{label}{count !== undefined && <b className="text-text">{count == null ? '—' : count}</b>}
     </button>
   )
@@ -300,7 +300,7 @@ function StatusChips({ selected, counts, filtersActive, error, onRetry, onSelect
   const lowSel = selected === 'low' || selected === 'shortage'
   const c = (v: number | undefined, sel: boolean) => (!counts || (filtersActive && !sel) ? null : (v ?? 0))
   return (
-    <div className="flex flex-wrap gap-1.5" data-testid="stock-status-chips">
+    <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1 [scrollbar-width:none] tablet:mx-0 tablet:flex-wrap tablet:overflow-visible tablet:px-0" data-testid="stock-status-chips">
       <CountChip label="All" icon={<Layers className="size-4" />} count={c(counts?.all, selected === 'all')} selected={selected === 'all'} onClick={() => onSelect('all')} />
       <CountChip label="Low" icon={<TriangleAlert className="size-4" />} count={c((counts?.low ?? 0) + (counts?.critical ?? 0), lowSel)} selected={lowSel} onClick={() => onSelect('shortage')} />
       <CountChip label="Out" icon={<ShoppingCart className="size-4" />} count={c(counts?.out, selected === 'out')} selected={selected === 'out'} onClick={() => onSelect('out')} />

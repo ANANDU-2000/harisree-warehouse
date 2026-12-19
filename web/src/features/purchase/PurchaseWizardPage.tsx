@@ -10,7 +10,7 @@ import { useBlocker, useNavigate, useParams, useSearchParams } from 'react-route
 import { ApiError } from '@/api/client'
 import { useBusinessId, useIsStaff, usePermission, useSession } from '@/auth/session'
 import { friendlyApiError } from '@/lib/friendlyApiError'
-import { Button, confirm, useBreakpoint } from '@/ui'
+import { Button, SkeletonList, confirm, useBreakpoint } from '@/ui'
 import { toast } from '@/ui/Toast'
 import { getTradePurchase, listTradePurchases, type Row } from './api'
 import {
@@ -432,7 +432,7 @@ function Wizard({ purchaseId }: { purchaseId: string | null }) {
               <Button onClick={() => setBootNonce((n) => n + 1)}>Retry</Button>
             </div>
           </>
-        ) : <p className="text-body">{boot.slow ? 'Slow connection — still loading purchase…' : 'Loading purchase…'}</p>}
+        ) : <div><SkeletonList rows={4} />{boot.slow && <p className="mt-3 text-center text-sm text-muted">Slow connection — still loading…</p>}</div>}
       </div>
     )
   }

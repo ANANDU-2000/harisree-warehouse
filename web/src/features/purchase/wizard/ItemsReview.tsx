@@ -4,7 +4,7 @@
  * All money shown here is from POST /preview-lines (or the saved purchase); nothing is recomputed.
  */
 import { Pencil, Plus, Trash2 } from 'lucide-react'
-import { Button, Sheet, confirm, formatDate, formatMoney } from '@/ui'
+import { Button, Sheet, SuccessTick, confirm, formatDate, formatMoney } from '@/ui'
 import type { Row } from '../api'
 import { CM_FLAT_BAG, CM_FLAT_BOX, CM_FLAT_INVOICE, CM_FLAT_KG, CM_FLAT_TIN, CM_PERCENT, parseDec, type LineDraft, type PurchaseDraft } from '../domain/purchaseDraft'
 import { setDraft, useDraft } from './store'
@@ -195,37 +195,46 @@ export function SavedSheet({ saved, wasEdit, fallback, onChoose }: { saved: Row 
   )
   return (
     <Sheet open onClose={() => onChoose('home')} title={wasEdit ? 'Purchase updated' : 'Purchase saved'}>
-      <div className="flex flex-col gap-3" data-testid="purchase-saved-sheet">
-        <p className="text-xl font-extrabold text-success">{wasEdit ? 'Purchase updated' : 'Purchase saved'}</p>
-        <p className="font-bold text-text">{String(saved.human_id ?? '')}</p>
-        <p className="text-sm text-body">{`${date} · ${sup} · ${formatMoney(parseDec(saved.total_amount) ?? 0)} · ${lines} line(s)`}</p>
-        <hr className="border-border" />
-        {!wasEdit && (
-          <div className="flex flex-col gap-2">
-            <p className="font-bold text-text">Has this shipment arrived at your warehouse?</p>
-            <div className="flex gap-2"><Button variant="secondary" block onClick={() => onChoose('delivery_no')}>Not yet</Button><Button block onClick={() => onChoose('delivery_yes')}>Yes, received</Button></div>
-            <hr className="border-border" />
-          </div>
-        )}
-        {item('add_more', 'Add more items', 'Continue adding items to a new purchase')}
+      <div className="flex flex-col gap-4" data-testid="purchase-saved-sheet">
+        <div className="flex flex-col items-center gap-1 text-center">
+          <SuccessTick />
+          <p className="mt-1 text-xl font-extrabold text-success">{wasEdit ? 'Purchase updated' : 'Purchase saved'}</p>
+          <p className="text-sm font-bold text-muted">{String(saved.human_id ?? '')}</p>
+          <p className="text-3xl font-extrabold text-text">{formatMoney(parseDec(saved.total_amount) ?? 0)}</p>
+          <p className="text-sm text-body">{`${date} · ${sup} · ${lines} line(s)`}</p>
+        </div>
         {updates.length > 0 && (
-          <div className="rounded-md bg-success-bg p-3 text-sm">
+          <div className="rounded-lg bg-success-bg p-3 text-sm">
             <p className="font-bold text-success">Stock updated</p>
             {updates.slice(0, 6).map((u, i) => <p key={i}>{`${u.item_name ?? u.name ?? 'Item'}: ${u.old_qty ?? '—'} → ${u.new_qty ?? '—'} ${u.unit ?? ''}`.trim()}</p>)}
           </div>
         )}
-        {missing && (
-          <div className="rounded-md bg-warning-bg p-3">
-            <p className="font-bold text-warning">Some details missing — update now?</p>
-            <p className="text-sm text-body">Broker, payment days, freight type/amount, or header discount were left blank.</p>
-            <div className="mt-2 flex gap-2"><Button variant="secondary" block onClick={() => onChoose('later_missing')}>Later</Button><Button block onClick={() => onChoose('edit_missing')}>Edit now</Button></div>
+        {!wasEdit && (
+          <div className="flex flex-col gap-2 rounded-lg border border-border p-3">
+            <p className="font-bold text-text">Has this shipment arrived at your warehouse?</p>
+            <div className="flex gap-2"><Button variant="secondary" block small onClick={() => onChoose('delivery_no')}>Not yet</Button><Button block small onClick={() => onChoose('delivery_yes')}>Yes, received</Button></div>
           </div>
         )}
-        {item('home', 'Home dashboard', 'Close entry and go to overview')}
-        {item('detail', 'View purchase')}
-        {item('share', 'Share PDF', 'Share may use browser download on web.')}
-        {item('print', 'Print')}
-        {item('email', 'Email', 'Prefills subject and details — attach the PDF from Share PDF')}
+        {missing && (
+          <p className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-warning-bg px-3 py-2 text-sm text-warning">
+            <span className="flex-1 font-semibold">Some details are blank (broker, payment days, freight or discount).</span>
+            <button type="button" className="font-extrabold underline" onClick={() => onChoose('edit_missing')}>Add now</button>
+            <button type="button" className="font-semibold" onClick={() => onChoose('later_missing')}>Later</button>
+          </p>
+        )}
+        <div className="flex gap-2">
+          <Button variant="secondary" block onClick={() => onChoose('add_more')}>New purchase</Button>
+          <Button block onClick={() => onChoose('detail')}>View purchase</Button>
+        </div>
+        <details className="rounded-lg border border-border">
+          <summary className="cursor-pointer px-3 py-3 font-bold text-body">More options</summary>
+          <div className="flex flex-col border-t border-border p-1">
+            {item('home', 'Home dashboard')}
+            {item('share', 'Share PDF', 'Share may use browser download on web.')}
+            {item('print', 'Print')}
+            {item('email', 'Email', 'Prefills subject and details — attach the PDF from Share PDF')}
+          </div>
+        </details>
       </div>
     </Sheet>
   )

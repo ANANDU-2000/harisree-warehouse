@@ -1,11 +1,42 @@
 import { useRealtime } from '@/realtime/useRealtime'
+import { useQuery } from '@tanstack/react-query'
 import { clsx } from 'clsx'
-import { LogOut, MoreHorizontal, Plus } from 'lucide-react'
-import { useState } from 'react'
+import { Bell, LogOut, MoreHorizontal, Plus } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router'
+import { api, bizPath } from '@/api/client'
 import { roleLabel } from '@/auth/permissions'
 import { useSession } from '@/auth/session'
-import { Sheet, useBreakpoint } from '@/ui'
+import { feedback } from '@/lib/feedback'
+import { OfflineBanner, Sheet, SyncChip, TopProgress, useBreakpoint } from '@/ui'
+
+/** Unread notification count (30 s poll while visible, refetch on focus). Plays the alert tone when it goes up. */
+function useUnread() {
+  const bid = useSession((s) => s.business?.id ?? '')
+  const q = useQuery({
+    queryKey: ['notif-unread', bid],
+    enabled: !!bid,
+    refetchInterval: 30_000,
+    queryFn: async ({ signal }) => Number((await api<{ unread?: number }>(bizPath(bid, '/notifications/unread-count'), { signal })).unread ?? 0),
+  })
+  const n = q.data ?? 0
+  const prev = useRef<number | null>(null)
+  useEffect(() => {
+    if (q.data == null) return
+    if (prev.current != null && n > prev.current) feedback('alert')
+    prev.current = n
+  }, [n, q.data])
+  return n
+}
+
+function BellLink({ count }: { count: number }) {
+  return (
+    <NavLink to="/notifications" aria-label={count ? `Notifications, ${count} unread` : 'Notifications'} className="relative grid size-11 place-items-center rounded-full hover:bg-surface2">
+      <Bell className="size-6 text-body" />
+      {count > 0 && <span className="absolute top-1 right-1 grid min-w-5 place-items-center rounded-full bg-error px-1 text-xs font-extrabold text-white">{count > 99 ? '99+' : count}</span>}
+    </NavLink>
+  )
+}
 import { OWNER_MANAGE, OWNER_TABS, STAFF_TABS, type NavItem } from './nav'
 import { QuickActions } from './QuickActions'
 
@@ -13,7 +44,7 @@ function isActive(loc: string, to: string) {
   return loc === to || loc.startsWith(`${to}/`)
 }
 
-function RailLink({ item, labels }: { item: NavItem; labels: boolean }) {
+function RailLink({ item, labels, badge = 0 }: { item: NavItem; labels: boolean; badge?: number }) {
   const loc = useLocation().pathname
   const Icon = item.icon
   return (
@@ -28,13 +59,15 @@ function RailLink({ item, labels }: { item: NavItem; labels: boolean }) {
       )}
     >
       <Icon className="size-5 shrink-0" />
-      {labels && <span className="truncate">{item.label}</span>}
+      {labels && <span className="min-w-0 flex-1 truncate">{item.label}</span>}
+      {badge > 0 && <span className="grid min-w-5 place-items-center rounded-full bg-error px-1 text-xs font-extrabold text-white" aria-label={`${badge} unread`}>{badge > 99 ? '99+' : badge}</span>}
     </NavLink>
   )
 }
 
 export function AppShell({ variant }: { variant: 'owner' | 'staff' }) {
   useRealtime()
+  const unread = useUnread()
   const bp = useBreakpoint()
   const loc = useLocation().pathname
   const nav = useNavigate()
@@ -61,14 +94,18 @@ export function AppShell({ variant }: { variant: 'owner' | 'staff' }) {
     const overflow = variant === 'owner' ? manage : [...tabs.slice(4), ...manage]
     return (
       <div className="flex min-h-dvh flex-col">
+        <TopProgress />
         <header className="sticky top-0 z-20 flex min-h-14 items-center gap-2 border-b border-border bg-card px-4">
           <img src="/logo.webp" alt="" className="size-8 rounded-sm" />
           <div className="min-w-0 flex-1">
             <p className="truncate font-bold">{title}</p>
             <p className="text-xs text-muted">{role}</p>
           </div>
+          <SyncChip />
+          <BellLink count={unread} />
         </header>
-        <main className={fullScreen ? "flex-1 px-4 pt-4 pb-4" : "flex-1 px-4 pt-4 pb-24"}>
+        <OfflineBanner />
+        <main key={loc} className={clsx('page-in', fullScreen ? 'flex-1 px-4 pt-4 pb-4' : 'flex-1 px-4 pt-4 pb-24')}>
           <Outlet />
         </main>
         {variant === 'owner' && !fullScreen && (
@@ -100,7 +137,7 @@ export function AppShell({ variant }: { variant: 'owner' | 'staff' }) {
         <Sheet open={more} onClose={() => setMore(false)} title="More">
           <div className="flex flex-col gap-1" onClick={() => setMore(false)}>
             {overflow.map((i) => (
-              <RailLink key={i.to} item={i} labels />
+              <RailLink key={i.to} item={i} labels badge={i.to === "/notifications" ? unread : 0} />
             ))}
             <button type="button" onClick={logout} className="flex min-h-12 items-center gap-3 rounded-md px-3 font-semibold text-error hover:bg-error/5">
               <LogOut className="size-5" /> Sign out
@@ -138,24 +175,27 @@ export function AppShell({ variant }: { variant: 'owner' | 'staff' }) {
           </button>
         )}
         {tabs.map((t) => (
-          <RailLink key={t.to} item={t} labels={labels} />
+          <RailLink key={t.to} item={t} labels={labels} badge={t.to === "/notifications" ? unread : 0} />
         ))}
         {manage.length > 0 && (
           <>
             {labels && <p className="mt-4 px-3 text-xs font-semibold tracking-wide text-muted uppercase">Manage</p>}
             {manage.map((t) => (
-              <RailLink key={t.to} item={t} labels={labels} />
+              <RailLink key={t.to} item={t} labels={labels} badge={t.to === "/notifications" ? unread : 0} />
             ))}
           </>
         )}
         <div className="flex-1" />
+        <div className="mb-1 flex justify-center"><SyncChip /></div>
         <button type="button" onClick={logout} title="Sign out" className={clsx('flex min-h-12 items-center gap-3 rounded-md px-3 font-semibold text-error hover:bg-error/5', !labels && 'justify-center')}>
           <LogOut className="size-5" />
           {labels && 'Sign out'}
         </button>
       </aside>
-      <main className="min-w-0 flex-1 px-6 py-6">
-        <div className="mx-auto max-w-[1440px]">
+      <main className="min-w-0 flex-1">
+        <TopProgress />
+        <OfflineBanner />
+        <div key={loc} className="page-in mx-auto max-w-[1440px] px-6 py-6">
           <Outlet />
         </div>
       </main>
