@@ -3,7 +3,7 @@
 	auto_https off
 	admin off
 }
-:80 {
+:8080 {
 	encode zstd gzip
 	@api path /v1/* /health* /public/*
 	handle @api {

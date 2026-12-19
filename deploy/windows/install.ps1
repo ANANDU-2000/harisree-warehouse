@@ -72,7 +72,7 @@ nssm set HarisreeBackend AppRotateFiles 1; nssm set HarisreeBackend AppRotateByt
 nssm install HarisreeWeb $caddy 'run' '--config' (Join-Path $Root 'deploy\windows\Caddyfile') '--adapter' 'caddyfile'
 nssm set HarisreeWeb AppDirectory $Root
 nssm set HarisreeWeb AppStdout (Join-Path $Logs 'web.log'); nssm set HarisreeWeb AppStderr (Join-Path $Logs 'web.log'); nssm set HarisreeWeb Start SERVICE_AUTO_START
-New-NetFirewallRule -DisplayName 'Harisree Web (LAN)' -Direction Inbound -Protocol TCP -LocalPort 80 -Action Allow -Profile Private,Domain -ErrorAction SilentlyContinue | Out-Null
+New-NetFirewallRule -DisplayName 'Harisree Web 8080 (LAN)' -Direction Inbound -Protocol TCP -LocalPort 8080 -Action Allow -Profile Private,Domain -ErrorAction SilentlyContinue | Out-Null
 nssm start HarisreeBackend; nssm start HarisreeWeb
 
 Write-Host '7/7 Nightly backup (02:00)'
@@ -80,5 +80,5 @@ $act = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -
 Register-ScheduledTask -TaskName 'HarisreeBackup' -Action $act -Trigger (New-ScheduledTaskTrigger -Daily -At 2am) -User 'SYSTEM' -RunLevel Highest -Force | Out-Null
 
 Start-Sleep 6
-try { $r = Invoke-RestMethod http://127.0.0.1/health/ready -TimeoutSec 10; Write-Host "READY: $($r | ConvertTo-Json -Compress)" } catch { Write-Warning "Not ready yet - see $Logs\backend.log" }
-Write-Host 'Done. Open http://localhost on this server, or http://<server-ip> from the office network.'
+try { $r = Invoke-RestMethod http://127.0.0.1:8080/health/ready -TimeoutSec 10; Write-Host "READY: $($r | ConvertTo-Json -Compress)" } catch { Write-Warning "Not ready yet - see $Logs\backend.log" }
+Write-Host 'Done. Open http://localhost:8080 on this server, or http://<server-ip>:8080 from the office network.'
