@@ -1,4 +1,5 @@
 /** Port of reorder_list_page.dart (/stock/reorder). */
+import { purchaseLink } from '@/features/purchase/links'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
@@ -48,7 +49,7 @@ export default function ReorderPage() {
               <div className="text-body">Stock {qty(unit, r.current_stock)} · Reorder at {qty(unit, r.reorder_level)} {unit}</div>
               <div className="text-body">{[s(r.supplier_name), Number(r.last_purchase_rate) > 0 ? formatMoney(Number(r.last_purchase_rate)) : '', `by ${s(r.added_by_name) || '—'}`, formatDate(s(r.created_at))].filter(Boolean).join(' · ')}</div>
               <div className="flex flex-wrap gap-2 pt-1">
-                {status === 'pending' && <><Button small variant="secondary" onClick={() => nav(`/purchase/new?catalogItemId=${encodeURIComponent(itemId)}`)}>Order</Button><Button small variant="secondary" onClick={() => patch.mutate({ id, st: 'ordered' })}>Ordered</Button></>}
+                {status === 'pending' && <><Button small variant="secondary" onClick={() => nav(purchaseLink([itemId]))}>Order</Button><Button small variant="secondary" onClick={() => patch.mutate({ id, st: 'ordered' })}>Ordered</Button></>}
                 {status === 'ordered' && <Button small variant="secondary" onClick={() => patch.mutate({ id, st: 'done' })}>Mark done</Button>}
                 <Button small variant="ghost" onClick={() => void remove(r)}>Remove</Button>
               </div>

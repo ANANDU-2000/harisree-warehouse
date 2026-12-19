@@ -384,3 +384,22 @@ export function stockCsv(rows: Obj[]): string {
   }
   return lines.join('\n') + '\n'
 }
+
+/** Hint only (the server owns stock): how much to order so stock + pending reaches the reorder level. 0 = no hint. */
+export function suggestOrderQty(it: Obj): number {
+  const reorder = nn(it.reorder_level) ?? 0
+  const need = reorder - ledgerQty(it) - (pendingDeliveryQty(it) ?? 0)
+  return need > 0 ? Math.ceil(need) : 0
+}
+export interface PlanCell { kind: 'pending' | 'order' | 'none'; primary: string; sub?: string; qty: number }
+/** Purchase-plan column: a truck is already coming, or the item is low/out and should be ordered, or nothing to do. */
+export function planCell(it: Obj): PlanCell {
+  const pending = pendingDeliveryQty(it) ?? nn(it.total_pending_delivery_qty) ?? 0
+  const unit = rowUnit(it)
+  if (pending > 0.001) return { kind: 'pending', primary: `+${formatStockQtyForUnit(unit, pending)}`, sub: 'coming', qty: 0 }
+  const st = String(it.stock_status ?? '').toLowerCase()
+  const low = st === 'low' || st === 'critical' || st === 'out' || ledgerQty(it) <= 0
+  if (!low) return { kind: 'none', primary: '—', qty: 0 }
+  const q = suggestOrderQty(it)
+  return { kind: 'order', primary: q > 0 ? `~${formatStockQtyForUnit(unit, q)}` : 'Order', sub: q > 0 ? 'to order' : undefined, qty: q }
+}

@@ -1,4 +1,5 @@
 /** Port of trade_ledger_page.dart, kind = catalogItem (route /catalog/item/:itemId/ledger). */
+import { purchaseLink } from '@/features/purchase/links'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { clsx } from 'clsx'
 import { ArrowLeft, FileText, Pencil, RefreshCw, Search } from 'lucide-react'
@@ -99,7 +100,7 @@ export default function ItemLedgerPage() {
   else if (!data.length) body = (
     <div data-testid="item-ledger-empty"><EmptyState title={rows.length === 0 ? 'No trade purchases yet' : 'No matches'}
       message={rows.length === 0 ? 'No saved lines linked this catalog item in recent bills.' : 'Try different words or widen the period.'}
-      action={<Button variant="secondary" onClick={() => void navigate('/purchase/new')}>New purchase</Button>} /></div>
+      action={<Button variant="secondary" onClick={() => void navigate(purchaseLink([itemId]))}>New purchase</Button>} /></div>
   )
   else body = (
     <div className="flex flex-col gap-3">

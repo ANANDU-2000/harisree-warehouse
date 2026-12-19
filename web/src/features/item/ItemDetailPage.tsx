@@ -11,6 +11,7 @@ import { MetricStrip, TONE_TEXT } from '@/features/stock/StockPanels'
 import { OpeningStockSheet, StockUpdateSheet, invalidateStockSurfaces } from '@/features/stock/StockUpdateSheet'
 import { formatStockQtyNumber, type Obj } from '@/features/stock/stockList'
 import { patchStockItemWithRetry, STALE_STOCK_MESSAGE, StaleStockConflict, stockVersionOf, useStockUpdateUi } from '@/features/stock/stockUpdate'
+import { purchaseLink } from '@/features/purchase/links'
 import { Button, EmptyState, ErrorState, Sheet, Skeleton, SkeletonList, toast } from '@/ui'
 import {
   aggregateSuppliers, analyticsView, applyLedgerFilters, applyPurchaseRange, diffLabel, fetchItemActivity, fetchItemAudit, fetchItemBundle, fetchItemIntelligence,
@@ -476,7 +477,7 @@ export default function ItemDetailPage() {
     { label: 'System stock', icon: <Cpu className="size-4" />, run: () => openUpdate({ item, mode: 'system', allowSystem: !isStaff }) },
     { label: 'Add qty', icon: <ShoppingCart className="size-4" />, run: () => useQuickPurchase.getState().open(item) },
     { label: 'Ledger', icon: <ReceiptText className="size-4" />, run: () => void navigate(`/catalog/item/${itemId}/ledger`) },
-    ...(!isStaff ? [{ label: 'Create purchase', icon: <Plus className="size-4" />, run: () => void navigate('/purchase/new') }] : []),
+    ...(!isStaff ? [{ label: 'Create purchase', icon: <Plus className="size-4" />, run: () => void navigate(purchaseLink([itemId])) }] : []),
     ...(isOwner ? [{ label: 'Print barcode', icon: <QrCode className="size-4" />, run: () => void navigate(`/barcode/print/${encodeURIComponent(itemId)}`) }] : []),
     ...(!isStaff ? [{ label: 'Export PDF', icon: <FileText className="size-4" />, run: () => toast.info(NOT_MIGRATED) }] : []),
     { label: 'History', icon: <History className="size-4" />, run: () => void navigate(`/catalog/item/${itemId}?tab=activity&name=${encodeURIComponent(name)}`) },

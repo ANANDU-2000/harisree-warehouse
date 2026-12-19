@@ -1,4 +1,5 @@
 /** Port of staff_home_page.dart + staff_home_dashboard_widgets.dart (/staff/home). */
+import { useAlertSound } from '@/lib/useAlertSound'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Bell, Boxes, ClipboardList, History, LayoutGrid, Layers, LogOut, PackageOpen, QrCode, Receipt, Search, Settings, Tag, Truck, TriangleAlert, Scale, type LucideIcon } from 'lucide-react'
 import { useState } from 'react'
@@ -88,6 +89,7 @@ export default function StaffHomePage() {
   const activity = useQuery({ ...on, queryKey: ['staff', bid, 'activity-today'], queryFn: ({ signal }) => api<Obj[]>(bizPath(bid, '/activity-log'), { signal, query: { period: 'today', page: 1, per_page: 80 } }) })
   const audits = useQuery({ ...on, queryKey: ['staff', bid, 'audit-today'], queryFn: ({ signal }) => api<Obj[]>(bizPath(bid, '/stock/audit/feed'), { signal, query: { limit: 200, on: todayApi() } }) })
   const unread = useQuery({ ...on, queryKey: ['staff', bid, 'unread'], queryFn: async ({ signal }) => n((await api<Obj>(bizPath(bid, '/notifications/unread-count'), { signal })).unread) })
+  useAlertSound(unread.data)
   const deliveries = useStaffDeliveries()
 
   const pendingP = pipeline.data

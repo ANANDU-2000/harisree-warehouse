@@ -76,7 +76,10 @@ async function refreshTokens(): Promise<RefreshResult> {
 function buildUrl(path: string, query?: ApiOptions['query']): string {
   if (!query) return path
   const qs = new URLSearchParams()
-  for (const [k, v] of Object.entries(query)) if (v !== undefined && v !== null && v !== '') qs.set(k, String(v))
+  for (const [k, v] of Object.entries(query)) {
+    if (Array.isArray(v)) v.forEach((x) => qs.append(k, String(x))) // repeated params, as FastAPI list queries expect
+    else if (v !== undefined && v !== null && v !== '') qs.set(k, String(v))
+  }
   const s = qs.toString()
   return s ? `${path}?${s}` : path
 }

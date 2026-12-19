@@ -17,6 +17,7 @@ import { localWipDraft } from '@/features/purchase/domain/purchaseDraft'
 import type { HomeActivityItem } from './activityFeed'
 import { useHomeOverviewRaw } from './useHomeOverview'
 import { ActivityCompactRow, ActivityDetailSheet, PeriodFilterRow, activityTitle, useWarehouseActivity } from './activityUi'
+import { useAlertSound } from '@/lib/useAlertSound'
 import { Button, Sheet, Skeleton, useBreakpoint } from '@/ui'
 import {
   homeInr, openingStockMissing, parseHomeOverview, periodLabel, pipelineBuckets,
@@ -70,6 +71,7 @@ export default function HomePage() {
   const title = shortWarehouseName(business?.branding_title || business?.name || 'Warehouse')
   const role = business ? roleLabel(business.role, superAdmin).toUpperCase() : 'OWNER'
   const bell = op?.notificationsUnread ?? 0
+  useAlertSound(op ? bell : undefined)
   const wip = bid ? localWipDraft(bid) : null
   const retry = () => { void overview.refetch(); void opening.refetch(); void reorders.refetch() }
 

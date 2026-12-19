@@ -374,7 +374,8 @@ def test_u12_staff_blocked_from_contacts_and_catalog_writes():
             "default_unit": "kg",
         },
     )
-    assert item_post.status_code == 403, f"Staff catalog item create must 403: {item_post.text}"
+    # Owner decision (2026-12-19): staff may create and edit items; categories stay owner/admin/manager.
+    assert item_post.status_code == 201, f"Staff catalog item create must work: {item_post.text}"
 
     # Admin creates catalog item -> 201
     admin_item = client.post(
@@ -394,7 +395,7 @@ def test_u12_staff_blocked_from_contacts_and_catalog_writes():
         headers=staff_h,
         json={"name": "Staff Renamed Item"},
     )
-    assert item_patch.status_code == 403, f"Staff catalog item patch must 403: {item_patch.text}"
+    assert item_patch.status_code == 200, f"Staff catalog item patch must work: {item_patch.text}"
 
 
 def test_d8_password_not_echoed_in_422_validation_error():

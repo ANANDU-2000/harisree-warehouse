@@ -1976,7 +1976,7 @@ async def _next_item_code(db: AsyncSession, business_id: uuid.UUID) -> str:
 )
 async def create_catalog_item_from_scan(
     business_id: uuid.UUID,
-    _m: Annotated[Membership, Depends(require_role("owner", "admin", "manager", "super_admin"))],
+    _m: Annotated[Membership, Depends(require_role("owner", "admin", "manager", "staff", "super_admin"))],
     db: Annotated[AsyncSession, Depends(get_db)],
     body: CatalogItemFromScanIn,
 ):
@@ -2044,7 +2044,7 @@ async def create_catalog_item_from_scan(
 async def patch_catalog_item_code(
     business_id: uuid.UUID,
     item_id: uuid.UUID,
-    _m: Annotated[Membership, Depends(require_role("owner", "admin", "manager", "super_admin"))],
+    _m: Annotated[Membership, Depends(require_role("owner", "admin", "manager", "staff", "super_admin"))],
     db: Annotated[AsyncSession, Depends(get_db)],
     body: ItemCodePatchIn,
 ):
@@ -2103,7 +2103,7 @@ async def patch_catalog_item_barcode(
 @router.post("/catalog-items", response_model=CatalogItemOut, status_code=status.HTTP_201_CREATED)
 async def create_catalog_item(
     business_id: uuid.UUID,
-    _m: Annotated[Membership, Depends(require_role("owner", "admin", "manager", "super_admin"))],
+    _m: Annotated[Membership, Depends(require_role("owner", "admin", "manager", "staff", "super_admin"))],
     db: Annotated[AsyncSession, Depends(get_db)],
     body: CatalogItemCreate,
 ):
@@ -2245,7 +2245,7 @@ async def _create_catalog_item_locked(
 @router.post("/catalog-items/batch", response_model=CatalogBatchOut)
 async def batch_create_catalog_items(
     business_id: uuid.UUID,
-    _m: Annotated[Membership, Depends(require_role("owner", "admin", "manager", "super_admin"))],
+    _m: Annotated[Membership, Depends(require_role("owner", "admin", "manager", "staff", "super_admin"))],
     db: Annotated[AsyncSession, Depends(get_db)],
     body: CatalogBatchCreate,
 ):
@@ -2458,7 +2458,7 @@ async def get_catalog_item(
 async def generate_catalog_item_code(
     business_id: uuid.UUID,
     item_id: uuid.UUID,
-    _m: Annotated[Membership, Depends(require_role("owner", "admin", "manager", "super_admin"))],
+    _m: Annotated[Membership, Depends(require_role("owner", "admin", "manager", "staff", "super_admin"))],
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
     r = await db.execute(
@@ -2967,7 +2967,7 @@ async def category_insights(
 async def update_catalog_item(
     business_id: uuid.UUID,
     item_id: uuid.UUID,
-    _m: Annotated[Membership, Depends(require_role("owner", "admin", "manager", "super_admin"))],
+    _m: Annotated[Membership, Depends(require_role("owner", "admin", "manager", "staff", "super_admin"))],
     db: Annotated[AsyncSession, Depends(get_db)],
     body: CatalogItemUpdate,
 ):

@@ -134,6 +134,10 @@ class Settings(BaseSettings):
 
     jwt_secret: str = "change-me-min-32-chars-dev-only"
     jwt_refresh_secret: str = "change-me-min-32-chars-refresh-dev"
+    # Web Push (VAPID). Generate once on the server; keep out of git. Empty = push disabled.
+    vapid_private_key: str = ""
+    vapid_public_key: str = ""
+    vapid_subject: str = "mailto:admin@example.com"
     jwt_access_ttl_minutes: int = 15
     jwt_refresh_ttl_days: int = 30
     # Optional Fernet material for provider_credentials; defaults to hash(jwt_secret).

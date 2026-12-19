@@ -69,3 +69,18 @@ test('staff settings hides workspace and system', async ({ page }) => {
   await expect(page.getByRole('tab', { name: 'Workspace' })).toHaveCount(0)
   await expect(page.getByRole('tab', { name: 'System' })).toHaveCount(0)
 })
+
+test('notification settings: sound switch is remembered; push reports a server without keys', async ({ page }) => {
+  await page.addInitScript((t) => localStorage.setItem('hx.refresh', t), s.owner.refresh)
+  await page.goto('/settings')
+  await page.getByRole('tab', { name: 'Notifications' }).click()
+  const sound = page.getByTestId('sound-toggle')
+  await expect(sound).toBeChecked()
+  await sound.uncheck()
+  await page.reload()
+  await page.getByRole('tab', { name: 'Notifications' }).click()
+  await expect(page.getByTestId('sound-toggle')).not.toBeChecked()
+  await page.getByTestId('push-toggle').click()
+  await expect(page.getByText('Push alerts are not switched on for this server yet.')).toBeVisible()
+  await expect(page.getByTestId('push-toggle')).not.toBeChecked()
+})

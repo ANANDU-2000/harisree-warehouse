@@ -26,6 +26,7 @@ reportlab>=4.2
 # Tests (optional)
 pytest>=8.0
 httpx>=0.27
+pywebpush>=2.0
 sentry-sdk[fastapi]>=2.0
 
 # Pillow is installed transitively by reportlab; numpy/opencv were declared for an image

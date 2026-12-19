@@ -1,4 +1,5 @@
 import { clsx } from 'clsx'
+import { Illustration, type ArtKind } from './Illustrations'
 import type { HTMLAttributes, ReactNode } from 'react'
 
 export function Card({ className, ...rest }: HTMLAttributes<HTMLDivElement>) {
@@ -47,9 +48,10 @@ export function SkeletonList({ rows = 6 }: { rows?: number }) {
   )
 }
 
-export function EmptyState({ title, message, action }: { title: string; message?: string; action?: ReactNode }) {
+export function EmptyState({ title, message, action, art }: { title: string; message?: string; action?: ReactNode; art?: ArtKind }) {
   return (
     <div className="flex flex-col items-center gap-2 py-12 text-center">
+      {art && <Illustration kind={art} />}
       <p className="text-lg font-semibold text-text">{title}</p>
       {message && <p className="max-w-sm text-body">{message}</p>}
       {action}

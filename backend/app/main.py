@@ -35,6 +35,7 @@ from app.sqlite_bootstrap import apply_sqlite_bootstrap
 from app.routers import (
     agent_tools,
     mcp,
+    push,
     auth,
     catalog,
     client_errors,
@@ -829,6 +830,7 @@ app.include_router(notifications.router)
 app.include_router(stock_audits.router)
 app.include_router(stock.router)
 app.include_router(operations.router)
+app.include_router(push.router)
 app.include_router(users.router)
 app.include_router(users.activity_router)
 

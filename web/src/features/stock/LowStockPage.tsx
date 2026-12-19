@@ -10,7 +10,8 @@ import { useBusinessId, useIsStaff } from '@/auth/session'
 import { ReorderSheet } from '@/features/item/ItemDetailPage'
 import { friendlyApiError } from '@/lib/friendlyApiError'
 import { Button, Card, Chip, EmptyState, ErrorState, PageHeader, Sheet, SkeletonList, toast } from '@/ui'
-import { formatStockQtyForUnit, formatStockQtyNumber } from './stockList'
+import { purchaseLink } from '@/features/purchase/links'
+import { formatStockQtyForUnit, formatStockQtyNumber, suggestOrderQty } from './stockList'
 import { useStockUpdateUi } from './stockUpdate'
 import { StockUpdateSheet } from './StockUpdateSheet'
 
@@ -75,6 +76,8 @@ export default function LowStockPage() {
   const [detail, setDetail] = useState<Obj | null>(null)
   const [informed, setInformed] = useState<Set<string>>(new Set())
   const [reorder, setReorder] = useState<Obj | null>(null)
+  const [picked, setPicked] = useState<Set<string>>(new Set())
+  const [groupSheet, setGroupSheet] = useState(false)
   const updateReq = useStockUpdateUi((s) => s.req)
   const openUpdate = useStockUpdateUi((s) => s.open)
   const closeUpdate = useStockUpdateUi((s) => s.close)
@@ -83,7 +86,7 @@ export default function LowStockPage() {
   useEffect(() => { const t = setTimeout(() => setQs(search.trim()), 250); return () => clearTimeout(t) }, [search])
   const key = ['stock', bid, 'low-ops', qs] as const
   const q = useQuery({
-    queryKey: key, enabled: !!bid, staleTime: 30_000,
+    queryKey: key, enabled: !!bid, staleTime: 30_000, refetchInterval: 30_000, refetchIntervalInBackground: false,
     queryFn: async ({ signal }) => {
       const r = await api<{ items?: Obj[] }>(bizPath(bid, '/stock/low-stock/operations'), { signal, query: { page: 1, per_page: 200, filter: 'all', sort: 'priority', q: qs || undefined } })
       return r.items ?? []
@@ -94,6 +97,15 @@ export default function LowStockPage() {
   const subs = useMemo(() => [...new Set(all.map((it) => str(it.subcategory_name)).filter(Boolean))].sort(), [all])
   const shown = useMemo(() => filterLowItems(all, tab, search, sub), [all, tab, search, sub])
   const groups = useMemo(() => groupLow(shown), [shown])
+  const orderLink = (it: Obj) => purchaseLink([str(it.id)], { qty: suggestOrderQty(it) })
+  const pickedItems = useMemo(() => all.filter((it) => picked.has(str(it.id))), [all, picked])
+  const pickedGroups = useMemo(() => {
+    const m = new Map<string, Obj[]>()
+    for (const it of pickedItems) { const k = str(it.supplier_name) || 'No default supplier'; if (!m.has(k)) m.set(k, []); m.get(k)!.push(it) }
+    return [...m]
+  }, [pickedItems])
+  const createForPicked = () => { if (pickedGroups.length <= 1) nav(purchaseLink(pickedItems.map((i) => str(i.id)))); else setGroupSheet(true) }
+  const togglePick = (id: string) => setPicked((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n })
   const refresh = () => { void qc.invalidateQueries({ queryKey: ['stock', bid, 'low-ops'] }) }
 
   const notify = async (it: Obj) => {
@@ -130,7 +142,7 @@ export default function LowStockPage() {
       </div>
       {q.isLoading ? <SkeletonList rows={8} />
         : q.isError ? <ErrorState message="Could not load low stock. Check your connection, then retry." onRetry={refresh} />
-        : groups.length === 0 ? <EmptyState title="Nothing here" message={search || sub ? 'Clear the search or filter to see more items.' : 'No items in this view right now.'} />
+        : groups.length === 0 ? <EmptyState art="ok" title="Nothing here" message={search || sub ? 'Clear the search or filter to see more items.' : 'No items in this view right now.'} />
         : groups.map(([cat, items]) => {
           const expanded = !open.has(cat) // default expanded; set holds collapsed
           return (
@@ -147,6 +159,7 @@ export default function LowStockPage() {
                 const tone = out ? 'text-error' : 'text-warning'
                 return (
                   <div key={id || i} className="flex items-center gap-2 border-t border-border px-2 py-2" data-testid="low-row">
+                    {!staff && <input type="checkbox" aria-label={`Select ${str(it.name)}`} className="size-5 shrink-0 accent-primary" checked={picked.has(id)} onChange={() => togglePick(id)} />}
                     <button type="button" onClick={() => setDetail(it)} className="min-w-0 flex-1 text-left">
                       <span className="block font-semibold">{str(it.name) || 'Item'}</span>
                       <span className="flex items-center gap-1.5 text-body">{formatStockQtyForUnit(unit, stock)} {unit}<span className={clsx('rounded px-1.5 font-extrabold', tone)}>{label}</span></span>
@@ -154,7 +167,7 @@ export default function LowStockPage() {
                     </button>
                     <Button small onClick={() => update(it, 'physical')}>+ Stock</Button>
                     {staff ? <Button small variant="secondary" disabled={informed.has(id)} onClick={() => void notify(it)}>{informed.has(id) ? 'Sent' : 'Inform'}</Button>
-                      : <Button small variant="secondary" onClick={() => nav(id ? `/purchase/new?itemId=${id}` : '/purchase/new')}>Order</Button>}
+                      : <Button small variant="secondary" onClick={() => nav(orderLink(it))}>Order</Button>}
                   </div>
                 )
               })}
@@ -170,7 +183,7 @@ export default function LowStockPage() {
             {str(detail.supplier_name) && <p className="text-body">Supplier: {str(detail.supplier_name)}</p>}
             <Button onClick={() => update(detail, 'physical')}>Update physical stock</Button>
             {!staff && <Button variant="secondary" onClick={() => update(detail, 'system')}>Update system stock</Button>}
-            {!staff && <Button variant="secondary" onClick={() => nav(`/purchase/new?itemId=${str(detail.id)}`)}>Create purchase</Button>}
+            {!staff && <Button variant="secondary" onClick={() => nav(orderLink(detail))}>Create purchase</Button>}
             {staff && <Button variant="secondary" disabled={informed.has(str(detail.id))} onClick={() => void notify(detail)}>{informed.has(str(detail.id)) ? 'Owner informed' : 'Inform owner'}</Button>}
             <div className="flex flex-wrap gap-2">
               <Button small variant="ghost" onClick={() => { setReorder(detail); setDetail(null) }}>Set reorder level</Button>
@@ -182,6 +195,17 @@ export default function LowStockPage() {
       </Sheet>
       {reorder && <ReorderSheet open bid={bid} itemId={str(reorder.id)} current={num(reorder.reorder_level)} onClose={() => setReorder(null)} onSaved={() => { setReorder(null); refresh() }} />}
       <StockUpdateSheet req={updateReq} onClose={() => { closeUpdate(); refresh() }} />
+      {!staff && picked.size > 0 && (
+        <div className="sticky bottom-2 z-10 mt-3 flex items-center gap-2 rounded-xl border border-border bg-card p-2 shadow-lg" data-testid="low-select-bar">
+          <span className="flex-1 font-extrabold">{picked.size} selected</span>
+          <Button small variant="ghost" onClick={() => setPicked(new Set())}>Clear</Button>
+          <Button small onClick={createForPicked}>Create purchase ({picked.size})</Button>
+        </div>
+      )}
+      <Sheet open={groupSheet} onClose={() => setGroupSheet(false)} title="Different suppliers">
+        <p className="mb-2 text-body">One purchase per supplier. Pick which to create now.</p>
+        <div className="flex flex-col gap-2">{pickedGroups.map(([sup, its]) => <Button key={sup} variant="secondary" onClick={() => nav(purchaseLink(its.map((i) => str(i.id))))}>{sup} · {its.length} item{its.length > 1 ? 's' : ''}</Button>)}</div>
+      </Sheet>
       <QuickPurchaseHost />
     </div>
   )

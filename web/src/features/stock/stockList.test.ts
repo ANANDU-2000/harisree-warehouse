@@ -3,7 +3,7 @@ import { buildStockChangesFeed, feedRowView } from './stockChanges'
 import {
   countActiveFilters, deliveryIndicator, diffCellLabel, EMPTY_OP, filterStockListClient, formatStockQtyForUnit, initialStockQuery,
   lastActivityMetaLine, prepareStockItems, scopedCounts, scopedFetchStatus, sortStockListOperational, statusCountsFromSummary, stockCsv,
-  stockPeriodStrings, stockQueryParams,
+  planCell, stockPeriodStrings, stockQueryParams, suggestOrderQty,
 } from './stockList'
 
 const now = new Date(2026, 11, 17, 12, 0, 0)
@@ -74,5 +74,19 @@ describe('stock changes feed', () => {
     expect(buildStockChangesFeed(audit, physical, 'allTime', 'todayPhysical', now).map((r) => r.id)).toEqual(['2'])
     expect(feedRowView(all[1]!, now)).toMatchObject({ trailing: '+10', tone: 'success' })
     expect(feedRowView(all[0]!, now)).toMatchObject({ trailing: '4 bag', physical: true })
+  })
+})
+
+describe('purchase plan column', () => {
+  it('suggests what is needed to reach the reorder level, net of pending', () => {
+    expect(suggestOrderQty({ reorder_level: 20, current_stock: 4, pending_delivery_qty: 6 })).toBe(10)
+    expect(suggestOrderQty({ reorder_level: 20, current_stock: 25 })).toBe(0)
+    expect(suggestOrderQty({ reorder_level: 10.2, current_stock: 0 })).toBe(11)
+  })
+  it('pending truck wins, low items show an order hint, healthy items show nothing', () => {
+    expect(planCell({ unit: 'bag', current_stock: 0, pending_delivery_qty: 3 })).toMatchObject({ kind: 'pending', sub: 'coming' })
+    expect(planCell({ unit: 'bag', stock_status: 'low', reorder_level: 10, current_stock: 4 })).toMatchObject({ kind: 'order', qty: 6 })
+    expect(planCell({ unit: 'bag', stock_status: 'out', current_stock: 0 })).toMatchObject({ kind: 'order', primary: 'Order', qty: 0 })
+    expect(planCell({ unit: 'bag', stock_status: 'healthy', current_stock: 50, reorder_level: 10 }).kind).toBe('none')
   })
 })

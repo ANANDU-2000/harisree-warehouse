@@ -20,6 +20,7 @@ import {
 } from './domain/purchaseDraft'
 import { parseTradePurchase } from './domain/tradePurchase'
 import { invalidatePurchases } from './queries'
+import { planPrefill, prefillIdsFromParams } from './links'
 import { ItemEntrySheet } from './wizard/ItemEntrySheet'
 import { ItemsList, ReviewStep, SavedSheet, SummaryStrip, type SavedChoice } from './wizard/ItemsReview'
 import { PartyStep, TermsStep } from './wizard/PartyTerms'
@@ -94,6 +95,8 @@ function Wizard({ purchaseId }: { purchaseId: string | null }) {
   const [saved, setSaved] = useState<{ row: Row; wasEdit: boolean; fallback: { supplier: string | null; date: Date } } | null>(null)
   const [exitAsk, setExitAsk] = useState(false)
   const [priorityIds, setPriorityIds] = useState<string[]>([])
+  const [prefillLine, setPrefillLine] = useState<LineDraft | null>(null)
+  const prefillDone = useRef(false)
   const supplierSeq = useRef(0)
   const dirty = sig(draft) !== baseline
   const preview = usePreview(bid, draft)
@@ -237,6 +240,26 @@ function Wizard({ purchaseId }: { purchaseId: string | null }) {
     })
   }
 
+  /* ---- deep link prefill: /purchase/new?items=a,b&qty= (low stock Order, scan Add to Purchase, reorder list) ---- */
+  useEffect(() => {
+    if (isEdit || prefillDone.current || !catalog.data || !suppliers.data || !brokers.data) return
+    const ids = prefillIdsFromParams(params)
+    if (!ids.length) { prefillDone.current = true; return }
+    prefillDone.current = true
+    const plan = planPrefill(catalog.data, ids, Number(params.get('qty')) || undefined)
+    if (!plan.lines.length) { toast.error('That item is no longer in the catalog.'); return }
+    setNotice(null)
+    const sup = plan.supplierId ? suppliers.data.find((x) => String(x.id) === plan.supplierId) : null
+    const bro = plan.brokerId ? brokers.data.find((x) => String(x.id) === plan.brokerId) : null
+    void (async () => {
+      if (sup) await onSupplierPick(String(sup.id), String(sup.name ?? '').trim() || 'Supplier')
+      if (bro) setDraft((d) => (d.brokerId ? d : setBroker(d, String(bro.id), String(bro.name ?? '').trim() || 'Broker')))
+      if (plan.lines.length === 1) { setPrefillLine(plan.lines[0]!); if (sup) { if (phone) setStep(1); setSheet({ open: true, index: null }) } else { toast.info('Pick a supplier, then add the item.'); if (phone) setStep(0) } }
+      else { setDraft((d) => ({ ...d, lines: [...d.lines, ...plan.lines] })); if (phone) setStep(sup ? 1 : 0); if (!sup) toast.info('Pick a supplier for the selected items.') }
+    })()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isEdit, catalog.data, suppliers.data, brokers.data])
+
   /* ---- items ---- */
   const openItemSheet = (index: number | null) => {
     if (!draft.supplierId) { toast.error('Select a supplier on the Party step before adding items.'); if (phone) setStep(0); return }
@@ -249,6 +272,7 @@ function Wizard({ purchaseId }: { purchaseId: string | null }) {
     setDraft((d) => ({ ...d, lines: idx != null ? d.lines.map((l, i) => (i === idx ? line : l)) : [...d.lines, line] }))
     setJustAdded(idx == null ? line.itemName : null)
     setInlineError(null)
+    setPrefillLine(null)
     if (close) setSheet({ open: false, index: null })
   }
 
@@ -471,9 +495,9 @@ function Wizard({ purchaseId }: { purchaseId: string | null }) {
         </div>
       </footer>
 
-      <ItemEntrySheet open={sheet.open} catalog={catalog.data ?? []} initial={sheet.index != null ? draft.lines[sheet.index] ?? null : null}
+      <ItemEntrySheet open={sheet.open} catalog={catalog.data ?? []} initial={sheet.index != null ? draft.lines[sheet.index] ?? null : prefillLine}
         isEdit={sheet.index != null} supplierId={draft.supplierId} brokerId={draft.brokerId} priorityIds={priorityIds}
-        onCommit={commitLine} onClose={() => setSheet({ open: false, index: null })} onDefaultsResolved={onDefaultsResolved} />
+        onCommit={commitLine} onClose={() => { setSheet({ open: false, index: null }); setPrefillLine(null) }} onDefaultsResolved={onDefaultsResolved} />
 
       <SavedSheet saved={saved?.row ?? null} wasEdit={saved?.wasEdit ?? false} fallback={saved?.fallback ?? { supplier: null, date: new Date() }}
         onChoose={(c) => void onSaved(c)} />

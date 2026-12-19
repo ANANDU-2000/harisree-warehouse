@@ -1,9 +1,11 @@
 /** Port of settings_page.dart (/settings owner, /staff/settings staff): category hub. */
 import { useQueryClient } from '@tanstack/react-query'
 import { ChevronRight } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { useIsStaff, useSession } from '@/auth/session'
+import { isMuted, setMuted } from '@/lib/feedback'
+import { currentPushEndpoint, disablePush, enablePush, pushSupported } from '@/lib/push'
 import { Button, Card, PageHeader, confirm, toast } from '@/ui'
 
 const CATS = ['Account', 'Business', 'Notifications', 'Workspace', 'Data', 'System', 'Troubleshooting'] as const
@@ -34,6 +36,15 @@ export default function SettingsPage() {
   const cats = settingsCategoriesFor(staffRole, isOwnerOrAdmin)
   const [cat, setCat] = useState<Cat>('Account')
   const [kinds, setKinds] = useState<string[]>(loadKinds)
+  const [pushOn, setPushOn] = useState(false)
+  const [pushBusy, setPushBusy] = useState(false)
+  useEffect(() => { void currentPushEndpoint().then((e) => setPushOn(!!e)) }, [])
+  const togglePush = async (on: boolean) => {
+    setPushBusy(true)
+    try {
+      if (on) { await enablePush(business?.id ?? ''); setPushOn(true); toast.success('Phone alerts are on') } else { await disablePush(); setPushOn(false); toast.success('Phone alerts are off') }
+    } catch (e) { toast.error(e instanceof Error ? e.message : 'Could not change phone alerts') } finally { setPushBusy(false) }
+  }
   const [optIn, setOptIn] = useState(() => localStorage.getItem('hx.notifOptIn') === '1')
   const toggleKind = (k: string) => setKinds((cur) => { const n = cur.includes(k) ? cur.filter((x) => x !== k) : [...cur, k]; localStorage.setItem(KEY, JSON.stringify(n)); return n })
   const home = staffRole ? '/staff' : ''
@@ -60,6 +71,8 @@ export default function SettingsPage() {
         <Group title="Notifications">
           <label className="flex min-h-14 items-center gap-3 border-b border-border px-3.5"><input type="checkbox" className="size-5" checked={optIn} onChange={(e) => { setOptIn(e.target.checked); localStorage.setItem('hx.notifOptIn', e.target.checked ? '1' : '0') }} /><span><span className="block font-semibold">Local notifications</span><span className="block text-body">Alert on this device for the kinds below</span></span></label>
           {optIn && NOTIF_KINDS.map(([k, l]) => <label key={k} className="flex min-h-12 items-center gap-3 border-b border-border px-3.5 last:border-0"><input type="checkbox" className="size-5" checked={kinds.includes(k)} onChange={() => toggleKind(k)} /><span>{l}</span></label>)}
+          <label className="flex min-h-14 items-center gap-3 border-b border-border px-3.5"><input type="checkbox" className="size-5" data-testid="sound-toggle" defaultChecked={!isMuted()} onChange={(e) => setMuted(!e.target.checked)} /><span><span className="block font-semibold">Sounds and vibration</span><span className="text-body">Beep on scan, save and new alerts</span></span></label>
+          {pushSupported() && <label className="flex min-h-14 items-center gap-3 border-b border-border px-3.5"><input type="checkbox" className="size-5" data-testid="push-toggle" checked={pushOn} disabled={pushBusy} onChange={(e) => void togglePush(e.target.checked)} /><span><span className="block font-semibold">Phone alerts (push)</span><span className="text-body">Low stock and delivery alerts even when the app is closed</span></span></label>}
           <Nav to="/notifications" title="Open notifications" />
         </Group>)
       break

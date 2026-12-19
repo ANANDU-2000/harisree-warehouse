@@ -13,6 +13,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.models import Membership
 from app.models.notification import AppNotification
+from app.services.push_sender import send_push_to_users
 from app.services.realtime_events import publish_business_event
 
 logger = logging.getLogger(__name__)
@@ -142,6 +143,12 @@ async def emit_notification(
             continue
 
     if inserted:
+        try:
+            await send_push_to_users(
+                db, business_id=business_id, user_ids=[u for u in targets if u not in existing_uids], title=title, body=body, url=action_route
+            )
+        except Exception as e:  # push is best effort and must never fail the business action
+            logger.warning("web push failed: %s", e)
         try:
             publish_notification_changed(business_id)
         except Exception as e:

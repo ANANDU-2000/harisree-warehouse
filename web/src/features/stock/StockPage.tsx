@@ -12,6 +12,7 @@ import { useNavigate, useSearchParams } from 'react-router'
 import { create } from 'zustand'
 import { ApiError } from '@/api/client'
 import { useBusinessId, useIsStaff, useSession } from '@/auth/session'
+import { purchaseLink } from '@/features/purchase/links'
 import type { HomePeriod } from '@/features/home/homeData'
 import { downloadBlob } from '@/features/purchase/pdf/purchasePdf'
 import { Button, SkeletonList, toast, useBreakpoint } from '@/ui'
@@ -21,6 +22,7 @@ import {
   hasScopedFilters, initialStockQuery, isNeverCounted, listStock, mergeStockPage, needsScopedTotals, PERIOD_BADGE, physicalCellLabel, prepareStockItems,
   rowAccent, rowMetaLine, rowPendingLine, scopedCounts, scopedFetchStatus, statusCountsFromSummary, statusTone, stockCsv, stockListMaxPage,
   stockPeriodStrings, systemCellLabel, type DeliveryFilter, type Obj, type StatusCounts, type StockListQuery, type StockOperationalFilters, type StockStatus,
+  planCell,
 } from './stockList'
 import { StockDetailPane, StockFilterSheet, StockPeriodSheet, StockRowActionsSheet, TONE_TEXT } from './StockPanels'
 import { buildStockListPdf } from './stockPdf'
@@ -180,7 +182,7 @@ export default function StockPage({ staffMode }: { staffMode?: boolean }) {
           <div className="flex flex-col" data-testid="stock-table">
             <TableHeader wide={desktop} />
             {items.map((it, i) => (
-              <StockRow key={String(it.id)} item={it} wide={desktop} first={i === 0} selected={desktop && String(selected?.id) === String(it.id)} onTap={() => onRowTap(it)} />
+              <StockRow key={String(it.id)} item={it} wide={desktop} first={i === 0} selected={desktop && String(selected?.id) === String(it.id)} onTap={() => onRowTap(it)} onOrder={isStaff ? undefined : (id, qty) => void navigate(purchaseLink([id], { qty }))} />
             ))}
           </div>
         )}
@@ -326,15 +328,16 @@ function TableHeader({ wide }: { wide: boolean }) {
   return (
     <div className="flex items-stretch rounded-t-lg border border-border bg-[#e8e6e1]" role="row">
       <div className={clsx('flex-1 px-2 py-2', h)}>ITEM</div>
-      {wide && <div className={clsx(METRIC_W, 'border-l border-border px-1 py-2 text-center', h)} title="System — ledger on-hand">In system</div>}
-      <div className={clsx(METRIC_W, 'border-l border-border px-1 py-2 text-center', h)} title={wide ? 'Counted — last warehouse count' : 'Physical — last warehouse count (Sys/Diff under item name)'}>Counted</div>
+      <div className={clsx(METRIC_W, 'border-l border-border px-1 py-2 text-center', h)} title="System — ledger on-hand">In system</div>
+      <div className={clsx(METRIC_W, 'border-l border-border px-1 py-2 text-center', h)} title="Purchase plan — truck coming, or what to order">Plan</div>
+      {wide && <div className={clsx(METRIC_W, 'border-l border-border px-1 py-2 text-center', h)} title="Counted — last warehouse count">Counted</div>}
       {wide && <div className={clsx(METRIC_W, 'border-l border-border px-1 py-2 text-center', h)} title="Physical minus system">Difference</div>}
     </div>
   )
 }
 
 /** StockWarehouseRow. */
-function StockRow({ item, wide, first, selected, onTap }: { item: Obj; wide: boolean; first: boolean; selected: boolean; onTap: () => void }) {
+function StockRow({ item, wide, first, selected, onTap, onOrder }: { item: Obj; wide: boolean; first: boolean; selected: boolean; onTap: () => void; onOrder?: (id: string, qty: number) => void }) {
   const accent = rowAccent(item)
   const cue = deliveryCue(item)
   const kind = deliveryIndicator(item)
@@ -348,7 +351,7 @@ function StockRow({ item, wide, first, selected, onTap }: { item: Obj; wide: boo
         wide ? 'min-h-14' : 'min-h-[72px]')}>
       <div className="min-w-0 flex-1 px-1.5 py-1.5">
         <p className="truncate font-extrabold text-text" data-testid="stock-row-name">{String(item.name ?? '—')}</p>
-        {!wide && <p className="truncate text-sm font-bold text-body">{`In system ${systemCellLabel(item)} · Difference ${diffCellLabel(item)}`}</p>}
+        {!wide && <p className="truncate text-sm font-bold text-body">{isNeverCounted(item) ? 'Not counted' : `Counted ${physicalCellLabel(item)} · Diff ${diffCellLabel(item)}`}</p>}
         {pendingLine && <p className="text-sm font-extrabold text-[#7c3aed]">{pendingLine}</p>}
         {(cue || meta) && (
           <p className="flex items-center gap-1.5 text-sm text-body">
@@ -361,11 +364,30 @@ function StockRow({ item, wide, first, selected, onTap }: { item: Obj; wide: boo
           </p>
         )}
       </div>
-      {wide && <Metric primary={systemCellLabel(item)} cls={TONE_TEXT[statusTone(item)]} testid="stock-cell-system" />}
-      {isNeverCounted(item) ? <Metric primary="Not" sub="counted" cls="text-body" testid="stock-cell-counted" /> : <Metric primary={physicalCellLabel(item)} cls={TONE_TEXT.teal} testid="stock-cell-counted" />}
+      <Metric primary={systemCellLabel(item)} cls={TONE_TEXT[statusTone(item)]} testid="stock-cell-system" />
+      <PlanMetric item={item} onOrder={onOrder} />
+      {wide && (isNeverCounted(item) ? <Metric primary="Not" sub="counted" cls="text-body" testid="stock-cell-counted" /> : <Metric primary={physicalCellLabel(item)} cls={TONE_TEXT.teal} testid="stock-cell-counted" />)}
       {wide && <Metric primary={diffCellLabel(item)} cls={TONE_TEXT[diffTone(d)]} testid="stock-cell-diff" />}
     </button>
   )
+}
+/** Purchase plan cell: truck coming (purple) or order hint (amber, tap to open a prefilled purchase; owner only). */
+function PlanMetric({ item, onOrder }: { item: Obj; onOrder?: (id: string, qty: number) => void }) {
+  const p = planCell(item)
+  const tone = p.kind === 'pending' ? 'text-[#7c3aed]' : p.kind === 'order' ? 'text-warning' : 'text-muted'
+  if (p.kind === 'order' && onOrder) {
+    return (
+      <span className={clsx(METRIC_W, 'flex shrink-0 items-center justify-center border-l border-border px-0.5')} data-testid="stock-cell-plan">
+        <span role="button" tabIndex={0} aria-label={`Order ${String(item.name ?? 'item')}`} data-testid="stock-plan-order"
+          onClick={(e) => { e.stopPropagation(); onOrder(String(item.id), p.qty) }}
+          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); onOrder(String(item.id), p.qty) } }}
+          className={clsx('flex min-h-11 w-full flex-col items-center justify-center rounded-lg bg-warning/10 px-1 text-center', tone)}>
+          <span className="truncate text-lg font-black">{p.primary}</span>{p.sub && <span className="text-xs font-extrabold opacity-85">{p.sub}</span>}
+        </span>
+      </span>
+    )
+  }
+  return <Metric primary={p.primary} sub={p.sub} cls={tone} testid="stock-cell-plan" />
 }
 function Metric({ primary, sub, cls, testid }: { primary: string; sub?: string; cls: string; testid: string }) {
   return (

@@ -13,6 +13,7 @@ from app.config import Settings, get_settings
 from app.database import get_db
 from app.middleware.rate_limit import SlidingWindowLimiter, client_ip
 from app.models import Business, Membership, User
+from app.models.used_refresh_token import UsedRefreshToken
 from app.models.user_session import UserSession
 from app.services.staff_audit import log_staff_login_if_applicable
 from app.models.password_reset import PasswordResetToken, hash_reset_token, new_reset_token_raw
@@ -425,6 +426,30 @@ async def auth_google(
     )
 
 
+# A retry of the same refresh token inside this window (lost response, two tabs) is tolerated; later reuse means theft.
+_REFRESH_REUSE_GRACE = timedelta(seconds=30)
+
+
+async def _consume_refresh_jti(db: AsyncSession, user: User, jti: str | None) -> None:
+    """Mark a refresh token as used. Reuse after the grace window revokes every session of the user."""
+    if not jti:
+        return  # minted before single-use support: accepted once, the reply carries a jti
+    now = datetime.now(timezone.utc)
+    prior = await db.get(UsedRefreshToken, jti)
+    if prior is None:
+        db.add(UsedRefreshToken(jti=jti, user_id=user.id, used_at=now))
+        keep = timedelta(days=get_settings().jwt_refresh_ttl_days + 1)
+        await db.execute(delete(UsedRefreshToken).where(UsedRefreshToken.used_at < now - keep))
+        await db.commit()
+        return
+    used_at = prior.used_at if prior.used_at.tzinfo else prior.used_at.replace(tzinfo=timezone.utc)
+    if now - used_at <= _REFRESH_REUSE_GRACE:
+        return
+    user.token_version = int(getattr(user, "token_version", 0) or 0) + 1
+    await db.commit()
+    raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail="Token reused")
+
+
 @router.post("/refresh", response_model=TokenPair)
 async def refresh_token(
     db: Annotated[AsyncSession, Depends(get_db)],
@@ -441,6 +466,7 @@ async def refresh_token(
     expected_tv = int(getattr(user, "token_version", 0) or 0)
     if claims.token_version != expected_tv:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail="Token revoked")
+    await _consume_refresh_jti(db, user, claims.jti)
     # Same gates as login / get_current_user — blocked accounts must not mint new tokens.
     if getattr(user, "deleted_at", None) is not None:
         raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Account is inactive")

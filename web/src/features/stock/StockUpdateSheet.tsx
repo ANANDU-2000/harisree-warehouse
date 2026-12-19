@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ApiError } from '@/api/client'
 import { useBusinessId, useSession } from '@/auth/session'
 import { Button, Sheet, toast } from '@/ui'
+import { enqueueCount } from './offlineCounts'
 import { formatStockQtyForUnit, type Obj } from './stockList'
 import {
   approvalNote, composeReason, differenceText, getStockItem, historyLabel, itemIsFresh, lastPhysicalLabel, parseEnteredQty, parseStaleConflict,
@@ -23,7 +24,7 @@ export function invalidateStockSurfaces(qc: QueryClient, bid: string) {
 
 const errMsg = (e: unknown) => (e instanceof StaleStockConflict || parseStaleConflict(e) ? STALE_STOCK_MESSAGE : e instanceof StockIntegrityError ? e.message : e instanceof Error ? e.message : 'Could not save stock')
 /** _writeOutcomeIsUncertain: timeouts / transport errors (no server answer). */
-const uncertain = (e: unknown) => !(e instanceof ApiError) && !(e instanceof StaleStockConflict) && !(e instanceof StockIntegrityError)
+const uncertain = (e: unknown) => (e instanceof ApiError && e.status === 0) || !(e instanceof ApiError) && !(e instanceof StaleStockConflict) && !(e instanceof StockIntegrityError)
 
 
 export function StockUpdateSheet({ req, onClose }: { req: StockUpdateRequest | null; onClose: () => void }) {
@@ -116,6 +117,7 @@ function UpdateBody({ req, onClose }: { req: StockUpdateRequest; onClose: () => 
       }
     } catch (e) {
       invalidateStockSurfaces(qc, bid)
+      if (uncertain(e) && mode === 'physical') { enqueueCount({ bid, itemId: id, qty: entered, note: composeReason(label, note), key }); toast.info('No connection. Count saved on this phone and will sync automatically.'); return }
       if (uncertain(e)) { toast.info('Save is still completing — the stock list will refresh shortly.'); return }
       toast.error(errMsg(e))
     }

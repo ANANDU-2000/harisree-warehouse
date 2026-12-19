@@ -91,7 +91,7 @@ export default function StaffItemGalleryPage() {
 
   return (
     <div data-testid="staff-gallery-page">
-      <PageHeader title="Item gallery" />
+      <PageHeader title="Item gallery" actions={<Button small onClick={() => void nav("/catalog/item/create")}>Add item</Button>} />
       {q.isLoading ? <SkeletonList rows={8} />
         : q.isError ? <ErrorState message="Could not load items. Check your connection, then retry." onRetry={() => void q.refetch()} />
         : (

@@ -27,6 +27,8 @@ from app.models.stock_dispute_case import StockDisputeCase
 from app.models.stock_adjustment import StockAdjustmentLog
 from app.models.stock_movement import StockMovement
 from app.models.agent_pending_action import AgentPendingAction
+from app.models.push_subscription import PushSubscription
+from app.models.used_refresh_token import UsedRefreshToken
 from app.models.stock_physical_count import StockPhysicalCount
 from app.models.staff_purchase_log import StaffPurchaseLog
 from app.models.user_session import StaffActivityLog, UserSession

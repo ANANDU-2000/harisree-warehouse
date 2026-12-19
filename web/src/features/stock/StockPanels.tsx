@@ -123,7 +123,7 @@ export function StockDetailPane({ bid, item, isStaff }: { bid: string; item: Obj
     ...(!isStaff ? [['Update system stock', () => act.updateSystem(item)] as [string, () => void]] : []),
     ...(isStaff && delivered ? [['Delivery details', () => act.deliveryDetails(item)] as [string, () => void]] : []),
     ['View item activity', () => act.viewActivity(item)],
-    ...(!isStaff ? [['Set reorder', () => void navigate(`/catalog/item/${id}/edit`)] as [string, () => void]] : []),
+    ['Set reorder', () => void navigate(`/catalog/item/${id}/edit`)],
     ['Full detail', () => void navigate(`/catalog/item/${id}`)],
   ]
   const events = (activity.data?.activity ?? []).slice(0, 8)

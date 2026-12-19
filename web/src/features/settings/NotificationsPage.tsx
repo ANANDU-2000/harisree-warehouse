@@ -51,7 +51,7 @@ export default function NotificationsPage() {
       <div className="mb-2 flex flex-wrap gap-2">{NOTIF_FILTERS.map(([k, l]) => <Chip key={k} selected={filter === k} onClick={() => setFilter(k)}>{l}</Chip>)}</div>
       <div className="mb-3"><Input label="Search notifications" value={q} onChange={(e) => setQ(e.target.value)} /></div>
       {list.isLoading ? <SkeletonList rows={6} /> : list.isError ? <ErrorState message="Could not refresh server notifications" onRetry={() => void list.refetch()} />
-        : rows.length === 0 ? <EmptyState title={q.trim() ? 'No matches' : filter === 'all' ? 'No alerts yet' : 'No alerts here'} message={q.trim() ? 'Try a different search or clear the search box.' : 'Stock, purchase, and system activity will appear here.'} action={<Button onClick={() => nav(staff ? '/staff/deliveries' : '/purchase/new')}>{staff ? 'Receive shipment' : 'New purchase'}</Button>} />
+        : rows.length === 0 ? <EmptyState art="bell" title={q.trim() ? 'No matches' : filter === 'all' ? 'No alerts yet' : 'No alerts here'} message={q.trim() ? 'Try a different search or clear the search box.' : 'Stock, purchase, and system activity will appear here.'} action={<Button onClick={() => nav(staff ? '/staff/deliveries' : '/purchase/new')}>{staff ? 'Receive shipment' : 'New purchase'}</Button>} />
         : groupByDay(rows).map(([label, items]) => (
           <section key={label} className="mb-3"><h2 className="mb-1 text-sm font-bold text-muted uppercase">{label}</h2>
             <ul className="space-y-2">{items.map((n) => (

@@ -55,13 +55,15 @@ test('list rows, counts, paging and cells match the live stock API', async ({ pa
   await page.getByLabel('Search stock').fill(tag.toLowerCase())
   await expect(page.getByTestId('stock-row')).toHaveCount(2)
   const row = page.getByTestId('stock-row').filter({ hasText: rice })
-  await expect(row.getByTestId('stock-cell-counted')).toContainText(fmt(r.physical_stock_qty) ?? 'Not')
-  if ((page.viewportSize()?.width ?? 0) >= 1024) {
-    await expect(row.getByTestId('stock-cell-system')).toHaveText(fmt(r.current_stock)!)
-  } else {
-    await expect(row).toContainText(`In system ${fmt(r.current_stock)}`)
-  }
-  await expect(page.getByTestId('stock-row').filter({ hasText: atta }).getByTestId('stock-cell-counted')).toContainText('Not')
+  const wideView = (page.viewportSize()?.width ?? 0) >= 1024
+  // System and Plan columns show on every width; Counted/Diff are columns on desktop and sit under the name on phone.
+  await expect(row.getByTestId('stock-cell-system')).toHaveText(fmt(r.current_stock)!)
+  await expect(row.getByTestId('stock-cell-plan')).toBeVisible()
+  if (wideView) await expect(row.getByTestId('stock-cell-counted')).toContainText(fmt(r.physical_stock_qty) ?? 'Not')
+  else await expect(row).toContainText(r.physical_stock_qty == null ? 'Not counted' : `Counted ${fmt(r.physical_stock_qty)}`)
+  const attaRow = page.getByTestId('stock-row').filter({ hasText: atta })
+  if (wideView) await expect(attaRow.getByTestId('stock-cell-counted')).toContainText('Not')
+  else await expect(attaRow).toContainText('Not counted')
 })
 
 test('search, unit filter, clear filters and status chip', async ({ page }) => {
@@ -133,7 +135,7 @@ test('owner saves a physical count and a system update (with undo) through the s
   await expect(page.getByTestId('stock-row')).toHaveCount(1)
   const find = async () => (await apiList(`&q=${encodeURIComponent(atta)}`)).items.find((x) => x.name === atta)!
   const wide = (page.viewportSize()?.width ?? 0) >= 1024
-  await page.getByTestId('stock-row').click()
+  await page.getByTestId('stock-row-name').click()
   if (wide) await page.getByTestId('stock-detail-pane').getByRole('button', { name: 'Verify physical' }).click()
   else await page.getByTestId('stock-row-actions').getByRole('button', { name: 'Update physical stock' }).click()
   const sheet = page.getByTestId('stock-update-sheet')
@@ -149,7 +151,7 @@ test('owner saves a physical count and a system update (with undo) through the s
   const sysBefore = Number((await find()).current_stock)
 
   // system update + undo
-  await page.getByTestId('stock-row').click()
+  await page.getByTestId('stock-row-name').click()
   if (wide) await page.getByTestId('stock-detail-pane').getByRole('button', { name: 'More' }).click()
   if (wide) await page.getByRole('menuitem', { name: 'Update system stock' }).click()
   else await page.getByTestId('stock-row-actions').getByRole('button', { name: 'Update system stock' }).click()
@@ -163,4 +165,25 @@ test('owner saves a physical count and a system update (with undo) through the s
   await expect.poll(async () => Number((await find()).current_stock)).toBe(sysBefore)
   const audits = await call<{ adjustment_type: string; reason: string | null }[]>(`/v1/businesses/${s.businessId}/stock/audit/recent?limit=250`, { token: s.owner.access })
   expect(audits.some((a) => a.reason?.startsWith('Damage'))).toBe(true)
+})
+
+test('a physical count saved offline is queued on the phone and syncs when the network returns', async ({ page, context }) => {
+  await open(page)
+  await page.getByRole('button', { name: 'Search', exact: true }).click()
+  await page.getByLabel('Search stock').fill(rice.toLowerCase())
+  await expect(page.getByTestId('stock-row')).toHaveCount(1)
+  const find = async () => (await apiList(`&q=${encodeURIComponent(rice)}`)).items.find((x) => x.name === rice)!
+  const wide = (page.viewportSize()?.width ?? 0) >= 1024
+  await page.getByTestId('stock-row-name').click()
+  if (wide) await page.getByTestId('stock-detail-pane').getByRole('button', { name: 'Verify physical' }).click()
+  else await page.getByTestId('stock-row-actions').getByRole('button', { name: 'Update physical stock' }).click()
+  const sheet = page.getByTestId('stock-update-sheet')
+  await sheet.getByLabel('Floor remaining (Physical)').fill('6')
+  await context.setOffline(true)
+  await sheet.getByRole('button', { name: 'SAVE PHYSICAL COUNT' }).click()
+  await expect(page.getByText('Count saved on this phone and will sync automatically.')).toBeVisible()
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('hx.countQueue') ?? '[]').length)).toBe(1)
+  await context.setOffline(false)
+  await expect.poll(async () => Number((await find()).physical_stock_qty)).toBe(6)
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('hx.countQueue') ?? '[]').length)).toBe(0)
 })

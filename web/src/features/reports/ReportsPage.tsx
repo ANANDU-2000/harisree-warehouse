@@ -2,18 +2,21 @@
 import { useQuery } from '@tanstack/react-query'
 import { Download } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
-import { useNavigate, useParams, useSearchParams } from 'react-router'
+import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router'
 import { api, bizPath } from '@/api/client'
 import { useBusinessId } from '@/auth/session'
 import { presetRange, type PeriodPreset } from '@/features/purchase/components/HistorySheets'
 import { downloadBlob } from '@/features/purchase/pdf/purchasePdf'
 import { toApiDate } from '@/state/analyticsRange'
+import { BarCard } from './ReportsCharts'
+import { activeFilterCount, EMPTY_FILTERS, parseFilters, ReportsFilterSheet, type ReportFilters } from './ReportsFilterSheet'
+import { SlidersHorizontal } from 'lucide-react'
 import { Button, Card, Chip, EmptyState, ErrorState, formatDate, formatMoney, Input, PageHeader, SkeletonList } from '@/ui'
 
 type Obj = Record<string, unknown>
 const n = (v: unknown) => { const x = Number(v); return Number.isFinite(x) ? x : 0 }
 const s = (v: unknown) => (v == null ? '' : String(v))
-const TABS = [['overview', 'Overview'], ['items', 'Items'], ['suppliers', 'Suppliers'], ['categories', 'Categories']] as const
+const TABS = [['overview', 'Overview'], ['items', 'Items'], ['suppliers', 'Suppliers'], ['categories', 'Categories'], ['types', 'Types']] as const
 type Tab = (typeof TABS)[number][0]
 const PERIODS: [Exclude<PeriodPreset, 'custom'>, string][] = [['today', 'Today'], ['week', 'Week'], ['month', 'Month'], ['year', 'Year'], ['allTime', 'All time']]
 
@@ -26,29 +29,39 @@ function usePeriod() {
   const custom = sp.get('from') && sp.get('to') ? { from: sp.get('from')!, to: sp.get('to')! } : null
   const range = useMemo(() => { if (custom) return custom; const r = presetRange(p); return { from: toApiDate(r.from), to: toApiDate(r.to) } }, [p, custom?.from, custom?.to]) // eslint-disable-line react-hooks/exhaustive-deps
   const set = (next: Record<string, string | null>) => { const q = new URLSearchParams(sp); for (const [k, v] of Object.entries(next)) if (v == null) q.delete(k); else q.set(k, v); setSp(q, { replace: true }) }
-  return { p, custom, range, set, sp }
+  const filters = parseFilters((() => { try { return JSON.parse(sp.get('f') ?? '{}') } catch { return {} } })())
+  const setFilters = (f: ReportFilters) => set({ f: JSON.stringify(f) === JSON.stringify(EMPTY_FILTERS) ? null : JSON.stringify(f) })
+  return { p, custom, range, set, sp, filters, setFilters }
 }
 
 export default function ReportsPage() {
   const bid = useBusinessId(); const nav = useNavigate()
-  const { p, custom, range, set, sp } = usePeriod()
+  const { p, custom, range, set, sp, filters, setFilters } = usePeriod()
+  const [sheet, setSheet] = useState(false)
   const tab = (sp.get('tab') as Tab) || 'overview'
   const [text, setText] = useState('')
   const key = (k: string) => ['reports', bid, k, range.from, range.to]
-  const get = <T,>(path: string) => ({ queryFn: ({ signal }: { signal: AbortSignal }) => api<T>(bizPath(bid, path), { signal, query: { from: range.from, to: range.to } }), enabled: !!bid })
+  const get = <T,>(path: string, extra: Record<string, unknown> = {}) => ({ queryFn: ({ signal }: { signal: AbortSignal }) => api<T>(bizPath(bid, path), { signal, query: { from: range.from, to: range.to, ...extra } }), enabled: !!bid })
+  const fkey = JSON.stringify(filters)
   const summary = useQuery({ queryKey: key('summary'), ...get<Obj>('/reports/trade-summary') })
   const daily = useQuery({ queryKey: key('daily'), ...get<Obj[]>('/reports/trade-daily-profit'), enabled: !!bid && tab === 'overview' })
-  const items = useQuery({ queryKey: key('items'), ...get<Obj[]>('/reports/trade-items'), enabled: !!bid && tab === 'items' })
+  const items = useQuery({ queryKey: [...key('items'), fkey], ...get<Obj[]>('/reports/trade-items', { supplier_id: filters.sup, category_id: filters.cat, sort: filters.sort }), enabled: !!bid && tab === 'items' })
   const suppliers = useQuery({ queryKey: key('suppliers'), ...get<Obj[]>('/reports/trade-suppliers'), enabled: !!bid && tab === 'suppliers' })
   const cats = useQuery({ queryKey: key('cats'), ...get<Obj[]>('/reports/trade-categories'), enabled: !!bid && tab === 'categories' })
+  const typesQ = useQuery({ queryKey: key('types'), ...get<Obj[]>('/reports/trade-types'), enabled: !!bid && tab === 'types' })
+  const topItems = useQuery({ queryKey: key('top-items'), ...get<Obj[]>('/reports/trade-items', { sort: 'highestValue', limit: 6 }), enabled: !!bid && tab === 'overview' })
   const sm = summary.data
+  const minV = Number(filters.min) || 0; const maxV = Number(filters.max) || Infinity
+  const itemRows = (items.data ?? []).filter((r) => (filters.unit === 'all' || s(r.unit).toLowerCase() === filters.unit) && n(r.total_purchase) >= minV && n(r.total_purchase) <= maxV)
+  const supRows = (suppliers.data ?? []).filter((r) => (!filters.sup.length || filters.sup.includes(s(r.supplier_id))) && n(r.total_purchase) >= minV && n(r.total_purchase) <= maxV)
   const q = text.trim().toLowerCase()
   const match = (v: unknown) => !q || s(v).toLowerCase().includes(q)
-  const active = tab === 'items' ? items : tab === 'suppliers' ? suppliers : tab === 'categories' ? cats : summary
+  const active = tab === 'items' ? items : tab === 'suppliers' ? suppliers : tab === 'categories' ? cats : tab === 'types' ? typesQ : summary
   const exportCsv = () => {
     let csv: string
-    if (tab === 'items') csv = toCsv(['Item', 'Qty', 'Unit', 'Purchase'], (items.data ?? []).map((r) => [r.item_name, r.total_qty, r.unit, r.total_purchase]))
-    else if (tab === 'suppliers') csv = toCsv(['Supplier', 'Bills', 'Qty', 'Purchase'], (suppliers.data ?? []).map((r) => [r.supplier_name, r.purchase_count, r.total_qty, r.total_purchase]))
+    if (tab === 'items') csv = toCsv(['Item', 'Qty', 'Unit', 'Purchase'], itemRows.map((r) => [r.item_name, r.total_qty, r.unit, r.total_purchase]))
+    else if (tab === 'suppliers') csv = toCsv(['Supplier', 'Bills', 'Qty', 'Purchase'], supRows.map((r) => [r.supplier_name, r.purchase_count, r.total_qty, r.total_purchase]))
+    else if (tab === 'types') csv = toCsv(['Type', 'Category', 'Purchase'], (typesQ.data ?? []).map((r) => [r.type_name, r.category_name, r.total_purchase]))
     else if (tab === 'categories') csv = toCsv(['Category', 'Items', 'Purchase'], (cats.data ?? []).map((r) => [r.category_name, r.item_count, r.total_purchase]))
     else csv = toCsv(['Metric', 'Value'], [['Total purchase', sm?.total_purchase], ['Bills', sm?.deals], ['Total qty', sm?.total_qty], ['Average cost', sm?.avg_cost]])
     downloadBlob(new Blob([csv], { type: 'text/csv' }), `report_${tab}_${range.from}_${range.to}.csv`)
@@ -59,7 +72,8 @@ export default function ReportsPage() {
       <div className="mb-2 flex flex-wrap gap-2" role="tablist">{PERIODS.map(([k, l]) => <Chip key={k} selected={!custom && p === k} onClick={() => set({ period: k, from: null, to: null })}>{l}</Chip>)}</div>
       <div className="mb-3 grid grid-cols-2 items-end gap-2"><Input label="From" type="date" value={range.from} onChange={(e) => e.target.value && set({ from: e.target.value, to: range.to })} /><Input label="To" type="date" value={range.to} onChange={(e) => e.target.value && set({ from: range.from, to: e.target.value })} /></div>
       <div className="mb-3 flex gap-2 overflow-x-auto" role="tablist">{TABS.map(([k, l]) => <Chip key={k} selected={tab === k} onClick={() => set({ tab: k })}>{l}</Chip>)}</div>
-      {tab !== 'overview' && <div className="mb-3"><Input label="Search" value={text} onChange={(e) => setText(e.target.value)} /></div>}
+      {tab !== 'overview' && <div className="mb-3 flex items-end gap-2"><div className="flex-1"><Input label="Search" value={text} onChange={(e) => setText(e.target.value)} /></div><Button variant="secondary" icon={<SlidersHorizontal size={16} />} onClick={() => setSheet(true)}>Filters{activeFilterCount(filters) ? ` (${activeFilterCount(filters)})` : ''}</Button></div>}
+      {sheet && <ReportsFilterSheet open key={fkey} onClose={() => setSheet(false)} value={filters} onApply={setFilters} tab={tab} />}
       {active.isLoading ? <SkeletonList rows={5} /> : active.isError ? <ErrorState message="Could not load report data" onRetry={() => void active.refetch()} />
         : tab === 'overview' ? (
           n(sm?.deals) === 0 ? <EmptyState title="No purchases in this period." message="Pick another period to see totals." />
@@ -68,11 +82,14 @@ export default function ReportsPage() {
                 <Kpi label="Spend" value={formatMoney(n(sm?.total_purchase))} /><Kpi label="Bills" value={String(n(sm?.deals))} />
                 <Kpi label="Total qty" value={String(n(sm?.total_qty))} /><Kpi label="Avg cost" value={formatMoney(n(sm?.avg_cost))} />
               </div>
+              <BarCard title="Daily spend" testId="chart-daily" data={(daily.data ?? []).map((d) => ({ label: s(d.d).slice(5), value: Math.abs(n(d.profit)) }))} />
+              <BarCard title="Top items" testId="chart-items" data={(topItems.data ?? []).slice(0, 6).map((r) => ({ label: s(r.item_name), value: n(r.total_purchase) }))} />
               <Card className="p-3"><p className="mb-1 font-extrabold">Units</p><p className="text-body">Bags {n((sm?.unit_totals as Obj)?.total_bags)} · Boxes {n((sm?.unit_totals as Obj)?.total_boxes)} · Tins {n((sm?.unit_totals as Obj)?.total_tins)} · Kg {n((sm?.unit_totals as Obj)?.total_kg)}</p></Card>
               {(daily.data ?? []).length > 0 && <Card className="p-3"><p className="mb-1 font-extrabold">Daily</p><ul className="space-y-1">{(daily.data ?? []).map((d) => <li key={s(d.d)} className="flex justify-between"><span>{formatDate(s(d.d))}</span><b>{formatMoney(n(d.profit))}</b></li>)}</ul></Card>}
             </div>)
-        : tab === 'items' ? <List rows={(items.data ?? []).filter((r) => match(r.item_name))} empty="No items in this period." render={(r) => ({ id: s(r.catalog_item_id), title: s(r.item_name), sub: `${n(r.total_qty)} ${s(r.unit)} · ${n(r.purchase_count)} bills`, amount: n(r.total_purchase), to: `/reports/item/${s(r.catalog_item_id)}` })} nav={nav} />
-        : tab === 'suppliers' ? <List rows={(suppliers.data ?? []).filter((r) => match(r.supplier_name))} empty="No suppliers in this period." render={(r) => ({ id: s(r.supplier_id), title: s(r.supplier_name), sub: `${n(r.deals)} bills · qty ${n(r.total_qty)}`, amount: n(r.total_purchase), to: `/supplier/${s(r.supplier_id)}/ledger` })} nav={nav} />
+        : tab === 'items' ? <List rows={itemRows.filter((r) => match(r.item_name))} empty="No items in this period." render={(r) => ({ id: s(r.catalog_item_id), title: s(r.item_name), sub: `${n(r.total_qty)} ${s(r.unit)} · ${n(r.purchase_count)} bills`, amount: n(r.total_purchase), to: `/reports/item/${s(r.catalog_item_id)}` })} nav={nav} />
+        : tab === 'suppliers' ? <List rows={supRows.filter((r) => match(r.supplier_name))} empty="No suppliers in this period." render={(r) => ({ id: s(r.supplier_id), title: s(r.supplier_name), sub: `${n(r.deals)} bills · qty ${n(r.total_qty)}`, amount: n(r.total_purchase), to: `/supplier/${s(r.supplier_id)}/ledger` })} nav={nav} />
+        : tab === 'types' ? <List rows={(typesQ.data ?? []).filter((r) => match(r.type_name) || match(r.category_name))} empty="No types in this period." render={(r) => ({ id: s(r.type_id) || s(r.type_name) + s(r.category_name), title: s(r.type_name), sub: s(r.category_name), amount: n(r.total_purchase), to: '/catalog' })} nav={nav} />
         : <List rows={(cats.data ?? []).filter((r) => match(r.category_name))} empty="No categories in this period." render={(r) => ({ id: s(r.category_name), title: s(r.category_name), sub: `${n(r.item_count)} items`, amount: n(r.total_purchase), to: `/contacts/category?name=${encodeURIComponent(s(r.category_name))}` })} nav={nav} />}
     </div>
   )
@@ -105,3 +122,6 @@ export function ReportItemPage() {
 
 export function ReportPurchaseRedirect() { const { purchaseId = '' } = useParams(); const nav = useNavigate(); useEffect(() => { void nav(`/purchase/detail/${purchaseId}`, { replace: true }) }, [purchaseId, nav]); return null }
 export function ItemAnalyticsRedirect() { const { itemKey = '' } = useParams(); const nav = useNavigate(); useEffect(() => { void nav(`/reports/item/${itemKey}`, { replace: true }) }, [itemKey, nav]); return null }
+
+/** /reports/item-detail?k=&n= (ReportsItemReportFallbackPage): same item report, opened by key. */
+export function ReportItemDetailRedirect() { const [sp] = useSearchParams(); const k = sp.get('k') ?? ''; return <Navigate to={k ? `/reports/item/${encodeURIComponent(k)}` : '/reports?tab=items'} replace /> }

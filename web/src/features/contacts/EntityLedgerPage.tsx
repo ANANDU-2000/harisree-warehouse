@@ -1,9 +1,11 @@
 /** Ports of supplier_ledger_page.dart and broker_history_page.dart (line-level ledger per party). */
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { RefreshCw } from 'lucide-react'
+import { FileDown, RefreshCw } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
-import { useBusinessId } from '@/auth/session'
+import { useBusinessId, useSession } from '@/auth/session'
+import { downloadBlob } from '@/features/purchase/pdf/purchasePdf'
+import { buildBrokerStatementPdf, buildSupplierStatementPdf, statementRange } from './statementPdf'
 import { friendlyApiError } from '@/lib/friendlyApiError'
 import { deleteTradePurchase } from '@/features/purchase/api'
 import { invalidatePurchases } from '@/features/purchase/queries'
@@ -47,12 +49,24 @@ export function EntityLedgerPage({ kind }: { kind: 'supplier' | 'broker' }) {
     if (!(await confirm({ title: 'Delete purchase?', message: `Remove bill ${r.p.humanId || r.p.id}?`, confirmLabel: 'Delete', danger: true }))) return
     try { await deleteTradePurchase(bid, r.p.id); invalidatePurchases(qc, bid); void qc.invalidateQueries({ queryKey: ['ledger', bid, kind, id] }); toast.success('Deleted') } catch (e) { toast.error(friendlyApiError(e)) }
   }
+  const biz = useSession((s) => s.business)
+  const statement = () => {
+    const active = [...new Map(vis.map((r) => [r.p.id, r.p])).values()]
+    if (!active.length) { toast.error('No purchases to put in a statement.'); return }
+    try {
+      const { from, to } = statementRange(active)
+      const party = { name: String(head.data?.name ?? head.data?.display_name ?? '').trim() || (kind === 'supplier' ? 'Supplier' : 'Broker'), phone: String(head.data?.phone ?? head.data?.mobile ?? '').trim(), address: String(head.data?.address ?? '').trim(), gst: String(head.data?.gst_number ?? head.data?.gst ?? '').trim() }
+      const { doc, filename } = (kind === 'supplier' ? buildSupplierStatementPdf : buildBrokerStatementPdf)(biz, party, active, from, to)
+      downloadBlob(doc.output('blob'), filename)
+      toast.success('Statement PDF downloaded')
+    } catch (e) { toast.error(`Could not create PDF. ${friendlyApiError(e)}`) }
+  }
   const name = String(head.data?.name ?? head.data?.display_name ?? '').trim()
   const phone = String(head.data?.phone ?? head.data?.mobile ?? '').trim()
   return (
     <div data-testid={`${kind}-ledger-page`}>
       <PageHeader title={kind === 'supplier' ? 'Supplier ledger' : 'Broker history'} back={<BackBtn to={`/${kind}/${id}`} />}
-        actions={<Button small variant="ghost" icon={<RefreshCw className="size-4" />} onClick={() => void data.refetch()}>Refresh</Button>} />
+        actions={<div className="flex gap-1"><Button small variant="ghost" icon={<FileDown className="size-4" />} onClick={statement}>Statement PDF</Button><Button small variant="ghost" icon={<RefreshCw className="size-4" />} onClick={() => void data.refetch()}>Refresh</Button></div>} />
       {(name || phone) && <div className="mb-2"><p className="font-extrabold">{name}</p>{phone && <p className="text-body">{phone}</p>}</div>}
       <Input label="Search ledger" value={q} onChange={(e) => { setQ(e.target.value); setShown(PAGE) }} placeholder={kind === 'supplier' ? 'Search item, invoice (PUR-…), id…' : 'Search item, supplier, invoice (PUR-…), id…'} />
       <p className="my-2 flex gap-4 font-extrabold" data-testid="ledger-metrics"><span>Deals (filtered) {deals}</span><span>Amount {formatMoney(amount)}</span></p>

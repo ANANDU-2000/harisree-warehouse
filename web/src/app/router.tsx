@@ -1,6 +1,7 @@
 import { lazy, Suspense, type ComponentType, type LazyExoticComponent, type ReactNode } from 'react'
 import { createBrowserRouter, Navigate, type RouteObject } from 'react-router'
 import { AppShell } from '@/shell/AppShell'
+import { RouteError } from './RouteError'
 import { RouteGuard } from './guards'
 import { NotFound } from './NotFound'
 import { NotMigrated } from './NotMigrated'
@@ -101,6 +102,7 @@ const PORTED: Record<string, ReactNode> = {
   '/scan/:token': page(lazy(() => import('@/features/barcode/MorePages').then((m) => ({ default: m.ScanTokenRedirect })))),
   '/purchase/scan': <Navigate to="/purchase/new" replace />,
   '/purchase/scan-draft': <Navigate to="/purchase/new" replace />,
+  '/reports/item-detail': page(lazy(() => import('@/features/reports/ReportsPage').then((m) => ({ default: m.ReportItemDetailRedirect })))),
   '/reports': page(lazy(() => import('@/features/reports/ReportsPage'))),
   '/reports/item/:catalogItemId': page(lazy(() => import('@/features/reports/ReportsPage').then((m) => ({ default: m.ReportItemPage })))),
   '/reports/purchase/:purchaseId': page(lazy(() => import('@/features/reports/ReportsPage').then((m) => ({ default: m.ReportPurchaseRedirect })))),
@@ -121,6 +123,7 @@ const byShell = (shell: RouteSpec['shell']): RouteObject[] =>
 export const router = createBrowserRouter([
   {
     element: <RouteGuard />,
+    errorElement: <RouteError />,
     children: [
       ...Object.entries(ALIASES).map(([from, to]) => ({ path: from, element: <Navigate to={to} replace /> })),
       ...byShell('none'),

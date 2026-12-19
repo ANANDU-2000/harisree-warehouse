@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from jose import JWTError, jwt
 
@@ -17,6 +17,7 @@ class AccessTokenClaims:
 class RefreshTokenClaims:
     user_id: UUID
     token_version: int
+    jti: str | None = None
 
 
 def create_access_token(
@@ -47,6 +48,7 @@ def create_refresh_token(
         "typ": "refresh",
         "exp": exp,
         "tv": int(token_version),
+        "jti": uuid4().hex,
     }
     return jwt.encode(payload, settings.jwt_refresh_secret, algorithm="HS256")
 
@@ -74,6 +76,7 @@ def decode_refresh_token(token: str, settings: Settings) -> RefreshTokenClaims |
         return RefreshTokenClaims(
             user_id=UUID(payload["sub"]),
             token_version=int(tv) if tv is not None else 0,
+            jti=payload.get("jti"),
         )
     except (JWTError, KeyError, ValueError, TypeError):
         return None

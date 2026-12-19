@@ -12,6 +12,10 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
+      strategies: 'injectManifest',
+      srcDir: 'src',
+      filename: 'sw.ts',
+      injectManifest: { globPatterns: ['**/*.{js,css,html,webp,svg,png,ico,woff2}'] },
       includeAssets: ['logo.webp'],
       manifest: {
         name: 'Harisree Warehouse',
@@ -22,11 +26,6 @@ export default defineConfig({
         display: 'standalone',
         start_url: '/',
         icons: [{ src: 'logo.webp', sizes: '512x512', type: 'image/webp', purpose: 'any' }],
-      },
-      workbox: {
-        // Only the app shell is cached. API data is never served from cache.
-        navigateFallbackDenylist: [/^\/v1\//, /^\/health/, /^\/public\//],
-        runtimeCaching: [],
       },
     }),
   ],

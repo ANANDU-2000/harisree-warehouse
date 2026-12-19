@@ -12,6 +12,6 @@ export function useHomeOverviewRaw(bid: string, opts: { poll?: boolean } = {}) {
     queryKey: homeOverviewKey(bid, from, to),
     queryFn: ({ signal }) => homeOverview(bid, from, to, signal),
     enabled: !!bid, staleTime: 30_000, placeholderData: (prev) => prev,
-    refetchInterval: opts.poll ? 60_000 : false, refetchIntervalInBackground: false,
+    refetchInterval: opts.poll ? 30_000 : false, refetchIntervalInBackground: false,
   })
 }
