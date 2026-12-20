@@ -33,6 +33,7 @@ from app.db_resilience import is_sa_infrastructure_failure
 from app.database import async_session_factory, engine, is_sqlite_runtime
 from app.sqlite_bootstrap import apply_sqlite_bootstrap
 from app.routers import (
+    agent_chats,
     agent_tools,
     mcp,
     push,
@@ -855,6 +856,7 @@ app.include_router(reports_trade.router)
 app.include_router(report_views.router)
 app.include_router(search.router)
 app.include_router(agent_tools.router)
+app.include_router(agent_chats.router)
 app.include_router(mcp.router)
 app.include_router(catalog.router)
 app.include_router(contacts.router)

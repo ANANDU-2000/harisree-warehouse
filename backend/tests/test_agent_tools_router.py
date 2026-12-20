@@ -200,9 +200,9 @@ def test_chat_streams_events_and_never_writes_without_confirm(monkeypatch):
     r = client.post(f"{base}/chat", headers=owner_h, json={"message": "count sugar 9"})
     assert r.status_code == 200, r.text
     events = [json.loads(line) for line in r.text.splitlines() if line.strip()]
-    assert [e["type"] for e in events] == ["tool", "confirm", "done"]
+    assert [e["type"] for e in events] == ["tool", "data", "confirm", "done"]
     assert len(client.get(f"/v1/businesses/{bid}/stock/physical-counts/recent", headers=owner_h).json()) == len(before)
-    c = client.post(f"{base}/confirm", headers=owner_h, json={"confirm_token": events[1]["confirm_token"]})
+    c = client.post(f"{base}/confirm", headers=owner_h, json={"confirm_token": events[2]["confirm_token"]})
     assert c.status_code == 200, c.text
 
 
@@ -253,12 +253,12 @@ def test_voice_endpoint_not_configured_and_with_fakes(monkeypatch):
     async def fake_planner(db, business_id):
         return planner
 
-    monkeypatch.setattr(agent_tools, "get_voice_clients", lambda: (Stt(), Tts()))
+    monkeypatch.setattr(agent_tools, "get_voice_clients", lambda *a, **k: (Stt(), Tts()))
     monkeypatch.setattr(agent_tools, "get_planner", fake_planner)
     before = client.get(f"/v1/businesses/{bid}/stock/physical-counts/recent", headers=owner_h).json()
     r = client.post(url, headers=owner_h, files=files)
     ev = [json.loads(x) for x in r.text.splitlines() if x.strip()]
-    assert [e["type"] for e in ev] == ["transcript", "confirm", "done"]
+    assert [e["type"] for e in ev] == ["transcript", "confirm", "timing", "done"]
     assert len(client.get(f"/v1/businesses/{bid}/stock/physical-counts/recent", headers=owner_h).json()) == len(before)
     other_h, _ = _owner_and_business()
     assert client.post(url, headers=other_h, files=files).status_code == 403

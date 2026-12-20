@@ -4,7 +4,10 @@ The in-app agent, voice and MCP all go through these same endpoints.
 """
 from __future__ import annotations
 
+import asyncio
 import hashlib
+import secrets
+import time
 import uuid
 from typing import Annotated, Any, Literal
 
@@ -14,12 +17,13 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
-from app.deps import get_current_user, require_membership
+from app.deps import get_current_user, require_membership, require_permission
 from app.models import AgentPendingAction, CatalogItem, Membership, User
 from app.routers import search as search_router
 from app.services.permissions import effective_permissions
 from app.middleware.rate_limit import SlidingWindowLimiter
 from app.services import agent_actions as A
+from app.services.agent_purchase_card import card_for_chat
 from app.services.tool_registry import CONFIRM_TTL_SECONDS, Tool, ToolContext, ToolError, ToolRegistry
 
 router = APIRouter(prefix="/v1/businesses/{business_id}/agent", tags=["agent"])
@@ -294,14 +298,17 @@ def build_registry() -> ToolRegistry:
     reg.register(
         Tool(
             "create_purchase",
-            "Save a purchase from a supplier. lines is a list of {item, qty, rate, unit}; item is an exact item name "
-            "or id, rate is the price per unit (omit only if the user wants the item's last known rate), unit is optional. "
-            "purchase_date is YYYY-MM-DD and defaults to today. Never guess a rate or quantity: ask the user.",
+            "Prepare a purchase from a supplier for the user to confirm. lines is a list of {item, qty, unit, rate, rate_basis}. "
+            "item is the exact item name. qty is a whole number for bag, box, tin and piece. unit is kg, bag, box, piece or tin. "
+            "rate is the price; for bags ALWAYS send rate_basis: per_kg or per_bag, from the user's words (ask if they did not say). "
+            "Omit rate only if the user wants the item's saved rate. GST comes from the catalog; set gst_inclusive true only if the user "
+            "says the rate already includes GST. purchase_date is YYYY-MM-DD, defaults to today; if the user's date is far from today, "
+            "confirm it and send confirm_date true. If several details are missing, ask for all of them in ONE message. Never guess a rate or quantity.",
             {"supplier": str, "lines": list},
             A.run_create_purchase,
             writes=True,
             permission="purchase_create",
-            optional={"purchase_date": str, "invoice_number": str},
+            optional={"purchase_date": str, "invoice_number": str, "gst_inclusive": bool, "confirm_date": bool},
             summarize=A.summarize_purchase,
             prepare=A.prepare_purchase,
         )
@@ -397,7 +404,10 @@ _STATUS = {
 
 
 def _http(e: ToolError) -> HTTPException:
-    return HTTPException(_STATUS.get(e.code, 422), e.code)
+    status_code = _STATUS.get(e.code, 422)
+    if status_code == 422 and str(e) != e.code:
+        return HTTPException(status_code, {"code": e.code, "message": str(e)})  # the user needs the reason, not a code
+    return HTTPException(status_code, e.code)
 
 
 def _make_audit(db: AsyncSession, business_id: uuid.UUID, user: User):
@@ -441,6 +451,16 @@ class ChatIn(BaseModel):
     history: list[ChatTurn] = Field(default_factory=list, max_length=12)
 
 
+# Tools the chat shows as an editable card instead of a confirm line (see services/agent_purchase_card.py).
+_CARD_BUILDERS = {"create_purchase": card_for_chat}
+
+PLANNER_TIMEOUT_S = 20.0  # one provider may take this long; then the next is tried
+
+
+# Content-Encoding: identity stops an older Starlette from holding the whole reply back until it ends.
+_STREAM_HEADERS = {"Cache-Control": "no-store", "Content-Encoding": "identity", "X-Accel-Buffering": "no"}
+
+
 async def get_planner(db: AsyncSession, business_id: uuid.UUID):
     """Planner that tries Gemini, then Groq, then OpenRouter; None when no key is set."""
     from app.config import get_settings
@@ -453,33 +473,41 @@ async def get_planner(db: AsyncSession, business_id: uuid.UUID):
     chain = []
     if keys.get("gemini"):
         k = keys["gemini"]
-        chain.append(lambda prompt, k=k: llm_intent._gemini_json(prompt, settings, k))
+        chain.append(("gemini", lambda prompt, k=k: llm_intent._gemini_json(prompt, settings, k)))
     if keys.get("groq"):
         k = keys["groq"]
-        chain.append(lambda prompt, k=k: llm_intent._groq_json(prompt, settings, k))
+        chain.append(("groq", lambda prompt, k=k: llm_intent._groq_json(prompt, settings, k)))
     if keys.get("openrouter"):
         k = keys["openrouter"]
         chain.append(
-            lambda prompt, k=k: llm_intent._openai_json(
-                prompt,
-                settings,
-                k,
-                base_url="https://openrouter.ai/api/v1",
-                model=getattr(settings, "openrouter_model", None) or "openai/gpt-4.1-mini",
+            (
+                "openrouter",
+                lambda prompt, k=k: llm_intent._openai_json(
+                    prompt,
+                    settings,
+                    k,
+                    base_url="https://openrouter.ai/api/v1",
+                    model=getattr(settings, "openrouter_model", None) or "openai/gpt-4.1-mini",
+                ),
             )
         )
     if not chain:
         return None
 
     async def call(prompt: str):
+        from app.services import voice_turn as vt
+
         last: Exception | None = None
-        for fn in chain:
+        # A provider that just failed or hung is skipped for a minute, so one dead provider does not slow every step.
+        live = [c for c in chain if not vt.is_down("llm:" + c[0])] or chain
+        for name, fn in live:
             try:
-                out = await fn(prompt)
+                out = await asyncio.wait_for(fn(prompt), PLANNER_TIMEOUT_S)
                 if out is not None:
                     return out
             except Exception as e:  # noqa: BLE001 - try the next provider
                 last = e
+                vt.mark_down("llm:" + name)
         if last:
             raise last
         return None
@@ -582,6 +610,9 @@ async def call_tool(
         raise _http(e) from e
 
 
+_TOKEN_ERRORS = ("invalid_or_expired_token", "forbidden", "unknown_tool")
+
+
 @router.post("/confirm")
 async def confirm_tool(
     business_id: uuid.UUID,
@@ -590,10 +621,27 @@ async def confirm_tool(
     user: Annotated[User, Depends(get_current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
+    from dataclasses import replace
+
+    ctx = _ctx(business_id, m, db, user)
+    pending = await ctx.store.pop(body.confirm_token)  # single use, even if the save then fails
     try:
-        return {"status": "done", "result": await REGISTRY.confirm(body.confirm_token, _ctx(business_id, m, db, user))}
+        return {"status": "done", "result": await REGISTRY.execute_pending(pending, ctx)}
     except ToolError as e:
-        raise _http(e) from e
+        if e.code in _TOKEN_ERRORS or pending is None:
+            raise _http(e) from e
+        # The approval is used up, so give the user a fresh one: Try again must work, and a duplicate offers Save anyway.
+        detail: dict[str, Any] = {"code": e.code, "message": str(e) if str(e) != e.code else "The save did not go through."}
+        retry = replace(pending, args=dict(pending.args))
+        detail["retry_token"] = secrets.token_urlsafe(16)
+        await ctx.store.put(detail["retry_token"], retry, time.monotonic())
+        status_code = 422
+        if e.code == "duplicate_purchase":
+            status_code = 409
+            anyway = replace(pending, args={**pending.args, "allow_duplicate": True, "request_id": uuid.uuid4().hex})
+            detail["save_anyway_token"] = secrets.token_urlsafe(16)
+            await ctx.store.put(detail["save_anyway_token"], anyway, time.monotonic())
+        raise HTTPException(status_code, detail) from e
 
 
 @router.post("/chat")
@@ -625,17 +673,18 @@ async def chat(
             yield json.dumps({"type": "text", "text": "The assistant is not set up yet. Ask the owner to add an AI key."}) + NL
             yield json.dumps({"type": "done"}) + NL
             return
-        async for ev in run_agent(REGISTRY, ctx, planner, body.message, history=[t.model_dump() for t in body.history]):
+        async for ev in run_agent(REGISTRY, ctx, planner, body.message, history=[t.model_dump() for t in body.history], card_builders=_CARD_BUILDERS):
             yield json.dumps(ev, ensure_ascii=False) + NL
 
-    return StreamingResponse(events(), media_type="application/x-ndjson", headers={"Cache-Control": "no-store"})
+    return StreamingResponse(events(), media_type="application/x-ndjson", headers=_STREAM_HEADERS)
 
 
-def get_voice_clients():
+def get_voice_clients(keys: dict[str, str | None] | None = None):
     """(stt, tts), or None when no speech provider is configured.
 
-    SARVAM_API_KEY wins when set. Otherwise the AI keys already in use: Gemini then Groq Whisper
-    for speech in, Gemini for speech out (needs the Gemini key).
+    SARVAM_API_KEY wins when set. Otherwise the AI keys: ``keys`` (owner settings first, then the server
+    environment, the same ones chat uses) or, with none given, the server environment. Gemini then Groq
+    Whisper for speech in, Gemini for speech out (needs the Gemini key).
     """
     from app.config import get_settings
     from app.services.voice_turn import (
@@ -650,12 +699,15 @@ def get_voice_clients():
     cfg = get_settings()
     if cfg.sarvam_api_key:
         return SarvamStt(cfg.sarvam_api_key), SarvamTts(cfg.sarvam_api_key)
-    if not cfg.google_ai_api_key:
+    keys = keys or {}
+    gemini = keys.get("gemini") or cfg.google_ai_api_key
+    groq = keys.get("groq") or cfg.groq_api_key
+    if not gemini:
         return None
-    stt_chain = [GeminiStt(cfg.google_ai_api_key)]
-    if cfg.groq_api_key:
-        stt_chain.append(GroqStt(cfg.groq_api_key))
-    return FailoverStt(stt_chain), GeminiTts(cfg.google_ai_api_key)
+    stt_chain = [GeminiStt(gemini)]
+    if groq:
+        stt_chain.append(GroqStt(groq))
+    return FailoverStt(stt_chain), GeminiTts(gemini)
 
 
 @router.post("/voice")
@@ -682,7 +734,10 @@ async def voice(
     _enforce_cap(_VOICE_LIMITER, user)
     data = await audio.read(MAX_AUDIO_BYTES + 1)
     ctx = _ctx(business_id, m, db, user)
-    clients = get_voice_clients()
+    from app.config import get_settings
+    from app.services.llm_failover import resolve_provider_keys
+
+    clients = get_voice_clients(await resolve_provider_keys(get_settings(), db, business_id))
     planner = await get_planner(db, business_id)
     NL = chr(10)
     try:
@@ -698,12 +753,66 @@ async def voice(
             return
 
         def agent_for(text: str):
-            return run_agent(REGISTRY, ctx, planner, text, history=prior)
+            return run_agent(REGISTRY, ctx, planner, text, history=prior, card_builders=_CARD_BUILDERS)
 
         async for ev in run_voice_turn(clients[0], clients[1], data, audio.content_type or "audio/wav", agent_for, normalize_language(lang)):
             yield json.dumps(ev, ensure_ascii=False) + NL
 
-    return StreamingResponse(events(), media_type="application/x-ndjson", headers={"Cache-Control": "no-store"})
+    return StreamingResponse(events(), media_type="application/x-ndjson", headers=_STREAM_HEADERS)
+
+
+class CardIn(BaseModel):
+    model_config = {"extra": "allow"}  # the draft: supplier, lines, terms, ... as the screen holds them
+    allow_duplicate: bool = False
+
+
+class RepeatIn(BaseModel):
+    supplier: str | None = None
+    supplier_id: str | None = None
+
+
+@router.post("/purchase-card")
+async def purchase_card(
+    business_id: uuid.UUID,
+    body: CardIn,
+    m: Annotated[Membership, Depends(require_permission("purchase_create"))],
+    user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """Build or re-check the purchase card from a draft (the AI's reading, or the screen's edits). Saves nothing."""
+    from app.services.agent_purchase_card import build_card
+
+    draft = body.model_dump(exclude={"allow_duplicate"})
+    return (await build_card(_ctx(business_id, m, db, user), draft))[0]
+
+
+@router.post("/purchase-card/save")
+async def purchase_card_save(
+    business_id: uuid.UUID,
+    body: CardIn,
+    m: Annotated[Membership, Depends(require_permission("purchase_create"))],
+    user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """The user's Save tap: re-checks the card with the same rules, then saves it as one purchase."""
+    from app.services.agent_purchase_card import save_card
+
+    draft = body.model_dump(exclude={"allow_duplicate"})
+    return await save_card(_ctx(business_id, m, db, user), draft, body.allow_duplicate)
+
+
+@router.post("/purchase-card/repeat")
+async def purchase_card_repeat(
+    business_id: uuid.UUID,
+    body: RepeatIn,
+    m: Annotated[Membership, Depends(require_permission("purchase_create"))],
+    user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """The supplier's last purchase as a fresh card for today. No AI call."""
+    from app.services.agent_purchase_card import repeat_card
+
+    return await repeat_card(_ctx(business_id, m, db, user), body.supplier, body.supplier_id)
 
 
 @router.get("/pending")
