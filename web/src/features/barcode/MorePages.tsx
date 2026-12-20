@@ -26,7 +26,7 @@ export function AuditSessionPage() {
   const lines = ((audit?.items as Obj[]) ?? [])
   const { matched, mismatch } = auditCounts(lines)
   return (
-    <div data-testid="audit-session-page">
+    <div data-testid="audit-session-page" className="pb-28">
       <PageHeader title="Stock audit" actions={<Button small variant="secondary" onClick={() => nav('/barcode/scan')}>Scan next</Button>} />
       {q.isLoading ? <SkeletonList rows={5} /> : q.isError ? <ErrorState message="Could not load audit" onRetry={() => void q.refetch()} />
         : !audit ? <EmptyState title="No active audit" message="Start a session to scan and match warehouse stock." action={<Button loading={start.isPending} onClick={() => start.mutate()}>Start audit session</Button>} />
@@ -46,7 +46,7 @@ export function AuditSummaryPage() {
   const lines = ((q.data?.items as Obj[]) ?? [])
   const bad = lines.filter((l) => Math.abs(num(l.difference_qty)) >= 0.01); const ok = lines.filter((l) => Math.abs(num(l.difference_qty)) < 0.01)
   return (
-    <div data-testid="audit-summary-page">
+    <div data-testid="audit-summary-page" className="pb-28">
       <PageHeader title="Audit summary" />
       {q.isLoading ? <SkeletonList rows={4} /> : q.isError ? <ErrorState message="Could not load audit summary" onRetry={() => void q.refetch()} /> : (
         <div className="space-y-3">
@@ -71,7 +71,7 @@ export function MissingLabelsPage() {
   const assign = async (it: Obj) => { const code = window.prompt('Barcode to assign') ?? ''; if (!code.trim()) return; try { await assignBarcode(bid, s(it.id), code); toast.success(`Barcode ${code.trim()} assigned`); void qc.invalidateQueries({ queryKey: ['stock', bid] }) } catch (e) { toast.error(friendlyApiError(e)) } }
   const rows = q.data ?? []
   return (
-    <div data-testid="missing-labels-page">
+    <div data-testid="missing-labels-page" className="pb-28">
       <PageHeader title="Missing labels" actions={!staff && <Button small variant="secondary" onClick={() => nav('/barcode/bulk-print')}>Bulk print labels</Button>} />
       <div className="mb-3 flex gap-2" role="tablist"><Chip selected={tab === 'barcode'} onClick={() => setTab('barcode')}>Missing barcode</Chip><Chip selected={tab === 'code'} onClick={() => setTab('code')}>Missing item code</Chip></div>
       {q.isLoading ? <SkeletonList rows={6} /> : q.isError ? <ErrorState message="Unable to load data" onRetry={() => void q.refetch()} />
@@ -112,7 +112,7 @@ export function QuickCreateFromScanPage() {
     setErr(e); if (!Object.keys(e).length) save.mutate()
   }
   return (
-    <div data-testid="quick-create-scan-page">
+    <div data-testid="quick-create-scan-page" className="pb-28">
       <PageHeader title="Create from barcode" />
       <div className="space-y-3">
         <Input label="Barcode" value={code} readOnly />

@@ -129,7 +129,7 @@ export default function ScanPage() {
   const it = phase.kind === 'found' ? phase.item : null
   const unit = s(it?.unit)
   return (
-    <div data-testid="scan-page">
+    <div data-testid="scan-page" className="pb-24">
       <PageHeader title="Scan barcode" actions={<Button small variant="secondary" onClick={() => nav(staff ? '/staff/home' : '/barcode/scan-history')}>{staff ? 'Home' : 'History'}</Button>} />
       <Card className="mb-3 overflow-hidden p-0">
         {cam.on ? (
@@ -144,7 +144,7 @@ export default function ScanPage() {
             <ScanLine className="size-10 text-primary" /><span className="font-bold text-text">Tap to start camera</span><span className="text-sm">or type the code below</span>
           </button>
         )}
-        <div className="flex gap-2 p-2"><Button small variant={cam.on ? 'secondary' : 'primary'} onClick={() => cam.setOn(!cam.on)}>{cam.on ? 'Stop camera' : 'Start camera'}</Button>{cam.on && cam.torch != null && <Button small variant={cam.torch ? 'primary' : 'secondary'} onClick={() => void cam.toggleTorch()}>Torch {cam.torch ? 'on' : 'off'}</Button>}</div>
+        <div className="flex gap-2 p-2"><Button className="flex-1" variant={cam.on ? 'secondary' : 'primary'} onClick={() => cam.setOn(!cam.on)}>{cam.on ? 'Stop camera' : 'Start camera'}</Button>{cam.on && cam.torch != null && <Button className="flex-1" variant={cam.torch ? 'primary' : 'secondary'} onClick={() => void cam.toggleTorch()}>Torch {cam.torch ? 'on' : 'off'}</Button>}</div>
         {cam.err && <p role="alert" className="px-3 pb-2 text-sm font-semibold text-error">{cam.err}</p>}
       </Card>
       <form className="mb-3 flex items-end gap-2" onSubmit={(e) => { e.preventDefault(); void run(manual) }}>
@@ -170,6 +170,12 @@ export default function ScanPage() {
             {!staff && <Button variant="secondary" onClick={() => nav(purchaseLink([s(it.id)]))}>Add to Purchase</Button>}
           </div>
         </Card>)}
+      {phase.kind === 'idle' && !staff && (
+        <section className="mt-4" data-testid="scan-tools"><h2 className="mb-2 font-extrabold">More barcode tools</h2>
+          <div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface">
+            {([['/barcode/bulk-print', 'Print labels in bulk', 'Choose items and print a sheet of labels'], ['/stock/missing-barcodes', 'Items missing labels', 'Find items with no barcode yet'], ['/barcode/audit-session', 'Stock audit by scanning', 'Scan shelves to check counts']] as const).map(([to, title, sub]) => (
+              <button key={to} type="button" onClick={() => nav(to)} className="block min-h-14 w-full px-3.5 py-2.5 text-left"><span className="block font-semibold">{title}</span><span className="block text-body">{sub}</span></button>))}
+          </div></section>)}
       {assign && <AssignSheet code={assign} onClose={() => setAssign(null)} onAssigned={(id) => { setAssign(null); nav(`/catalog/item/${id}?source=scan`) }} />}
     </div>
   )

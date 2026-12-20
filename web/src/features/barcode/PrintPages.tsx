@@ -42,7 +42,7 @@ export function BarcodePrintPage() {
   }
   if (!itemId) return <EmptyState title="No item selected for label print." message="Open an item and choose Print label." action={<Button onClick={() => nav('/stock')}>Open stock</Button>} />
   return (
-    <div data-testid="print-page">
+    <div data-testid="print-page" className="pb-28">
       <PageHeader title="Print label" />
       {q.isLoading ? <SkeletonList rows={3} /> : q.isError ? <ErrorState message="Could not load label data" onRetry={() => void q.refetch()} />
         : !label ? <EmptyState title="No label data" message="" />
@@ -82,7 +82,7 @@ export function BulkPrintPage() {
   }
   const count = useMemo(() => ids.length, [ids])
   return (
-    <div data-testid="bulk-print-page">
+    <div data-testid="bulk-print-page" className="pb-28">
       <PageHeader title="Bulk print labels" />
       <Input label="Search items" value={text} onChange={(e) => setText(e.target.value)} />
       <div className="my-2 flex flex-wrap items-center gap-2"><Chip selected={layout === 'sheet'} onClick={() => setLayout('sheet')}>A4 sheet</Chip><Chip selected={layout === 'roll'} onClick={() => setLayout('roll')}>Roll</Chip><Button small variant="ghost" onClick={selectAll}>Select all shown</Button><Button small variant="ghost" onClick={() => setSel({})}>Clear</Button><span className="font-bold" data-testid="bulk-count">{count} selected</span></div>
