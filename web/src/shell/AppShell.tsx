@@ -98,7 +98,7 @@ export function AppShell({ variant }: { variant: 'owner' | 'staff' }) {
               return (
                 <NavLink key={t.to} to={t.to} className={clsx('flex flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-medium', active ? 'text-primary' : 'text-muted')}>
                   <span className={clsx('grid h-7 w-12 place-items-center rounded-full transition-colors', active && 'bg-primary-soft')}>
-                    <Icon className="size-[21px]" strokeWidth={1.75} />
+                    <Icon className={clsx('size-[22px]', active && 'fill-primary/15')} strokeWidth={active ? 2 : 1.75} />
                   </span>
                   {t.label}
                 </NavLink>

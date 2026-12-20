@@ -132,6 +132,8 @@ export default function HomePage() {
         )
       ) : (
         <>
+          <QuickActions lowStock={lowCount} go={(r) => void navigate(r)} />
+
           <ControlCenter dash={dash} period={period} showMoney={showMoney} />
 
           {showMoney && period !== 'custom' && <SalesCard bid={bid} period={period} go={(r) => void navigate(r)} />}
@@ -155,8 +157,6 @@ export default function HomePage() {
           </div>
 
           <PipelineCard pipeline={op?.deliveryPipeline ?? null} showMoney={showMoney} go={(r) => void navigate(r)} />
-
-          <QuickActions lowStock={lowCount} go={(r) => void navigate(r)} />
 
           <ActivityFeed bid={bid} period={period} bundled={op?.recentTradePurchases ?? null} go={(r) => void navigate(r)} />
         </>
@@ -299,17 +299,16 @@ function QuickActions({ lowStock, go }: { lowStock: number; go: (r: string) => v
     ['Assistant', <Bot key="ai" />, '/assistant'],
   ]
   return (
-    <Card testId="home-tools">
-      <p className="text-lg font-bold text-text">Tools</p>
-      <div className="grid grid-cols-4 gap-x-1 gap-y-3 tablet:grid-cols-5 desktop:grid-cols-9">
+    <section data-testid="home-tools" aria-label="Tools">
+      <div className="chip-row !gap-3.5 pb-1">
         {actions.map(([label, icon, route, badge]) => (
-          <button key={label} type="button" onClick={() => go(route)} className="relative flex min-h-[72px] flex-col items-center justify-start gap-1 rounded-xl p-1 text-primary active:bg-primary-soft">
-            <span className="grid size-10 place-items-center rounded-xl bg-primary-soft [&>svg]:size-5">{icon}</span><span className="text-[13px] font-semibold text-text">{label}</span>
+          <button key={label} type="button" onClick={() => go(route)} className="relative flex w-[68px] flex-col items-center justify-start gap-1.5 p-0.5 text-primary">
+            <span className="story-ring"><span className="grid size-[58px] place-items-center rounded-full border-2 border-white bg-card text-primary [&>svg]:size-6 [&>svg]:stroke-[1.75]">{icon}</span></span><span className="w-full truncate text-center text-xs font-semibold text-text">{label}</span>
             {badge ? <span className="absolute top-0 right-1 rounded-full bg-error px-1.5 text-xs font-bold text-white">{badge > 99 ? '99+' : badge}</span> : null}
           </button>
         ))}
       </div>
-    </Card>
+    </section>
   )
 }
 

@@ -5,7 +5,7 @@ import { Illustration, type ArtKind } from './Illustrations'
 import type { HTMLAttributes, ReactNode } from 'react'
 
 export function Card({ className, ...rest }: HTMLAttributes<HTMLDivElement>) {
-  return <div className={clsx('rounded-xl border border-border bg-card p-3.5 shadow-sm backdrop-blur-xl desktop:p-4', className)} {...rest} />
+  return <div className={clsx('rounded-2xl border border-border/70 bg-card p-3.5 card-soft desktop:p-4', className)} {...rest} />
 }
 
 export function Chip({ selected, onClick, children }: { selected?: boolean; onClick?: () => void; children: ReactNode }) {

@@ -84,3 +84,12 @@ body { overflow-wrap: anywhere; }
 
 /* One icon weight everywhere (reference: thin outline icons). */
 svg.lucide { stroke-width: 1.75; }
+
+/* Premium layer: story rings, press feedback, softer layered shadows. */
+.story-ring { padding: 2.5px; border-radius: 9999px; background: linear-gradient(135deg, #008060, #3cbe81 55%, #f2b33d); }
+.story-ring.seen { background: var(--color-border-strong); }
+@media (prefers-reduced-motion: no-preference) {
+  button, a[href] { transition: transform .12s ease-out, background-color .15s, box-shadow .15s; }
+  button:active:not(:disabled), a[href]:active { transform: scale(.97); }
+}
+.card-soft { box-shadow: 0 1px 2px rgba(16, 24, 20, .04), 0 10px 24px -14px rgba(16, 24, 20, .16); }
