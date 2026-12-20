@@ -11,7 +11,7 @@ const b64ToBytes = (s: string) => {
 
 async function registration(): Promise<ServiceWorkerRegistration> {
   const reg = await Promise.race([navigator.serviceWorker.ready, new Promise<null>((r) => setTimeout(() => r(null), 4000))])
-  if (!reg) throw new Error('The app is still installing. Reload once and try again.')
+  if (!reg) throw new Error('Phone alerts are not ready yet. Reload the page once (Ctrl+F5) and try again. If it still fails, this browser may block background workers.')
   return reg
 }
 

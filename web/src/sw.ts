@@ -19,9 +19,13 @@ const sw = self as unknown as Sw
 void sw.skipWaiting()
 clientsClaim()
 cleanupOutdatedCaches()
-precacheAndRoute((self as unknown as Sw).__WB_MANIFEST)
+const manifest = (self as unknown as Sw).__WB_MANIFEST
+precacheAndRoute(manifest)
 // SPA navigation fallback; API and health stay network-only.
-registerRoute(new NavigationRoute(createHandlerBoundToURL('/index.html'), { denylist: [/^\/v1\//, /^\/health/, /^\/public\//] }))
+// In `npm run dev` nothing is precached, so there is no shell to fall back to.
+if (manifest.some((e) => e.url === 'index.html' || e.url === '/index.html')) {
+  registerRoute(new NavigationRoute(createHandlerBoundToURL('/index.html'), { denylist: [/^\/v1\//, /^\/health/, /^\/public\//] }))
+}
 
 sw.addEventListener('push', ((e: PushEv) => {
   let d: { title?: string; body?: string; url?: string } = {}
