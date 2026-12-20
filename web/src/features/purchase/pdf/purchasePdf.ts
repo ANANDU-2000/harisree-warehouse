@@ -330,14 +330,23 @@ export function downloadBlob(blob: Blob, filename: string) {
   a.remove()
   setTimeout(() => URL.revokeObjectURL(url), 30_000)
 }
-function printBlob(blob: Blob): PdfActionResult {
+function printBlob(blob: Blob, filename: string): PdfActionResult {
+  // Phones and tablets cannot print a PDF from a hidden frame: save it so it opens in the PDF viewer, which has Print.
+  const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches
+  if (touch) { downloadBlob(blob, filename); return { ok: true, message: 'PDF saved. Open it and tap Print.' } }
   const url = URL.createObjectURL(blob)
   const frame = document.createElement('iframe')
-  frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0'
+  // A 0x0 frame makes Chrome print a blank page or nothing: give it a real page size, keep it off screen.
+  frame.style.cssText = 'position:fixed;left:-10000px;top:0;width:794px;height:1123px;border:0;opacity:0;pointer-events:none'
+  frame.setAttribute('aria-hidden', 'true')
+  const fallback = () => { if (!window.open(url, '_blank')) downloadBlob(blob, filename) }
+  frame.onload = () => {
+    setTimeout(() => { try { frame.contentWindow?.focus(); frame.contentWindow?.print() } catch { fallback() } }, 500)
+  }
+  frame.onerror = fallback
   frame.src = url
-  frame.onload = () => { try { frame.contentWindow?.focus(); frame.contentWindow?.print() } catch { window.open(url, '_blank') } }
   document.body.appendChild(frame)
-  setTimeout(() => { frame.remove(); URL.revokeObjectURL(url) }, 120_000)
+  setTimeout(() => { frame.remove(); URL.revokeObjectURL(url) }, 180_000)
   return { ok: true, message: 'Print dialog opened' }
 }
 
@@ -377,6 +386,6 @@ async function runExport(bid: string, p: TradePurchase, biz: BusinessBrief | nul
 
 type Fn = (bid: string, p: TradePurchase, business: BusinessBrief | null) => Promise<PdfActionResult>
 export const sharePurchasePdf: Fn = (bid, p, biz) => runExport(bid, p, biz, 'share', shareBlob)
-export const printPurchasePdf: Fn = (bid, p, biz) => runExport(bid, p, biz, 'print', (blob) => printBlob(blob))
+export const printPurchasePdf: Fn = (bid, p, biz) => runExport(bid, p, biz, 'print', (blob, name) => printBlob(blob, name))
 export const downloadPurchasePdf: Fn = (bid, p, biz) =>
   runExport(bid, p, biz, 'export', (blob, name) => { downloadBlob(blob, name); return { ok: true, message: 'PDF download started' } })
