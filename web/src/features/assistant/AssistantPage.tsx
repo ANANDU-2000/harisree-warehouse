@@ -108,6 +108,15 @@ export default function AssistantPage() {
     }
   }
 
+  /** The last few chat turns (text only) go with each message so the assistant remembers what it just asked. */
+  const historyRef = useRef<{ role: 'user' | 'assistant'; content: string }[]>([])
+  useEffect(() => {
+    historyRef.current = msgs
+      .filter((m): m is Extract<Msg, { text: string }> => m.role === 'user' || m.role === 'bot')
+      .slice(-8)
+      .map((m) => ({ role: m.role === 'user' ? 'user' : 'assistant', content: m.text.slice(0, 900) }))
+  }, [msgs])
+
   type NewMsg = Msg extends infer M ? (M extends Msg ? Omit<M, 'id'> : never) : never
   const push = (m: NewMsg) => setMsgs((x) => [...x, { ...m, id: nextId.current++ } as Msg])
 
@@ -156,7 +165,7 @@ export default function AssistantPage() {
     if (!message || busy || !bid) return
     setText('')
     push({ role: 'user', text: message })
-    await runTurn(bizPath(bid, '/agent/chat'), { message }, false)
+    await runTurn(bizPath(bid, '/agent/chat'), { message, history: historyRef.current }, false)
   }
 
   const sendVoice = async (blob: Blob) => {
@@ -164,6 +173,7 @@ export default function AssistantPage() {
       const wav = await recordingToWav(blob)
       const fd = new FormData()
       fd.append('audio', wav, 'speech.wav')
+      fd.append('history', JSON.stringify(historyRef.current))
       await runTurn(`${bizPath(bid, '/agent/voice')}?lang=${lang}`, fd, true)
     } catch {
       push({ role: 'bot', text: 'I could not read that recording. Please try again.' })

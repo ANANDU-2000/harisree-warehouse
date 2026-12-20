@@ -6,9 +6,9 @@ from __future__ import annotations
 
 import hashlib
 import uuid
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, Form, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -378,8 +378,14 @@ def _ctx(business_id: uuid.UUID, m: Membership, db: AsyncSession, user: User) ->
     return ctx
 
 
+class ChatTurn(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1, max_length=1000)
+
+
 class ChatIn(BaseModel):
     message: str = Field(min_length=1, max_length=1000)
+    history: list[ChatTurn] = Field(default_factory=list, max_length=12)
 
 
 async def get_planner(db: AsyncSession, business_id: uuid.UUID):
@@ -566,7 +572,7 @@ async def chat(
             yield json.dumps({"type": "text", "text": "The assistant is not set up yet. Ask the owner to add an AI key."}) + NL
             yield json.dumps({"type": "done"}) + NL
             return
-        async for ev in run_agent(REGISTRY, ctx, planner, body.message):
+        async for ev in run_agent(REGISTRY, ctx, planner, body.message, history=[t.model_dump() for t in body.history]):
             yield json.dumps(ev, ensure_ascii=False) + NL
 
     return StreamingResponse(events(), media_type="application/x-ndjson", headers={"Cache-Control": "no-store"})
@@ -607,6 +613,7 @@ async def voice(
     user: Annotated[User, Depends(get_current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
     lang: str = "ml",
+    history: Annotated[str, Form()] = "",
 ):
     """Push-to-talk: recording in, NDJSON out (transcript, tool, text, confirm, audio, done).
 
@@ -625,6 +632,10 @@ async def voice(
     clients = get_voice_clients()
     planner = await get_planner(db, business_id)
     NL = chr(10)
+    try:
+        prior = [t.model_dump() for t in ChatIn(message="x", history=json.loads(history or "[]")).history]
+    except Exception:  # bad or oversized history: ignore it, the turn still works
+        prior = []
 
     async def events():
         if clients is None or planner is None:
@@ -634,7 +645,7 @@ async def voice(
             return
 
         def agent_for(text: str):
-            return run_agent(REGISTRY, ctx, planner, text)
+            return run_agent(REGISTRY, ctx, planner, text, history=prior)
 
         async for ev in run_voice_turn(clients[0], clients[1], data, audio.content_type or "audio/wav", agent_for, normalize_language(lang)):
             yield json.dumps(ev, ensure_ascii=False) + NL
