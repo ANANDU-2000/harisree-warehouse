@@ -152,11 +152,11 @@ export function AppShell({ variant }: { variant: 'owner' | 'staff' }) {
           </button>
         </nav>}
         <Sheet open={more} onClose={() => setMore(false)} title="More">
-          <div className="flex flex-col gap-1" onClick={() => setMore(false)}>
+          <div className="flex flex-col gap-1 pb-[max(1rem,env(safe-area-inset-bottom))]" onClick={() => setMore(false)}>
             {overflow.map((i) => (
               <RailLink key={i.to} item={i} labels badge={i.to === "/notifications" ? unread : 0} />
             ))}
-            <button type="button" onClick={logout} className="flex min-h-12 items-center gap-3 rounded-md px-3 font-semibold text-error hover:bg-error/5">
+            <button type="button" onClick={logout} className="mt-2 flex min-h-12 items-center gap-3 rounded-md border-t border-border px-3 pt-2 font-semibold text-error hover:bg-error/5">
               <LogOut className="size-5" /> Sign out
             </button>
           </div>
