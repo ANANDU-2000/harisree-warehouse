@@ -134,13 +134,13 @@ export default function ScanPage() {
       <Card className="mb-3 overflow-hidden p-0">
         {cam.on ? (
           <div className="relative">
-            <video ref={cam.videoRef} className="aspect-video w-full bg-black object-cover" muted playsInline data-testid="scan-video" />
+            <video ref={cam.videoRef} className="aspect-video max-h-80 w-full bg-black object-cover" muted playsInline data-testid="scan-video" />
             <div aria-hidden className="pointer-events-none absolute inset-0 grid place-items-center">
               <div className="h-1/2 w-3/5 rounded-2xl border-2 border-white/80 shadow-sm" />
             </div>
           </div>
         ) : (
-          <button type="button" onClick={() => cam.setOn(true)} className="flex aspect-video w-full flex-col items-center justify-center gap-2 bg-surface2 text-body">
+          <button type="button" onClick={() => cam.setOn(true)} className="flex aspect-video max-h-80 w-full flex-col items-center justify-center gap-2 bg-surface2 text-body">
             <ScanLine className="size-10 text-primary" /><span className="font-bold text-text">Tap to start camera</span><span className="text-sm">or type the code below</span>
           </button>
         )}

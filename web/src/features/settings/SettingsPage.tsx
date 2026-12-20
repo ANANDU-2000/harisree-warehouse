@@ -56,7 +56,7 @@ export default function SettingsPage() {
       body = (
         <Group title="Session">
           <div className="p-3.5"><div className="font-semibold">Signed in</div><div className="text-body">{business?.name ?? 'No business selected'}{profile?.email ? ` · ${profile.email}` : ''}</div></div>
-          <div className="p-3.5 pt-0"><Button variant="danger" onClick={async () => { if (await confirm({ title: 'Sign out?', message: 'You will need to sign in again.', confirmLabel: 'Sign out', danger: true })) { await signOut(); nav('/login') } }}>Sign out</Button></div>
+          <div className="p-3.5 pt-0"><Button variant="secondary" className="!text-error" onClick={async () => { if (await confirm({ title: 'Sign out?', message: 'You will need to sign in again.', confirmLabel: 'Sign out', danger: true })) { await signOut(); nav('/login') } }}>Sign out</Button></div>
         </Group>)
       break
     case 'Business':

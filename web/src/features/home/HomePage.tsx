@@ -247,7 +247,7 @@ function ControlCenter({ dash, period, showMoney }: { dash: ReturnType<typeof pa
       <p className="text-sm font-semibold text-white/80">{`Purchases (${periodLabel(period)})`}</p>
       {showMoney && <p className="text-[28px] leading-tight font-bold tracking-tight" data-testid="home-total-purchase">{homeInr(dash.totalPurchase)}</p>}
       {units.length > 0 && <p className="font-semibold text-white/90" data-testid="home-units">{units.join(' · ')}</p>}
-      <p className="text-sm text-white/80">{`${dash.purchaseCount} bills total${dash.supplierCount > 0 ? ` · ${dash.supplierCount} suppliers` : ''}${dash.brokerCount > 0 ? ` · ${dash.brokerCount} brokers` : ''}`}</p>
+      <p className="text-sm text-white/80">{`${dash.purchaseCount} ${dash.purchaseCount === 1 ? 'bill' : 'bills'} total${dash.supplierCount > 0 ? ` · ${dash.supplierCount} ${dash.supplierCount === 1 ? 'supplier' : 'suppliers'}` : ''}${dash.brokerCount > 0 ? ` · ${dash.brokerCount} ${dash.brokerCount === 1 ? 'broker' : 'brokers'}` : ''}`}</p>
       <div className="mt-1 flex flex-wrap gap-2">
         {dash.receivedDeliveryCount > 0 && <span className="rounded-full bg-white/20 px-3 py-1 text-sm font-semibold">{`${dash.receivedDeliveryCount} received`}</span>}
         {dash.pendingDeliveryCount > 0 && <span className="rounded-full bg-[#fff1cc] px-3 py-1 text-sm font-semibold text-[#8f5f08]">{`${dash.pendingDeliveryCount} pending delivery`}</span>}

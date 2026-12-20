@@ -60,11 +60,11 @@ export function BackupPage() {
   return (
     <div data-testid="backup-page">
       <PageHeader title="Backup & export" />
-      <div className="space-y-3">
-        <Card className="space-y-2 p-4"><p className="font-extrabold">Stock inventory (Excel)</p><Button block loading={busy === 'stock'} onClick={() => void run('stock', '/exports/stock-inventory.xlsx', `stock_inventory_${today}.xlsx`)}>Download stock Excel</Button></Card>
-        <Card className="space-y-2 p-4"><p className="font-extrabold">Purchases this month (PDF)</p><Button block loading={busy === 'pdf'} onClick={() => void run('pdf', '/exports/purchases-month.pdf', `purchases_${month}.pdf`)}>Download purchases PDF</Button></Card>
-        <Card className="space-y-2 p-4"><p className="font-extrabold">Full backup (ZIP)</p><Button block loading={busy === 'zip'} onClick={() => void run('zip', '/exports/backup', `backup_${today}.zip`, undefined, { range_preset: 'month' })}>Download full backup</Button></Card>
-        <Card className="space-y-2 p-4"><p className="font-extrabold">Data export (JSON)</p><Button block loading={busy === 'json'} onClick={() => void run('json', '/exports/backup/export', `backup_${today}.json`)}>Download JSON</Button></Card>
+      <div className="max-w-xl space-y-3">
+        <Card className="space-y-2 p-4"><p className="font-extrabold">Stock inventory (Excel)</p><Button variant="secondary" block loading={busy === 'stock'} onClick={() => void run('stock', '/exports/stock-inventory.xlsx', `stock_inventory_${today}.xlsx`)}>Download stock Excel</Button></Card>
+        <Card className="space-y-2 p-4"><p className="font-extrabold">Purchases this month (PDF)</p><Button variant="secondary" block loading={busy === 'pdf'} onClick={() => void run('pdf', '/exports/purchases-month.pdf', `purchases_${month}.pdf`)}>Download purchases PDF</Button></Card>
+        <Card className="space-y-2 p-4"><p className="font-extrabold">Full backup (ZIP)</p><Button variant="secondary" block loading={busy === 'zip'} onClick={() => void run('zip', '/exports/backup', `backup_${today}.zip`, undefined, { range_preset: 'month' })}>Download full backup</Button></Card>
+        <Card className="space-y-2 p-4"><p className="font-extrabold">Data export (JSON)</p><Button variant="secondary" block loading={busy === 'json'} onClick={() => void run('json', '/exports/backup/export', `backup_${today}.json`)}>Download JSON</Button></Card>
       </div>
     </div>
   )

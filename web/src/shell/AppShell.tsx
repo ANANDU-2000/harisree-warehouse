@@ -49,7 +49,7 @@ export function AppShell({ variant }: { variant: 'owner' | 'staff' }) {
   const fullScreen = /^\/purchase\/(new|edit\/)/.test(loc)
   const atHome = loc === '/home' || loc === '/staff/home'
   // The quick-add button lives on Home and Purchases only, so it never sits over rows elsewhere.
-  const narrowForm = /^\/(catalog\/(item\/create|quick-add|new-category)|contacts\/supplier\/new|suppliers\/quick-create|brokers\/quick-create|settings\/business)/.test(loc)
+  const narrowForm = /^\/(catalog\/(item\/create|quick-add|new-category)|contacts\/supplier\/new|suppliers\/quick-create|brokers\/quick-create|settings(\/(business|backup))?$)/.test(loc)
   const showFab = variant === 'owner' && !fullScreen && (loc === '/home' || loc === '/purchase')
 
   if (bp === 'phone') {
@@ -59,7 +59,7 @@ export function AppShell({ variant }: { variant: 'owner' | 'staff' }) {
     return (
       <div className="flex min-h-dvh flex-col">
         <TopProgress />
-        <header className="sticky top-0 z-20 flex h-[52px] items-center gap-2 border-b border-white/60 bg-white/75 px-4 backdrop-blur-xl">
+        <header className="sticky top-0 z-20 flex h-[52px] items-center gap-2 border-b border-border bg-card px-4">
           <img src="/logo.webp" alt="" className="size-[30px] rounded-lg" />
           {atHome ? (
             <div className="min-w-0 flex-1 leading-tight">
@@ -68,6 +68,11 @@ export function AppShell({ variant }: { variant: 'owner' | 'staff' }) {
             </div>
           ) : <div className="flex-1" />}
           <SyncChip />
+          {variant === 'owner' && (
+            <button type="button" aria-label="Harisree Assistant" onClick={() => nav('/assistant')} className="grid size-10 place-items-center rounded-full text-primary hover:bg-surface2">
+              <Bot className="size-5" strokeWidth={1.75} />
+            </button>
+          )}
           <BellLink count={unread} />
         </header>
         <OfflineBanner />
@@ -85,15 +90,8 @@ export function AppShell({ variant }: { variant: 'owner' | 'staff' }) {
             <Plus className="size-5" strokeWidth={2} />
           </button>
         )}
-        {/* The assistant button stays off dense lists and forms; it is also in the More menu. */}
-        {variant === 'owner' && !fullScreen && /^\/(home|search)$/.test(loc) && (
-          <button type="button" aria-label="Harisree Assistant" onClick={() => nav('/assistant')}
-            className="fixed right-4 bottom-[calc(8rem+env(safe-area-inset-bottom))] z-20 grid size-11 place-items-center rounded-full border border-border bg-card text-primary shadow-lg">
-            <Bot className="size-5" strokeWidth={1.75} />
-          </button>
-        )}
         {!fullScreen && (
-          <nav className="fixed inset-x-0 bottom-0 z-20 flex h-[calc(4rem+env(safe-area-inset-bottom))] border-t border-white/60 bg-card pb-[env(safe-area-inset-bottom)] backdrop-blur-xl">
+          <nav className="fixed inset-x-0 bottom-0 z-20 flex h-[calc(4rem+env(safe-area-inset-bottom))] border-t border-border bg-card pb-[env(safe-area-inset-bottom)] backdrop-blur-xl">
             {bottom.map((t) => {
               const Icon = t.icon
               const active = isActive(loc, t.to)

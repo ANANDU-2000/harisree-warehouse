@@ -52,4 +52,4 @@ Statuses: NOT STARTED / AUDITING / DESIGNING / IMPLEMENTING / SCREENSHOT TESTING
 | 22 | Remaining | /sales*, /assistant, /barcode/* (6), catalog duplicates/missing-codes/setup-reorder, /scan/:token | NOT STARTED |
 Known gaps: staff Home duplicate header; IntegrityError on `/operations/checklist/today` in SQLite e2e (uninvestigated); nothing verified on a real phone; AI keys not yet on the live server.
 Open owner asks: DB manager/query tools and API-key manager (needs approved migration); staff 6-tab bar; import review (23 bag items as kg, 56 items no cost, 9 shared-GST supplier pairs).
-Last task: group 7 forms sectioned (FormSection, FieldPair, StickyActions in ui/Surface). Next: groups 8-9 stock sub-pages with data, then 10-13 purchase detail/edit/scan.
+Last task: independent reviewer pass (16 findings): fixed header glass, assistant moved to header, scan camera cap, backup/settings widths and buttons, plurals; checklist seed race fixed in backend. Open from review: purchase detail desktop layout, new-category sheet fields, card radius/shadow sweep, staff stock red borders, staff home desktop width, settings tabs scroll. Next: those, then re-review.
