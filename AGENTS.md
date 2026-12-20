@@ -179,3 +179,27 @@ Source limits: aidesigner.ai/references/apps shows 13 app thumbnails (Android ap
 | Settings | Khan Academy (seen) | Settings | Grouped list with switches | Grouped list; sound/vibration/volume (done) |
 | Owner admin | Linear (known) | Settings | Dangerous actions in a separate red group with confirm | Same; read-only SQL tool needs approved scope |
 | Empty states | Nike Run Club (seen), Citymapper (seen) | Empty | Illustration, one line, one button | Scene SVGs on every empty list (partly done) |
+
+## UI/UX audit (2026-12-20, 95 routes, phone/tablet/desktop, owner + staff)
+Method: Playwright walk of every route with seeded data (pushState navigation, so the single-use refresh token survives), measuring overflow, tap targets under 44px, broken words, page errors, plus screenshots. Not covered: sheets/forms opened from a page, real keyboard, real phone.
+| Area | Found | Status |
+|---|---|---|
+| Contacts | 1,497 rows rendered, page ~130,000px tall | Fixed: 40 per page + "Show 40 more" |
+| Help, Assistant, Credentials | Leaked `flutter_app/lib/...` paths | Fixed: "Coming soon" card |
+| Item page | Action bar hidden behind tab bar; title overflow; wrapped chips | Fixed |
+| Home | Tools labels broke mid-word; duplicate bell; FAB over buttons | Fixed |
+| Headers | Back was a text link on some pages and an arrow on others; Users title squeezed by buttons | Fixed: one 44px arrow (`BackBtn`), header wraps actions |
+| Tap targets | 24-36px links/chips on Home, categories, item history, ledger | Fixed to 44px |
+| Forms | Inputs 56px high, error text with no icon | Fixed: 48px, 14px labels, error icon |
+| Wizard | No sense of progress on phone, title cut off, stale hint | Fixed: 3-step bar, wrapped title, hint |
+| Sheets | Footer hidden by phone keyboard | Fixed: lifts above keyboard (code + tests; needs real-phone check) |
+| Open | Staff bar has 6 tabs on phone; FAB/Add button overlaps last list row; sheets/forms not auto-audited | Not done |
+
+## Information architecture (2026-12-20)
+Decision: keep the structure from the Dart shell; it already matches the usage (5 primary tabs, rest under More). Nothing removed, no permission changed.
+- Owner/admin/manager primary: Home, Stock, Reports, Purchases, Search. More ("Manage"): Catalog, Contacts, Barcode tools, Notifications, Settings, Help.
+- Owner-only (inside Settings): users, backup, owner dashboard, business, credentials.
+- Staff primary: Home, Stock, Scan, Search, Deliveries, Tasks (no money screens, no reports, no settings beyond sound/alerts).
+- Quick actions: purchase FAB on owner pages; hidden on Catalog, item and purchase detail so it never covers actions.
+- Dashboard shows today's numbers and what needs action; history, ledgers and per-item detail stay inside detail pages.
+- Change proposed, not done: group staff tabs to 5 (merge Tasks into Home) after the client confirms.

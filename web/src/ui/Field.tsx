@@ -1,4 +1,5 @@
 import { clsx } from 'clsx'
+import { AlertCircle } from 'lucide-react'
 import { forwardRef, useId, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react'
 
 interface FieldShellProps {
@@ -13,13 +14,13 @@ interface FieldShellProps {
 function FieldShell({ label, error, hint, required, id, children }: FieldShellProps) {
   return (
     <div className="flex flex-col gap-1.5">
-      <label htmlFor={id} className="text-base font-medium text-body">
+      <label htmlFor={id} className="text-sm font-semibold text-body">
         {label}
         {required && <span className="text-error"> *</span>}
       </label>
       {children}
       {error ? (
-        <p id={`${id}-err`} role="alert" className="text-base text-error">
+        <p id={`${id}-err`} role="alert" className="flex items-start gap-1 text-sm font-medium text-error"><AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden />
           {error}
         </p>
       ) : hint ? (
@@ -31,7 +32,7 @@ function FieldShell({ label, error, hint, required, id, children }: FieldShellPr
 
 const control = (error?: string) =>
   clsx(
-    'min-h-14 w-full rounded-md border bg-card px-4 text-base font-medium text-text placeholder:text-muted focus:border-2 focus:border-primary focus:outline-none disabled:bg-surface2',
+    'min-h-12 w-full rounded-lg border bg-card px-3.5 text-base font-medium text-text placeholder:text-muted focus:border-2 focus:border-primary focus:outline-none disabled:bg-surface2',
     error ? 'border-2 border-error' : 'border-border',
   )
 

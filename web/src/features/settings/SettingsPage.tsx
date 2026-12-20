@@ -7,6 +7,7 @@ import { useIsStaff, useSession } from '@/auth/session'
 import { feedback, isMuted, setMuted, setSoundLevel, setVibrate, soundLevel, vibrateOn, type SoundLevel } from '@/lib/feedback'
 import { currentPushEndpoint, disablePush, enablePush, pushSupported } from '@/lib/push'
 import { Button, Card, PageHeader, confirm, toast } from '@/ui'
+import { BackBtn } from '@/features/contacts/BackBtn'
 
 const CATS = ['Account', 'Business', 'Notifications', 'Workspace', 'Data', 'System', 'Troubleshooting'] as const
 type Cat = (typeof CATS)[number]
@@ -112,7 +113,7 @@ export default function SettingsPage() {
   }
   return (
     <div data-testid="settings-page">
-      <PageHeader title="Settings" back={<Button small variant="ghost" onClick={() => nav(`${home}/home`.replace('//', '/'))}>Back</Button>} />
+      <PageHeader title="Settings" back={<BackBtn to={`${home}/home`.replace('//', '/')} />} />
       <div className="chip-row mb-3" role="tablist">{cats.map((c) => <button key={c} role="tab" aria-selected={cat === c} onClick={() => setCat(c)} className={`min-h-11 rounded-full border px-4 font-semibold ${cat === c ? 'border-primary bg-primary-soft text-primary' : 'border-border'}`}>{c}</button>)}</div>
       {body}
     </div>

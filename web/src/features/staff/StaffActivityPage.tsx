@@ -5,6 +5,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { api, bizPath } from '@/api/client'
 import { useBusinessId } from '@/auth/session'
+import { BackBtn } from '@/features/contacts/BackBtn'
 import { Button, Card, Chip, EmptyState, ErrorState, PageHeader, SkeletonList } from '@/ui'
 import { staffActivityLabel } from './StaffHomePage'
 
@@ -32,7 +33,7 @@ export default function StaffActivityPage() {
   const rows = q.data ?? []
   return (
     <div data-testid="staff-activity-page">
-      <PageHeader title="My activity" back={<Button small variant="ghost" onClick={() => nav('/staff/home')}>Back</Button>} />
+      <PageHeader title="My activity" back={<BackBtn to="/staff/home" />} />
       <div className="mb-3 flex gap-1.5">{PERIODS.map(([k, l]) => <Chip key={k} selected={period === k} onClick={() => setPeriod(k)}>{l}</Chip>)}</div>
       {q.isLoading ? <SkeletonList rows={10} />
         : q.isError ? <ErrorState message="Could not load activity" onRetry={() => void q.refetch()} />

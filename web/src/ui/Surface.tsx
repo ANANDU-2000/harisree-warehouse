@@ -79,13 +79,13 @@ export function ErrorState({ message, onRetry }: { message: string; onRetry?: ()
 
 export function PageHeader({ title, subtitle, actions, back }: { title: string; subtitle?: string; actions?: ReactNode; back?: ReactNode }) {
   return (
-    <header className="flex flex-wrap items-center gap-3 pb-4">
+    <header className="flex flex-wrap items-center gap-x-2 gap-y-1 pb-4">
       {back}
-      <div className="min-w-0 flex-1">
-        <h1 className="truncate text-[1.375rem] font-bold text-text">{title}</h1>
+      <div className="min-w-[9rem] flex-1">
+        <h1 className="line-clamp-2 break-words text-xl font-bold leading-tight text-text tablet:text-[1.375rem]">{title}</h1>
         {subtitle && <p className="text-sm text-muted">{subtitle}</p>}
       </div>
-      {actions && <div className="flex items-center gap-2">{actions}</div>}
+      {actions && <div className="ml-auto flex items-center gap-2">{actions}</div>}
     </header>
   )
 }
