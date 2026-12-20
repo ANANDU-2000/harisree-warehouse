@@ -45,7 +45,7 @@ export function SearchPick({
   return (
     <div className="flex flex-col gap-1.5" ref={box} data-testid={testId}
       onBlur={(e) => { if (!box.current?.contains(e.relatedTarget as Node)) { setOpen(false); setText(null) } }}>
-      <label htmlFor={id} className="text-base font-medium text-body">{label}{required && <span className="text-error"> *</span>}</label>
+      <label htmlFor={id} className="px-0.5 text-[13px] font-semibold text-body">{label}{required && <span className="text-error"> *</span>}</label>
       <div className="relative">
         <input
           id={id} role="combobox" aria-expanded={open} aria-controls={`${id}-list`} aria-invalid={!!error || undefined} autoComplete="off"
@@ -61,8 +61,8 @@ export function SearchPick({
               else if (action) { setOpen(false); action.onClick() }
             } else if (e.key === 'Escape') { setOpen(false); setText(null) }
           }}
-          className={clsx('min-h-14 w-full rounded-md border bg-card px-4 pr-12 text-base font-medium text-text placeholder:text-muted focus:border-2 focus:border-primary focus:outline-none',
-            error ? 'border-2 border-error' : 'border-border')}
+          className={clsx('min-h-12 w-full rounded-xl border bg-surface2 px-4 pr-12 text-base font-medium text-text placeholder:text-disabled focus:border-primary focus:bg-card focus:ring-2 focus:ring-primary/20 focus:outline-none',
+            error ? 'border-error bg-card ring-2 ring-error/15' : 'border-transparent')}
         />
         {onClear && value && (
           <button type="button" aria-label={`Clear ${label.toLowerCase()}`} onClick={() => { onClear(); setText(null) }}

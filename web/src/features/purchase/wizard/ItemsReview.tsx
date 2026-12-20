@@ -80,7 +80,8 @@ export function ItemsList({ preview, onAdd, onEdit, justAdded, onDismissJustAdde
         </div>
       )}
       {lines.length === 0 ? (
-        <div className="rounded-lg border border-dashed border-border p-6 text-center">
+        <div className="flex flex-col items-center rounded-2xl bg-surface2 p-6 text-center">
+          <img src="/scenes/empty-purchases.svg" alt="" className="mb-1 h-28 w-auto" />
           <p className="font-bold text-text">No items yet</p><p className="text-sm text-muted">Add your first purchase line.</p>
         </div>
       ) : (

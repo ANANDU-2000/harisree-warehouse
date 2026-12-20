@@ -187,7 +187,7 @@ function LoginBrandPanel() {
   return (
     <section className="flex items-center justify-center bg-primary-soft p-8">
       <div className="flex max-w-[480px] flex-col items-center text-center">
-        <img src="/scenes/welcome-login.svg" alt="Hari the rice sack" className="h-[260px]" />
+        <img src="/scenes/welcome-login.svg" alt="" className="h-[260px]" />
         <p className="mt-6 text-[28px] leading-tight font-bold text-text">
           Know what you ordered.
           <br />

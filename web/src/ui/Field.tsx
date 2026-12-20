@@ -14,19 +14,17 @@ interface FieldShellProps {
 function FieldShell({ label, error, hint, required, id, children }: FieldShellProps) {
   return (
     <div className="flex flex-col gap-1.5">
-      <div className="group relative pt-2">
-        <label htmlFor={id} className="pointer-events-none absolute top-0 left-3 z-10 max-w-[calc(100%-1.5rem)] truncate rounded bg-card px-1 text-xs font-semibold text-muted group-focus-within:text-primary">
-          {label}
-          {required && <span className="text-error"> *</span>}
-        </label>
-        {children}
-      </div>
+      <label htmlFor={id} className="truncate px-0.5 text-[13px] font-semibold text-body">
+        {label}
+        {required && <span className="text-error"> *</span>}
+      </label>
+      {children}
       {error ? (
-        <p id={`${id}-err`} role="alert" className="flex items-start gap-1 text-sm font-medium text-error"><AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden />
+        <p id={`${id}-err`} role="alert" className="flex items-start gap-1 px-0.5 text-sm font-medium text-error"><AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden />
           {error}
         </p>
       ) : hint ? (
-        <p className="text-sm text-muted">{hint}</p>
+        <p className="px-0.5 text-sm text-muted">{hint}</p>
       ) : null}
     </div>
   )
@@ -34,8 +32,8 @@ function FieldShell({ label, error, hint, required, id, children }: FieldShellPr
 
 const control = (error?: string) =>
   clsx(
-    'min-h-[52px] w-full rounded-xl border bg-card px-4 tablet:min-h-12 text-base font-medium text-text placeholder:text-disabled focus:border-primary focus:ring-2 focus:ring-primary/25 focus:outline-none disabled:bg-surface2',
-    error ? 'border-error ring-2 ring-error/20' : 'border-border-strong/70',
+    'min-h-12 w-full rounded-xl border border-transparent bg-surface2 px-4 text-base font-medium text-text placeholder:text-disabled focus:border-primary focus:bg-card focus:ring-2 focus:ring-primary/20 focus:outline-none disabled:opacity-60',
+    error && 'border-error bg-card ring-2 ring-error/15',
   )
 
 type Common = { label: string; error?: string; hint?: string; suffix?: ReactNode }

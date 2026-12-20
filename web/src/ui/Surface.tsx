@@ -110,8 +110,8 @@ export function PageHeader({ title, subtitle, actions, back }: { title: string; 
 /** Form group: titled card, fields stacked with a 12px gap. Use <FieldPair> for two short fields side by side. */
 export function FormSection({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="flex flex-col gap-3 rounded-xl border border-border bg-card p-3.5 desktop:p-4">
-      <h2 className="text-[15px] font-semibold text-text">{title}</h2>
+    <section className="flex flex-col gap-3.5 rounded-2xl bg-card py-1 tablet:border tablet:border-border tablet:p-4">
+      <h2 className="text-[13px] font-bold tracking-wide text-muted uppercase">{title}</h2>
       {children}
     </section>
   )

@@ -419,8 +419,7 @@ function Wizard({ purchaseId }: { purchaseId: string | null }) {
   }, [suppliers.data, catalog.data, draft.lines, draft.supplierId])
 
   /* ---- render ---- */
-  const stepName = ['Party & terms', 'Items', 'Review'][step]!
-  const title = `${isEdit ? 'Edit purchase' : 'New purchase'}${phone ? ` — ${stepName}` : ''}`
+  const title = isEdit ? 'Edit purchase' : 'New purchase'
   const humanId = isEdit ? (loaded ? String(loaded.human_id ?? '') || null : null) : (nextId.data?.human_id ?? null)
   const loadedStatus = loaded ? { derived: String(loaded.derived_status ?? loaded.status ?? ''), remaining: parseDec(loaded.remaining) ?? 0 } : null
   const party = (
@@ -456,12 +455,12 @@ function Wizard({ purchaseId }: { purchaseId: string | null }) {
 
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 pb-28" data-testid="purchase-wizard">
-      <header className="flex flex-wrap items-center gap-3">
+      <header className="flex items-center gap-2">
         <button type="button" aria-label="Back" disabled={saving} onClick={onBack} className="grid size-11 place-items-center rounded-full hover:bg-surface2"><ArrowLeft className="size-5" /></button>
-        <h1 className="min-w-[8rem] flex-1 text-xl font-bold leading-tight text-text tablet:text-[1.375rem]">{title}</h1>
+        <h1 className="min-w-0 flex-1 truncate text-xl font-bold leading-tight text-text tablet:text-[1.375rem]">{title}</h1>
         {!isEdit && (
           <>
-            {chipText && <span className="rounded-full bg-surface2 px-3 py-1 text-sm font-semibold text-body" data-testid="draft-chip">{chipText}</span>}
+            {chipText && <span className="sr-only tablet:not-sr-only max-w-[6.5rem] truncate rounded-full bg-surface2 px-2.5 py-1 text-xs font-semibold text-body" data-testid="draft-chip">{chipText}</span>}
             <Button small variant="secondary" disabled={saving} onClick={saveDraftNow}>Save draft</Button>
           </>
         )}
@@ -469,16 +468,20 @@ function Wizard({ purchaseId }: { purchaseId: string | null }) {
 
       {phone && !isEdit && (
         <nav aria-label="Progress" className="-mt-1" data-testid="wizard-progress">
-          <div className="flex gap-1.5" aria-hidden>
-            {[0, 1, 2].map((i) => <span key={i} className={'h-1.5 flex-1 rounded-full ' + (i <= step ? 'bg-primary' : 'bg-border')} />)}
-          </div>
-          <p className="mt-1.5 text-sm font-semibold text-muted">{'Step ' + (step + 1) + ' of 3 · ' + ['Supplier and terms', 'Items', 'Review'][step]}</p>
+          <ol className="flex gap-2" aria-hidden>
+            {['Supplier', 'Items', 'Review'].map((l, i) => (
+              <li key={l} className={'flex flex-1 items-center gap-2 rounded-xl px-3 py-2 text-[13px] font-semibold ' + (i === step ? 'bg-text text-white' : i < step ? 'bg-primary-soft text-primary' : 'bg-surface2 text-muted')}>
+                <span className={'grid size-5 place-items-center rounded-full text-[11px] ' + (i === step ? 'bg-white text-text' : i < step ? 'bg-primary text-white' : 'bg-card text-muted')}>{i < step ? '✓' : i + 1}</span>{l}
+              </li>
+            ))}
+          </ol>
+          <p className="sr-only">{'Step ' + (step + 1) + ' of 3 · ' + ['Supplier and terms', 'Items', 'Review'][step]}</p>
         </nav>
       )}
 
       {notice && (
         <div className="flex flex-wrap items-center gap-2 rounded-lg bg-info-bg p-3" data-testid="saved-draft-notice">
-          <p className="flex-1 font-semibold text-info">{`You have a saved draft (${notice.label}).`}</p>
+          <p className="basis-full font-semibold text-info tablet:basis-0 tablet:flex-1">{`You have a saved draft (${notice.label}).`}</p>
           <Button small onClick={() => {
             const d = loadLocalDraft(bid)
             if (d) { useWizardDraft.getState().replace(d); setChip('saved') }
@@ -495,8 +498,8 @@ function Wizard({ purchaseId }: { purchaseId: string | null }) {
       {phone ? (
         <>
           {step === 0 && <>
-            <div className="rounded-2xl border border-border bg-card p-4 shadow-sm backdrop-blur-xl">{party}</div>
-            <div className="rounded-2xl border border-border bg-card p-4 shadow-sm backdrop-blur-xl"><TermsStep onChanged={() => setInlineError(null)} /></div>
+            <div className="border-b border-border pb-5 last:border-0">{party}</div>
+            <div className="border-b border-border pb-5 last:border-0"><TermsStep onChanged={() => setInlineError(null)} /></div>
           </>}
           {step === 1 && <>{items}<SummaryStrip preview={preview.data} loading={preview.loading} /></>}
           {step === 2 && <ReviewStep preview={preview.data} showProfit={!isStaff} onEditLine={(i) => openItemSheet(i)} />}
