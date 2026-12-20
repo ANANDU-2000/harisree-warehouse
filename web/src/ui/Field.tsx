@@ -14,11 +14,13 @@ interface FieldShellProps {
 function FieldShell({ label, error, hint, required, id, children }: FieldShellProps) {
   return (
     <div className="flex flex-col gap-1.5">
-      <label htmlFor={id} className="text-sm font-semibold text-body">
-        {label}
-        {required && <span className="text-error"> *</span>}
-      </label>
-      {children}
+      <div className="group relative pt-2">
+        <label htmlFor={id} className="pointer-events-none absolute top-0 left-3 z-10 rounded bg-card px-1 text-xs font-semibold text-muted group-focus-within:text-primary">
+          {label}
+          {required && <span className="text-error"> *</span>}
+        </label>
+        {children}
+      </div>
       {error ? (
         <p id={`${id}-err`} role="alert" className="flex items-start gap-1 text-sm font-medium text-error"><AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden />
           {error}
@@ -32,8 +34,8 @@ function FieldShell({ label, error, hint, required, id, children }: FieldShellPr
 
 const control = (error?: string) =>
   clsx(
-    'min-h-12 w-full rounded-lg border bg-card px-3.5 text-base font-medium text-text placeholder:text-muted focus:border-2 focus:border-primary focus:outline-none disabled:bg-surface2',
-    error ? 'border-2 border-error' : 'border-border',
+    'min-h-[52px] w-full rounded-xl border bg-card px-4 text-base font-medium text-text placeholder:text-disabled focus:border-primary focus:ring-2 focus:ring-primary/25 focus:outline-none disabled:bg-surface2',
+    error ? 'border-error ring-2 ring-error/20' : 'border-border-strong/70',
   )
 
 type Common = { label: string; error?: string; hint?: string; suffix?: ReactNode }

@@ -45,7 +45,7 @@
 }
 
 html { -webkit-text-size-adjust: 100%; }
-body { @apply bg-bg text-text font-sans antialiased; font-size: 16px; font-variant-numeric: tabular-nums; }
+body { background: linear-gradient(180deg, #e6f4ee 0, #f5f8f6 340px) no-repeat, var(--color-bg); background-attachment: fixed; @apply text-text font-sans antialiased; font-size: 16px; font-variant-numeric: tabular-nums; }
 :focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
 
 @keyframes fade {

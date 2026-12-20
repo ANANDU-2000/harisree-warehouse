@@ -7,10 +7,10 @@ import type { ButtonHTMLAttributes, ReactNode } from 'react'
  */
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger'
 const styles: Record<Variant, string> = {
-  primary: 'bg-primary text-white shadow-[0_3px_0_var(--color-primary-edge)]',
-  secondary: 'bg-card text-primary border border-border-strong shadow-[0_3px_0_var(--color-border-strong)]',
+  primary: 'bg-primary text-white shadow-[0_6px_16px_-6px_rgba(8,127,99,.55)] active:bg-primary-pressed',
+  secondary: 'bg-primary-soft text-primary active:bg-primary-soft2',
   ghost: 'text-primary hover:bg-primary-soft',
-  danger: 'bg-error text-white shadow-[0_3px_0_color-mix(in_srgb,var(--color-error)_70%,black)]',
+  danger: 'bg-error text-white shadow-[0_6px_16px_-6px_rgba(180,35,24,.45)] active:brightness-90',
 }
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -29,12 +29,10 @@ export function Button({ variant = 'primary', loading, icon, block, small, class
       disabled={off}
       aria-busy={loading || undefined}
       className={clsx(
-        'inline-flex items-center justify-center gap-2 rounded-full px-6 font-extrabold transition-transform select-none',
-        small ? 'min-h-12 text-base' : 'min-h-14 text-[17px]',
-        variant !== 'ghost' && !off && 'mb-[3px] active:translate-y-[3px] active:shadow-none',
-        variant !== 'ghost' && off && 'mb-[3px]',
+        'inline-flex items-center justify-center gap-2 rounded-[14px] px-5 font-semibold transition duration-150 select-none active:scale-[0.98]',
+        small ? 'min-h-11 text-[15px]' : 'min-h-[50px] text-base',
         off && variant !== 'ghost'
-          ? 'cursor-not-allowed bg-surface2 text-disabled shadow-[0_3px_0_var(--color-border)]'
+          ? 'cursor-not-allowed bg-surface2 text-disabled'
           : styles[variant],
         off && variant === 'ghost' && 'cursor-not-allowed text-disabled',
         block && 'w-full',

@@ -87,6 +87,7 @@ export function AppShell({ variant }: { variant: 'owner' | 'staff' }) {
 
   // Full-screen routes (Dart pushes the purchase wizard above the shell): no bottom nav or FAB.
   const fullScreen = /^\/purchase\/(new|edit\/)/.test(loc)
+  const atHome = loc === '/home' || loc === '/staff/home'
 
   if (bp === 'phone') {
     // Phone: bottom nav. Owner shows 5 tabs + FAB; staff shows 4 tabs + More (staff_shell_screen.dart).
@@ -95,12 +96,14 @@ export function AppShell({ variant }: { variant: 'owner' | 'staff' }) {
     return (
       <div className="flex min-h-dvh flex-col">
         <TopProgress />
-        <header className="sticky top-0 z-20 flex min-h-14 items-center gap-2 border-b border-border bg-card px-4">
-          <img src="/logo.webp" alt="" className="size-8 rounded-sm" />
-          <div className="min-w-0 flex-1">
-            <p className="truncate font-bold">{title}</p>
-            <p className="text-xs text-muted">{role}</p>
-          </div>
+        <header className={clsx('sticky top-0 z-20 flex items-center gap-2 border-b border-white/60 bg-white/75 px-4 backdrop-blur-xl', atHome ? 'min-h-14' : 'min-h-12')}>
+          <img src="/logo.webp" alt="" className={clsx('rounded-md', atHome ? 'size-8' : 'size-7')} />
+          {atHome ? (
+            <div className="min-w-0 flex-1">
+              <p className="truncate font-bold">{title}</p>
+              <p className="text-xs text-muted">{role}</p>
+            </div>
+          ) : <div className="flex-1" />}
           <SyncChip />
           <BellLink count={unread} />
         </header>
@@ -119,7 +122,7 @@ export function AppShell({ variant }: { variant: 'owner' | 'staff' }) {
             <Plus className="size-6" />
           </button>
         )}
-        {!fullScreen && <nav className="fixed inset-x-0 bottom-0 z-20 flex border-t border-border bg-card pb-[env(safe-area-inset-bottom)]">
+        {!fullScreen && <nav className="fixed inset-x-0 bottom-0 z-20 flex border-t border-white/60 bg-white/80 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl">
           {bottom.map((t) => {
             const Icon = t.icon
             const active = isActive(loc, t.to)

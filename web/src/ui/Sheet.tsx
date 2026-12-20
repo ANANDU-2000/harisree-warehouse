@@ -57,9 +57,9 @@ export function Sheet({
       aria-label={title}
       style={phone && kb.lift > 0 ? { bottom: kb.lift } : undefined}
       className={clsx(
-        'max-h-none max-w-none bg-card p-0 text-text backdrop:bg-black/40 backdrop:backdrop-blur-[2px]',
+        'max-h-none max-w-none bg-white/92 p-0 backdrop-blur-2xl text-text backdrop:bg-black/40 backdrop:backdrop-blur-[2px]',
         phone
-          ? 'sheet-phone m-0 top-auto bottom-0 w-full rounded-t-2xl'
+          ? 'sheet-phone m-0 top-auto bottom-0 w-full rounded-t-[28px]'
           : clsx('sheet-desk m-auto rounded-2xl shadow-2xl', size === 'lg' ? 'w-[min(720px,calc(100vw-2rem))]' : 'w-[min(520px,calc(100vw-2rem))]'),
       )}
     >

@@ -3,7 +3,7 @@ import { Illustration, type ArtKind } from './Illustrations'
 import type { HTMLAttributes, ReactNode } from 'react'
 
 export function Card({ className, ...rest }: HTMLAttributes<HTMLDivElement>) {
-  return <div className={clsx('rounded-lg border border-border bg-card p-4', className)} {...rest} />
+  return <div className={clsx('rounded-2xl border border-white/70 bg-white/85 p-4 shadow-[0_1px_2px_rgba(16,40,30,.05),0_10px_28px_-14px_rgba(16,40,30,.14)] backdrop-blur-xl', className)} {...rest} />
 }
 
 export function Chip({ selected, onClick, children }: { selected?: boolean; onClick?: () => void; children: ReactNode }) {
@@ -13,8 +13,8 @@ export function Chip({ selected, onClick, children }: { selected?: boolean; onCl
       aria-pressed={selected}
       onClick={onClick}
       className={clsx(
-        'min-h-11 rounded-full border-2 px-4 text-[15px] font-semibold whitespace-nowrap',
-        selected ? 'border-primary bg-primary-soft text-primary' : 'border-border bg-card text-body hover:border-border-strong',
+        'min-h-11 rounded-full border px-4 text-[15px] font-semibold whitespace-nowrap transition active:scale-[0.97]',
+        selected ? 'border-primary bg-primary text-white shadow-sm' : 'border-border-strong/60 bg-white/80 text-body hover:border-border-strong',
       )}
     >
       {children}
