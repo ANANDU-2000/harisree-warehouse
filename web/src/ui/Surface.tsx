@@ -105,3 +105,24 @@ export function PageHeader({ title, subtitle, actions, back }: { title: string; 
     </header>
   )
 }
+
+/** Form group: titled card, fields stacked with a 12px gap. Use <FieldPair> for two short fields side by side. */
+export function FormSection({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="flex flex-col gap-3 rounded-xl border border-border bg-card p-3.5 desktop:p-4">
+      <h2 className="text-[15px] font-semibold text-text">{title}</h2>
+      {children}
+    </section>
+  )
+}
+export function FieldPair({ children }: { children: ReactNode }) {
+  return <div className="grid grid-cols-2 gap-3">{children}</div>
+}
+/** Save bar: pinned above the phone bottom nav, at the viewport bottom on larger screens. */
+export function StickyActions({ children }: { children: ReactNode }) {
+  return (
+    <div className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-10 -mx-4 flex gap-2 border-t border-border bg-card px-4 py-3 tablet:bottom-0 tablet:mx-0 tablet:rounded-xl tablet:border">
+      {children}
+    </div>
+  )
+}

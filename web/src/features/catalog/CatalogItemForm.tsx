@@ -7,7 +7,7 @@ import { useBusinessId } from '@/auth/session'
 import { BackBtn } from '@/features/contacts/BackBtn'
 import { useBrokers, useSuppliers } from '@/features/contacts/contactsApi'
 import { friendlyApiError } from '@/lib/friendlyApiError'
-import { Button, ErrorState, Input, PageHeader, Select, SkeletonList, toast } from '@/ui'
+import { Button, ErrorState, FieldPair, FormSection, Input, PageHeader, Select, SkeletonList, StickyActions, toast } from '@/ui'
 import { catalogKeys, invalidateCatalogTaxonomy, useCategoryTypesIndex, type Row } from './catalogApi'
 
 const s = (v: unknown) => (v == null ? '' : String(v))
@@ -102,19 +102,29 @@ export function CatalogItemCreatePage() {
   return (
     <div data-testid="item-create-page">
       <PageHeader title="New item" back={<BackBtn to="/catalog" />} />
-      <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); submit(false) }}>
+      <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); submit(false) }}>
+        <FormSection title="Item">
         <Input label="Item name *" value={name} onChange={(e) => onName(e.target.value)} placeholder="e.g. SUGAR 50KG" error={errs.name} />
         <Select label="Subcategory *" value={typeId} onChange={(e) => setTypeId(e.target.value)} placeholder="Select subcategory" error={errs.type}
           options={(types.data ?? []).map((t) => ({ value: s(t.id), label: `${s(t.name)}${s(t.category_name) ? ` · ${s(t.category_name)}` : ''}` }))} />
+        </FormSection>
+        <FormSection title="Packaging and codes">
         <Select label="Stock unit" value={mode} onChange={(e) => { setMode(e.target.value as PackagingMode); setModeManual(true) }} options={PACKAGING_MODES.map((m) => ({ value: m, label: MODE_LABEL[m]! }))} />
-        <Select label="Supplier (optional)" value={supplierId} onChange={(e) => setSupplierId(e.target.value)} placeholder="None" options={(sups.data ?? []).map((x) => ({ value: s(x.id), label: s(x.name) }))} />
-        <Select label="Broker (optional)" value={brokerId} onChange={(e) => setBrokerId(e.target.value)} placeholder="None" options={(bros.data ?? []).map((x) => ({ value: s(x.id), label: s(x.name) }))} />
+        <FieldPair>
         <Input label="Item code" value={code} onChange={(e) => setCode(normalizeItemCode(e.target.value))} />
         <Input label="HSN" value={hsn} onChange={(e) => setHsn(e.target.value)} />
+        </FieldPair>
+        </FormSection>
+        <FormSection title="Source and pricing">
+        <Select label="Supplier (optional)" value={supplierId} onChange={(e) => setSupplierId(e.target.value)} placeholder="None" options={(sups.data ?? []).map((x) => ({ value: s(x.id), label: s(x.name) }))} />
+        <Select label="Broker (optional)" value={brokerId} onChange={(e) => setBrokerId(e.target.value)} placeholder="None" options={(bros.data ?? []).map((x) => ({ value: s(x.id), label: s(x.name) }))} />
+        <FieldPair>
         <Input label="Purchase rate" value={buy} onChange={(e) => setBuy(e.target.value)} inputMode="decimal" />
         <Input label="Selling rate" value={sell} onChange={(e) => setSell(e.target.value)} inputMode="decimal" />
+        </FieldPair>
+        </FormSection>
         {msg && <p role="alert" className="text-error">{msg}</p>}
-        <div className="flex gap-2"><Button type="submit" block loading={save.isPending}>Create item</Button><Button type="button" variant="secondary" block loading={save.isPending} onClick={() => submit(true)}>Save &amp; add more</Button></div>
+        <StickyActions><Button type="submit" block loading={save.isPending}>Create item</Button><Button type="button" variant="secondary" block loading={save.isPending} onClick={() => submit(true)}>Save &amp; add more</Button></StickyActions>
       </form>
     </div>
   )
@@ -163,20 +173,27 @@ function EditForm({ item, itemId, onSaved }: { item: Row; itemId: string; onSave
   return (
     <div data-testid="item-edit-page">
       <PageHeader title="Edit item" back={<BackBtn to={`/catalog/item/${itemId}`} />} />
-      <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); const v = validateDefaults({ unit, name, code, kg }); setErrs(v); if (!v.name && !v.kg) save.mutate() }}>
-        <h2 className="font-extrabold">Item identity</h2>
+      <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); const v = validateDefaults({ unit, name, code, kg }); setErrs(v); if (!v.name && !v.kg) save.mutate() }}>
+        <FormSection title="Item identity">
         <Input label="Item name" value={name} onChange={(e) => setName(e.target.value)} error={errs.name} />
+        <FieldPair>
         <Input label="Item code" value={code} onChange={(e) => setCode(normalizeItemCode(e.target.value))} />
         <Input label="HSN" value={hsn} onChange={(e) => setHsn(e.target.value)} />
-        <h2 className="font-extrabold">Unit &amp; packaging</h2>
+        </FieldPair>
+        </FormSection>
+        <FormSection title="Unit and packaging">
         <Input label="Tax %" value={tax} onChange={(e) => setTax(e.target.value)} inputMode="decimal" hint="e.g. 5" />
         <Select label="Default stock unit" value={unit} onChange={(e) => setUnit(e.target.value)} placeholder="— (unspecified)" options={['kg', 'bag', 'box', 'tin', 'piece'].map((u) => ({ value: u, label: u }))} />
         {(unit === 'bag' || kg) && <Input label="Kg per bag" value={kg} onChange={(e) => setKg(e.target.value)} inputMode="decimal" error={errs.kg} />}
         {unit === 'tin' && <Input label="Liters / weight per tin" value={wpt} onChange={(e) => setWpt(e.target.value)} inputMode="decimal" />}
-        <h2 className="font-extrabold">Default pricing</h2>
+        </FormSection>
+        <FormSection title="Default pricing">
+        <FieldPair>
         <Input label="Default purchase rate" value={land} onChange={(e) => setLand(e.target.value)} inputMode="decimal" />
         <Input label="Default selling rate" value={sell} onChange={(e) => setSell(e.target.value)} inputMode="decimal" />
-        <Button type="submit" block loading={save.isPending}>Save</Button>
+        </FieldPair>
+        </FormSection>
+        <StickyActions><Button type="submit" block loading={save.isPending}>Save</Button></StickyActions>
       </form>
     </div>
   )

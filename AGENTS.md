@@ -41,7 +41,7 @@ Statuses: NOT STARTED / AUDITING / DESIGNING / IMPLEMENTING / SCREENSHOT TESTING
 | 3 | Navigation + layout | shell | REVIEWING |
 | 4-5 | Inventory + product list | /stock /catalog /search | REVIEWING |
 | 6 | Product detail | /catalog/item/:id, /item/:lookupKey | REVIEWING (header rebuilt) |
-| 7 | Product create/edit | /catalog/item/create, /:id/edit, quick-add*, new-category, taxonomy, category/* | NOT STARTED |
+| 7 | Product create/edit | /catalog/item/create, /:id/edit, quick-add*, new-category, taxonomy, category/* | REVIEWING (sectioned forms, pinned save bar; e2e 42 pass) |
 | 8-9 | Stock mgmt + ledger | /stock/* (14), item ledger, timeline, history | NOT STARTED |
 | 10-13 | Purchases | /purchase, new, detail, edit, scan, scan-draft | REVIEWING (list, wizard, add item) |
 | 14-15 | Suppliers + brokers | /contacts*, /supplier/*, /broker/*, quick-create | REVIEWING |
@@ -52,4 +52,4 @@ Statuses: NOT STARTED / AUDITING / DESIGNING / IMPLEMENTING / SCREENSHOT TESTING
 | 22 | Remaining | /sales*, /assistant, /barcode/* (6), catalog duplicates/missing-codes/setup-reorder, /scan/:token | NOT STARTED |
 Known gaps: staff Home duplicate header; IntegrityError on `/operations/checklist/today` in SQLite e2e (uninvestigated); nothing verified on a real phone; AI keys not yet on the live server.
 Open owner asks: DB manager/query tools and API-key manager (needs approved migration); staff 6-tab bar; import review (23 bag items as kg, 56 items no cost, 9 shared-GST supplier pairs).
-Last task: AGENTS.md rebuilt, token migration started. Next: finish group 0 (tokens + shared parts), then group 7 onward in order.
+Last task: group 7 forms sectioned (FormSection, FieldPair, StickyActions in ui/Surface). Next: groups 8-9 stock sub-pages with data, then 10-13 purchase detail/edit/scan.

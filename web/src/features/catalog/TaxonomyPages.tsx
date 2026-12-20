@@ -32,7 +32,7 @@ export function TaxonomyHubPage() {
           const id = s(c.id); const ts = typesForCategory(types.data ?? [], id)
           return (
             <li key={id} data-testid="taxonomy-category"><Card className="p-3">
-              <button className="flex min-h-11 w-full items-center justify-between text-left font-extrabold" onClick={() => setOpen(open === id ? null : id)}>{s(c.name)}<span className="text-body">{ts.length} subcategories</span></button>
+              <button className="flex min-h-11 w-full items-center justify-between text-left font-extrabold" onClick={() => setOpen(open === id ? null : id)}>{s(c.name)}<span className="text-body">{ts.length} {ts.length === 1 ? 'subcategory' : 'subcategories'}</span></button>
               {open === id && <div className="mt-2 space-y-1">{ts.length === 0 ? <p className="text-body">No subcategories yet</p> : ts.map((t) => <Link key={s(t.id)} className="block py-2.5" to={`/catalog/category/${id}/type/${s(t.id)}`}>{s(t.name)}</Link>)}
                 <div className="flex gap-2 pt-1"><Button small variant="secondary" onClick={() => nav(`/catalog/category/${id}/new-subcategory`)}>Add subcategory</Button><Button small variant="ghost" onClick={() => nav(`/catalog/category/${id}`)}>Open category</Button></div></div>}
             </Card></li>)

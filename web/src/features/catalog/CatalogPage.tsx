@@ -74,7 +74,7 @@ export default function CatalogPage() {
               <span className="grid size-10 shrink-0 place-items-center rounded-full bg-primary-soft font-extrabold text-primary">{name ? name[0]!.toUpperCase() : '?'}</span>
               <span className="min-w-0 flex-1">
                 <span data-testid="catalog-category-name" className="block truncate text-base font-extrabold text-text"><Hi text={name} q={trimmed} /></span>
-                <span className="block text-xs text-muted">{sub < 0 ? '…' : sub} subcategories · {itemCounts.get(id) ?? 0} items</span>
+                <span className="block text-xs text-muted">{sub < 0 ? '…' : sub} {sub === 1 ? 'subcategory' : 'subcategories'} · {itemCounts.get(id) ?? 0} items</span>
               </span>
             </button>
             <button type="button" aria-label={`Actions for ${name}`} className="grid size-10 place-items-center rounded-full text-lg font-bold text-muted hover:bg-surface2" onClick={() => setMenu({ id, name })}>⋮</button>
