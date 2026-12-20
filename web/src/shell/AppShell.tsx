@@ -99,15 +99,15 @@ export function AppShell({ variant }: { variant: 'owner' | 'staff' }) {
               const Icon = t.icon
               const active = isActive(loc, t.to)
               return (
-                <NavLink key={t.to} to={t.to} className={clsx('flex flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-medium', active ? 'text-primary' : 'text-body')}>
-                  <Icon className="size-[24px]" />
-                  {t.label}
+                <NavLink key={t.to} to={t.to} className={clsx('flex flex-1 flex-col items-center justify-center text-[11px] font-medium', active ? 'text-text' : 'text-text')}>
+                  <Icon className="size-[26px]" filled={active} />
+                  <span className="sr-only">{t.label}</span>
                 </NavLink>
               )
             })}
-            <button type="button" onClick={() => setMore(true)} className="flex flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-medium text-muted">
-              <span className="grid h-7 w-12 place-items-center rounded-full"><MoreHorizontal className="size-[21px]" strokeWidth={1.75} /></span>
-              More
+            <button type="button" onClick={() => setMore(true)} className="flex flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-medium text-text">
+              <MoreHorizontal className="size-[26px]" strokeWidth={2} />
+              <span className="sr-only">More</span>
             </button>
           </nav>
         )}

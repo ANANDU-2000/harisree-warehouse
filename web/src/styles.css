@@ -7,32 +7,32 @@
 /* Tokens from source/redesign-v2 flutter_app/lib/core/theme/hexa_tokens_v2.dart (light). */
 @theme {
   --font-sans: "Inter", system-ui, sans-serif;
-  --color-bg: #fafafa;
+  --color-bg: #ffffff;
   --color-card: #ffffff;
-  --color-surface2: #f1f2f3;
-  --color-border: #e1e3e5;
-  --color-border-strong: #c9cccf;
-  --color-text: #1a1a1a;
-  --color-body: #4a4a4a;
-  --color-muted: #6d7175;
-  --color-disabled: #a8abae;
-  --color-primary: #008060;
-  --color-primary-edge: #006e52;
-  --color-primary-pressed: #006e52;
-  --color-primary-soft: #f1f8f5;
-  --color-primary-soft2: #cfe8de;
+  --color-surface2: #efefef;
+  --color-border: #dbdbdb;
+  --color-border-strong: #c7c7c7;
+  --color-text: #262626;
+  --color-body: #262626;
+  --color-muted: #737373;
+  --color-disabled: #a8a8a8;
+  --color-primary: #0077c8;
+  --color-primary-edge: #005fa3;
+  --color-primary-pressed: #005fa3;
+  --color-primary-soft: #eaf4fc;
+  --color-primary-soft2: #cfe6f8;
   --color-fresh: #3cbe81;
   --color-accent: #f2b33d;
   --color-accent-soft: #fff6dc;
   --color-accent-ink: #7a4e06;
-  --color-success: #008060;
+  --color-success: #0a7d4b;
   --color-success-bg: #e3f5ec;
   --color-warning: #8f5f08;
   --color-warning-bg: #fff1cc;
   --color-error: #b42318;
   --color-error-bg: #fdecea;
   --color-info: #245f94;
-  --color-link: #3874ca;
+  --color-link: #00376b;
   --color-info-bg: #e3effa;
   --color-scanner: #0e1714;
   --radius-sm: 10px;
@@ -86,7 +86,7 @@ body { overflow-wrap: anywhere; }
 svg.lucide { stroke-width: 1.75; }
 
 /* Premium layer: story rings, press feedback, softer layered shadows. */
-.story-ring { padding: 2.5px; border-radius: 9999px; background: linear-gradient(135deg, #008060, #3cbe81 55%, #f2b33d); }
+.story-ring { display: inline-block; padding: 2.5px; border-radius: 9999px; background: linear-gradient(45deg, #feda75, #fa7e1e 30%, #d62976 60%, #962fbf 80%, #4f5bd5); }
 .story-ring.seen { background: var(--color-border-strong); }
 @media (prefers-reduced-motion: no-preference) {
   button, a[href] { transition: transform .12s ease-out, background-color .15s, box-shadow .15s; }

@@ -147,11 +147,12 @@ export function ActivityCompactRow({ item, onTap }: { item: HomeActivityItem; on
   ].filter(Boolean).join(' · ')
   return (
     <button type="button" onClick={onTap} className="flex w-full items-center gap-3 py-2 text-left" data-testid="activity-row">
-      <span className={clsx('grid size-9 shrink-0 place-items-center rounded-full', kindColor(item.kind))}><Icon className="size-[18px]" /></span>
+      <span className="story-ring shrink-0 !p-[2px]"><span className={clsx('grid size-10 place-items-center rounded-full border-2 border-card', kindColor(item.kind))}><Icon className="size-[18px]" /></span></span>
       <span className="min-w-0 flex-1">
         <span className="block truncate font-bold text-text">{title}</span>
-        <span className="line-clamp-2 text-sm text-body">{sub}</span>
+        <span className="line-clamp-2 text-sm text-muted">{sub}</span>
       </span>
+      <span aria-hidden className="shrink-0 text-xl leading-none tracking-widest text-text">···</span>
     </button>
   )
 }

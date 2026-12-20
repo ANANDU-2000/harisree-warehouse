@@ -1,4 +1,4 @@
-import { GBell, GCatalog, GContacts, GPurchases, GReceipt, GReports, GScan, GSparkle, GStock, GTasks, GTruck } from '@/ui/Glyph'
+import { GPlus, GBell, GCatalog, GContacts, GPurchases, GReceipt, GReports, GScan, GSparkle, GStock, GTasks, GTruck } from '@/ui/Glyph'
 /**
  * Port of home/presentation/home_page.dart (owner dashboard). Staff never reach /home (route guard sends them to /staff/home),
  * so the non-dashboard HomeQuickActionsGrid branch is not reachable here.
@@ -303,8 +303,8 @@ function QuickActions({ lowStock, go }: { lowStock: number; go: (r: string) => v
     <section data-testid="home-tools" aria-label="Tools">
       <div className="chip-row !gap-3.5 pb-1">
         {actions.map(([label, icon, route, badge]) => (
-          <button key={label} type="button" onClick={() => go(route)} className="relative flex w-[68px] flex-col items-center justify-start gap-1.5 p-0.5 text-primary">
-            <span className="grid size-[56px] place-items-center rounded-2xl bg-primary-soft text-primary [&>svg]:size-7">{icon}</span><span className="w-full truncate text-center text-xs font-semibold text-text">{label}</span>
+          <button key={label} type="button" onClick={() => go(route)} className="relative flex w-[72px] flex-col items-center justify-start gap-1.5 p-0.5 text-text">
+            <span className={clsx('relative', label === 'Purchase' ? '' : '')}><span className={clsx(label === 'Low stock' && lowStock === 0 ? 'story-ring seen' : 'story-ring')}><span className="grid size-[60px] place-items-center rounded-full border-[3px] border-card bg-surface2 text-text [&>svg]:size-7">{icon}</span></span>{label === 'Purchase' && <span className="absolute -right-0.5 -bottom-0.5 grid size-5 place-items-center rounded-full border-2 border-card bg-primary text-white"><GPlus className="size-3" strokeWidth={3} /></span>}</span><span className="w-full truncate text-center text-xs text-text">{label}</span>
             {badge ? <span className="absolute top-0 right-1 rounded-full bg-error px-1.5 text-xs font-bold text-white">{badge > 99 ? '99+' : badge}</span> : null}
           </button>
         ))}

@@ -34,6 +34,7 @@ Source: Refero reference screens (Shopify-style mobile inventory: white list row
 - Premium layer (Instagram-feel): story-ring avatars (gradient ring is the only allowed gradient) for quick tools at the top of Home, soft layered card shadow (`card-soft`), press-scale feedback on buttons, filled active nav icon, 16px card radius.
 - Flow rule (reference): phone top bar and tab bar appear only on root screens (tab roots and More destinations). Pushed screens (details, forms, wizards) get the full viewport and their own back header. Pinned bars use `bottom-[var(--nav-h,0px)]`.
 - SVG + motion: `ui/BrandLoader` (stacking-cartons loader, button spinner), `ui/Art` (no results, offline, success, empty box), page children rise with a stagger, numbers pop on change; all off under reduced motion.
+- REFERENCE = INSTAGRAM (owner confirmed). White page, #262626 text, #737373 muted, blue primary #0077c8 (AA-safe), gradient story rings (#feda75 to #4f5bd5) on Home tools and activity avatars, outline 2px icons that fill when active (ui/Glyph), icon-only tab bar, "..." row menus. Shopify screens were a wrong pick.
 - Rules: all values come from the tokens in `src/styles.css` (`@theme`), never ad-hoc hex. Shared parts in `src/ui/` and `src/shell/` only; do not fork a component per page. Legacy mint wash, gradient hero and glass-card styles must not be reintroduced.
 - Every page: phone + tablet + desktop screenshot, 0 horizontal overflow, axe clean, independent reviewer pass before APPROVED.
 
