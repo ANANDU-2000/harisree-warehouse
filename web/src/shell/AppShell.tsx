@@ -115,7 +115,7 @@ export function AppShell({ variant }: { variant: 'owner' | 'staff' }) {
           <Outlet />
         </main>
         {/* The robot stays off dense lists (stock, purchases): it would cover the row actions. The Assistant is also in the More menu. */}
-        {variant === 'owner' && !fullScreen && !/^\/(assistant|stock$|purchase$|reports\/ai|sales(\/|$)|purchase\/scan-draft|contacts$|catalog(\/item\/|$)|purchase\/detail\/)/.test(loc) && (
+        {variant === 'owner' && !fullScreen && !/^\/(assistant|stock$|purchase$|reports\/ai|sales(\/|$)|purchase\/scan-draft|contacts$|settings$|catalog(\/item\/|$)|purchase\/detail\/)/.test(loc) && (
           <button
             type="button"
             aria-label="Harisree Assistant"
@@ -125,7 +125,7 @@ export function AppShell({ variant }: { variant: 'owner' | 'staff' }) {
             <Bot className="size-6" />
           </button>
         )}
-        {variant === 'owner' && !fullScreen && !/^\/(assistant|purchase$|reports\/ai|sales(\/|$)|purchase\/scan-draft|contacts$|catalog(\/item\/|$)|purchase\/detail\/)/.test(loc) && (
+        {variant === 'owner' && !fullScreen && !/^\/(assistant|purchase$|reports\/ai|sales(\/|$)|purchase\/scan-draft|contacts$|settings$|catalog(\/item\/|$)|purchase\/detail\/)/.test(loc) && (
           <button
             type="button"
             aria-label="New purchase"
