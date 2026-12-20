@@ -77,3 +77,21 @@ export function SuccessTick({ size = 72 }: { size?: number }) {
     </svg>
   )
 }
+
+/** "New version ready" bar: shown when a new service worker takes over while the page is open. */
+export function UpdateBanner() {
+  const [ready, setReady] = useState(false)
+  useEffect(() => {
+    if (!('serviceWorker' in navigator) || !navigator.serviceWorker.controller) return
+    const on = () => setReady(true)
+    navigator.serviceWorker.addEventListener('controllerchange', on)
+    return () => navigator.serviceWorker.removeEventListener('controllerchange', on)
+  }, [])
+  if (!ready) return null
+  return (
+    <div role="status" className="flex items-center gap-3 bg-primary px-4 py-2 text-sm font-semibold text-white" data-testid="update-banner">
+      <span className="flex-1">A new version is ready.</span>
+      <button type="button" onClick={() => window.location.reload()} className="min-h-9 rounded-full bg-white px-4 font-bold text-primary">Refresh</button>
+    </div>
+  )
+}

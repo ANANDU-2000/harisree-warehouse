@@ -5,6 +5,13 @@ let ctx: AudioContext | null = null
 
 export const isMuted = () => { try { return localStorage.getItem(KEY) === '1' } catch { return false } }
 export const setMuted = (m: boolean) => { try { localStorage.setItem(KEY, m ? '1' : '0') } catch { /* private mode */ } }
+const VKEY = 'hx.sound.vibrate', LKEY = 'hx.sound.level'
+export const vibrateOn = () => { try { return localStorage.getItem(VKEY) !== '0' } catch { return true } }
+export const setVibrate = (on: boolean) => { try { localStorage.setItem(VKEY, on ? '1' : '0') } catch { /* private mode */ } }
+export type SoundLevel = 'low' | 'medium' | 'high'
+const GAIN: Record<SoundLevel, number> = { low: 0.07, medium: 0.18, high: 0.4 }
+export const soundLevel = (): SoundLevel => { try { const v = localStorage.getItem(LKEY); return v === 'low' || v === 'high' ? v : 'medium' } catch { return 'medium' } }
+export const setSoundLevel = (l: SoundLevel) => { try { localStorage.setItem(LKEY, l) } catch { /* private mode */ } }
 
 const TONES: Record<FeedbackKind, { f: number; ms: number; at?: number }[]> = {
   scan: [{ f: 1568, ms: 70 }],
@@ -26,7 +33,7 @@ function audio(): AudioContext | null {
 
 export function feedback(kind: FeedbackKind) {
   if (isMuted()) return
-  try { navigator.vibrate?.(VIBE[kind]) } catch { /* unsupported */ }
+  if (vibrateOn()) { try { navigator.vibrate?.(VIBE[kind]) } catch { /* unsupported */ } }
   const a = audio()
   if (!a || a.state === 'closed') return
   const t0 = a.currentTime
@@ -36,7 +43,7 @@ export function feedback(kind: FeedbackKind) {
     o.type = kind === 'error' ? 'square' : 'sine'
     o.frequency.value = tone.f
     g.gain.setValueAtTime(0.0001, start)
-    g.gain.exponentialRampToValueAtTime(0.18, start + 0.01)
+    g.gain.exponentialRampToValueAtTime(GAIN[soundLevel()], start + 0.01)
     g.gain.exponentialRampToValueAtTime(0.0001, end)
     o.connect(g).connect(a.destination)
     o.start(start); o.stop(end + 0.02)

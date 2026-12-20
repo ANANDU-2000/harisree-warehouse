@@ -86,7 +86,7 @@ export default function UsersPage() {
           const row = (
             <Card className="flex items-center gap-3 p-3.5">
               {select && <input type="checkbox" className="size-5" aria-label={`Select ${s(u.name)}`} checked={picked.includes(id)} onChange={() => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]))} />}
-              <span className="min-w-0 flex-1"><span className="block font-extrabold">{s(u.name) || s(u.email)}</span><span className="block text-body">{s(u.email)}</span></span>
+              <span className="min-w-0 flex-1"><span className="block font-extrabold">{s(u.name) || s(u.email)}</span><span className="block break-all text-body">{s(u.email)}</span></span>
               <span className="text-right text-sm"><span className="block font-semibold capitalize">{s(u.role)}</span><span className={`block ${userStatus(u) === 'Active' ? 'text-success' : 'text-error'}`}>{userStatus(u)}</span></span>
             </Card>)
           return <li key={id} data-testid="user-row">{select ? <div>{row}</div> : <Link to={`/settings/users/${id}`}>{row}</Link>}</li>

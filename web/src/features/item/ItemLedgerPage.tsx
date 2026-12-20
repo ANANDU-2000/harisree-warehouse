@@ -133,8 +133,8 @@ export default function ItemLedgerPage() {
             <div className="mt-2 flex items-center gap-2">
               <span className="rounded-full px-2 py-0.5 text-[11px] font-bold" style={{ color: PURCHASE_STATUS_COLOR[st], background: `${PURCHASE_STATUS_COLOR[st]}1f` }}>{PURCHASE_STATUS_LABEL[st]}</span>
               <span className="flex-1" />
-              <button type="button" className="min-h-9 rounded-md px-2 text-sm font-semibold text-primary hover:bg-primary-soft" onClick={() => void navigate(`/purchase/detail/${p.id}`)}>Edit / View</button>
-              <button type="button" className="min-h-9 rounded-md px-2 text-sm font-semibold text-error hover:bg-error-bg" onClick={() => void del(p)}>Delete</button>
+              <button type="button" className="min-h-11 rounded-md px-2 text-sm font-semibold text-primary hover:bg-primary-soft" onClick={() => void navigate(`/purchase/detail/${p.id}`)}>Edit / View</button>
+              <button type="button" className="min-h-11 rounded-md px-2 text-sm font-semibold text-error hover:bg-error-bg" onClick={() => void del(p)}>Delete</button>
             </div>
           </article>
         )
@@ -168,7 +168,7 @@ export default function ItemLedgerPage() {
           </section>
           <div className="my-3 flex flex-wrap gap-2">
             {LEDGER_DATE_CHIPS.map((c) => (
-              <button key={c} type="button" aria-pressed={chip === c} onClick={() => applyChip(c)} className={clsx('min-h-9 rounded-full px-3 text-sm', chip === c ? 'bg-text font-extrabold text-white' : 'bg-surface2 font-semibold text-text')}>{c}</button>
+              <button key={c} type="button" aria-pressed={chip === c} onClick={() => applyChip(c)} className={clsx('min-h-11 rounded-full px-3.5 text-sm', chip === c ? 'bg-text font-extrabold text-white' : 'bg-surface2 font-semibold text-text')}>{c}</button>
             ))}
           </div>
         </>

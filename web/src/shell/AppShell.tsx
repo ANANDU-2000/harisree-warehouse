@@ -8,7 +8,7 @@ import { api, bizPath } from '@/api/client'
 import { roleLabel } from '@/auth/permissions'
 import { useSession } from '@/auth/session'
 import { feedback } from '@/lib/feedback'
-import { OfflineBanner, Sheet, SyncChip, TopProgress, useBreakpoint } from '@/ui'
+import { OfflineBanner, UpdateBanner, Sheet, SyncChip, TopProgress, useBreakpoint } from '@/ui'
 
 /** Unread notification count (30 s poll while visible, refetch on focus). Plays the alert tone when it goes up. */
 function useUnread() {
@@ -105,6 +105,7 @@ export function AppShell({ variant }: { variant: 'owner' | 'staff' }) {
           <BellLink count={unread} />
         </header>
         <OfflineBanner />
+        <UpdateBanner />
         <main key={loc} className={clsx('page-in', fullScreen ? 'flex-1 px-4 pt-4 pb-4' : 'flex-1 px-4 pt-4 pb-24')}>
           <Outlet />
         </main>
@@ -195,6 +196,7 @@ export function AppShell({ variant }: { variant: 'owner' | 'staff' }) {
       <main className="min-w-0 flex-1">
         <TopProgress />
         <OfflineBanner />
+        <UpdateBanner />
         <div key={loc} className="page-in mx-auto max-w-[1440px] px-6 py-6">
           <Outlet />
         </div>
