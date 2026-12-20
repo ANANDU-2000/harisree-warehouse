@@ -161,19 +161,19 @@ export default function LoginPage() {
 
   if (mobile) {
     return (
-      <main className="flex min-h-dvh items-center justify-center bg-bg px-5 py-6">
+      <main className="flex min-h-dvh items-center justify-center bg-gradient-to-b from-[#e6f4ee] to-bg px-5 py-6">
         <div className="w-full max-w-[420px] p-6">{form}</div>
       </main>
     )
   }
   const card = (
     <div className="flex min-h-dvh items-center justify-center px-4 py-6">
-      <div className="w-full max-w-[420px] rounded-lg border border-white/85 bg-white/95 p-4 shadow-[0_8px_24px_rgba(0,0,0,0.10)]">
+      <div className="w-full max-w-[420px] rounded-2xl border border-white/85 bg-white/95 p-6 shadow-[0_12px_32px_-12px_rgba(16,40,30,0.18)] desktop:p-8">
         {form}
       </div>
     </div>
   )
-  if (bp !== 'desktop') return <main className="bg-bg">{card}</main>
+  if (bp !== 'desktop') return <main className="bg-gradient-to-b from-[#e6f4ee] to-bg">{card}</main>
   return (
     <main className="grid min-h-dvh grid-cols-2 bg-bg">
       <LoginBrandPanel />

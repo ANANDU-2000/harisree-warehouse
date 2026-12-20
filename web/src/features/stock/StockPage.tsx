@@ -347,10 +347,11 @@ function StockRow({ item, wide, first, selected, onTap, onOrder }: { item: Obj; 
   const pendingLine = rowPendingLine(item)
   const d = diffQty(item)
   return (
-    <button type="button" onClick={onTap} data-testid="stock-row" aria-current={selected || undefined}
-      className={clsx('flex w-full items-stretch border-b border-border/70 text-left transition-colors', first && 'border-t-0', selected ? 'bg-primary-soft' : 'bg-white/85 hover:bg-white active:bg-primary-soft',
+    <div data-testid="stock-row" onClick={onTap} aria-current={selected || undefined}
+      className={clsx('relative flex w-full cursor-pointer items-stretch border-b border-border/70 text-left transition-colors', first && 'border-t-0', selected ? 'bg-primary-soft' : 'bg-white/85 hover:bg-white active:bg-primary-soft',
         accent === 'error' && 'border-l-[3px] border-l-error', accent === 'warning' && 'border-l-[3px] border-l-warning', accent === 'success' && 'border-l-[3px] border-l-success',
         wide ? 'min-h-14' : 'min-h-[68px]')}>
+      <button type="button" aria-label={`Open ${String(item.name ?? 'item')}`} className="pointer-events-none absolute inset-0 focus-visible:ring-2 focus-visible:ring-primary" />
       <div className="min-w-0 flex-1 px-3 py-2">
         <p className="line-clamp-2 break-words font-semibold leading-snug text-text" data-testid="stock-row-name">{String(item.name ?? '—')}</p>
         {!wide && <p className="truncate text-sm text-muted">{isNeverCounted(item) ? 'Not counted' : `Counted ${physicalCellLabel(item)} · Diff ${diffCellLabel(item)}`}</p>}
@@ -370,7 +371,7 @@ function StockRow({ item, wide, first, selected, onTap, onOrder }: { item: Obj; 
       <PlanMetric item={item} onOrder={onOrder} />
       {wide && (isNeverCounted(item) ? <Metric primary="Not" sub="counted" cls="text-body" testid="stock-cell-counted" /> : <Metric primary={physicalCellLabel(item)} cls={TONE_TEXT.teal} testid="stock-cell-counted" />)}
       {wide && <Metric primary={diffCellLabel(item)} cls={TONE_TEXT[diffTone(d)]} testid="stock-cell-diff" />}
-    </button>
+    </div>
   )
 }
 /** Purchase plan cell: truck coming (purple) or order hint (amber, tap to open a prefilled purchase; owner only). */
@@ -380,12 +381,11 @@ function PlanMetric({ item, onOrder }: { item: Obj; onOrder?: (id: string, qty: 
   if (p.kind === 'order' && onOrder) {
     return (
       <span className={clsx(METRIC_W, 'flex shrink-0 items-center justify-center px-0.5')} data-testid="stock-cell-plan">
-        <span role="button" tabIndex={0} aria-label={`Order ${String(item.name ?? 'item')}`} data-testid="stock-plan-order"
+        <button type="button" aria-label={`Order ${String(item.name ?? 'item')}`} data-testid="stock-plan-order"
           onClick={(e) => { e.stopPropagation(); onOrder(String(item.id), p.qty) }}
-          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); onOrder(String(item.id), p.qty) } }}
-          className={clsx('flex min-h-11 w-full flex-col items-center justify-center rounded-lg bg-warning/10 px-1 text-center', tone)}>
+          className={clsx('pointer-events-auto relative z-10 flex min-h-11 w-full flex-col items-center justify-center rounded-lg bg-warning/10 px-1 text-center', tone)}>
           <span className="truncate text-lg font-black">{p.primary}</span>{p.sub && <span className="text-xs font-extrabold opacity-85">{p.sub}</span>}
-        </span>
+        </button>
       </span>
     )
   }

@@ -12,7 +12,7 @@ import { brokerCommissionLabel, brokerLinkedSuppliers, brokerMetrics, fmtKg, get
 
 const s = (v: unknown) => (v == null ? '' : String(v))
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-const Stat = ({ label, value }: { label: string; value: string }) => <div className="min-w-24 flex-1"><div className="text-sm text-muted">{label}</div><div className="font-extrabold">{value}</div></div>
+const Stat = ({ label, value }: { label: string; value: string }) => <div className="min-w-[8rem] flex-1"><div className="text-sm text-muted">{label}</div><div className="whitespace-nowrap font-bold">{value}</div></div>
 
 function Entity({ kind }: { kind: 'supplier' | 'broker' }) {
   const bid = useBusinessId()
