@@ -51,8 +51,8 @@ export function MetricStrip({ item }: { item: Obj }) {
   return (
     <div className="grid grid-cols-4 gap-2" data-testid="stock-metric-strip">
       {cells.map(([label, value, color, tip]) => (
-        <div key={label} title={tip} className="rounded-lg border border-border bg-surface2 px-2 py-2 text-center">
-          <p className="text-sm font-bold text-muted">{label}</p>
+        <div key={label} title={tip} className="rounded-lg border border-border bg-surface2 px-1 py-2 text-center">
+          <p className="text-xs font-bold text-muted">{label}</p>
           <p className={clsx('truncate text-lg font-black', color)}>{value}</p>
         </div>
       ))}
@@ -129,7 +129,7 @@ export function StockDetailPane({ bid, item, isStaff }: { bid: string; item: Obj
   const events = (activity.data?.activity ?? []).slice(0, 8)
   const tile = (label: string, value: string, color: string) => (
     <div className="rounded-lg border border-border bg-surface2 px-3 py-2">
-      <p className="text-sm font-bold text-muted">{label}</p>
+      <p className="text-xs font-bold text-muted">{label}</p>
       <p className={clsx('text-lg font-black', color)}>{value}</p>
     </div>
   )

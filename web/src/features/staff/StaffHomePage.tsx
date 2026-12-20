@@ -130,7 +130,7 @@ export default function StaffHomePage() {
       <div className="flex items-center gap-2">
         <button type="button" aria-label="Profile" onClick={() => setProfileOpen(true)} className="grid size-9 shrink-0 place-items-center rounded-full bg-primary-soft font-black text-primary">{initials(name)}</button>
         <p className="min-w-0 flex-1 text-body"><b className="text-text" data-testid="staff-name">{name}</b> · STAFF · {dEEE.format(new Date())}</p>
-        <Link to="/notifications" aria-label="Notifications" className="relative grid size-11 place-items-center">
+        <Link to="/notifications" aria-label="Notifications" className="relative hidden size-11 place-items-center tablet:grid">
           <Bell className="size-6" />
           {(unread.data ?? 0) > 0 && <span className="absolute top-1 right-1 rounded-full bg-error px-1.5 text-xs font-extrabold text-white" data-testid="staff-bell-count">{(unread.data ?? 0) > 99 ? '99+' : unread.data}</span>}
         </Link>
@@ -162,7 +162,7 @@ export default function StaffHomePage() {
         : (
           <div className="grid grid-cols-4 gap-2" data-testid="staff-shift">
             {([['Scans', sum.scanned], ['Stock', sum.stockUpdates], ['Purchases', sum.purchases], ['Deliveries', pendingP]] as const).map(([l, v]) => (
-              <Card key={l} className="flex flex-col items-center p-2"><span className="text-lg font-black">{activity.isError || audits.isError ? "–" : v}</span><span className="text-[13px] text-body">{l}</span></Card>
+              <Card key={l} className="flex flex-col items-center !p-1.5"><span className="text-lg font-black">{activity.isError || audits.isError ? "–" : v}</span><span className="text-xs text-body">{l}</span></Card>
             ))}
           </div>
         )}

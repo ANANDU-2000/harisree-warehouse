@@ -494,14 +494,15 @@ export default function ItemDetailPage() {
       <header className="flex items-center gap-1">
         <button type="button" aria-label="Back" className="grid size-10 place-items-center rounded-full hover:bg-surface2" onClick={() => void navigate(-1)}><ArrowLeft className="size-5" /></button>
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2"><h1 data-testid="item-detail-title" className="truncate text-xl font-extrabold text-text">{name}</h1>
+          <div className="flex items-center gap-2"><h1 data-testid="item-detail-title" className="line-clamp-2 text-xl leading-tight font-extrabold break-words text-text">{name}</h1>
             {status && <span data-testid="item-status-chip" className={clsx('shrink-0 rounded-full border border-current px-2 py-0.5 text-[11px] font-extrabold', TONE_TEXT[STATUS_TONE[status]])}>{STATUS_CHIP[status]}</span>}</div>
           {categoryLabel && <p className="truncate text-sm text-muted">{categoryLabel}</p>}
         </div>
         <LinkBtn onClick={() => void navigate(`/catalog/item/${itemId}/edit`)}>Edit</LinkBtn>
+        <button type="button" aria-label="Refresh" className="grid size-10 place-items-center rounded-full hover:bg-surface2" onClick={refresh}><RefreshCw className="size-5" /></button>
         <button type="button" aria-label="More" className="grid size-10 place-items-center rounded-full hover:bg-surface2" onClick={() => setMore(true)}><MoreVertical className="size-5" /></button>
       </header>
-      <div className="flex justify-end"><Button small variant="ghost" icon={<RefreshCw className="size-4" />} onClick={refresh}>Refresh</Button></div>
+
       <StockSummary bid={bid} itemId={itemId} stock={stock} onChanged={refresh} />
       {!isStaff && (
         <div className="flex flex-wrap gap-2" data-testid="item-quick-actions">
@@ -531,9 +532,9 @@ export default function ItemDetailPage() {
         </div>
       )}
       <div className="fixed inset-x-0 bottom-16 z-10 flex gap-2 border-t border-border bg-card p-3 tablet:bottom-0 lg:hidden" data-testid="item-sticky-actions">
-        <Button block onClick={() => openUpdate({ item, mode: 'physical', allowSystem: !isStaff })}>Physical</Button>
-        <Button block variant="secondary" onClick={() => openUpdate({ item, mode: 'system', allowSystem: !isStaff })}>System</Button>
-        {!isStaff && <Button block variant="secondary" onClick={() => useQuickPurchase.getState().open(item)}>Add qty</Button>}
+        <Button block small className="whitespace-nowrap" onClick={() => openUpdate({ item, mode: "physical", allowSystem: !isStaff })}>Physical</Button>
+        <Button block small variant="secondary" className="whitespace-nowrap" onClick={() => openUpdate({ item, mode: "system", allowSystem: !isStaff })}>System</Button>
+        {!isStaff && <Button block small variant="secondary" className="whitespace-nowrap" onClick={() => useQuickPurchase.getState().open(item)}>Add qty</Button>}
       </div>
       <Sheet open={more} onClose={() => setMore(false)} title={name}>
         <div className="flex flex-col pb-2">

@@ -21,7 +21,7 @@ export function StaffDeliveryTile({ index, p }: { index: number; p: TradePurchas
           </span>
           <span className="block truncate text-muted">{bagsQtySummary(p)}</span>
         </span>
-        <span className="flex shrink-0 flex-col items-center font-extrabold text-primary">Receive<ChevronRight className="size-5" /></span>
+        <span className="flex shrink-0 items-center gap-0.5 font-extrabold text-primary">Receive<ChevronRight className="size-5" /></span>
       </Card>
     </Link>
   )
