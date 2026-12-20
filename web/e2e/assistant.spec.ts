@@ -87,6 +87,7 @@ test('Repeat last purchase builds a card from the supplier without typing the it
   await call(`/v1/businesses/${s.businessId}/agent/confirm`, { method: 'POST', token: s.owner.access, body: JSON.stringify({ confirm_token: first.confirm_token }) })
   await page.addInitScript((t) => localStorage.setItem('hx.refresh', t), s.owner.refresh)
   await page.goto('/assistant')
+  await page.getByTestId('assistant-repeat-toggle').click()
   await page.getByTestId('assistant-repeat-supplier').fill(supplier)
   await page.getByTestId('assistant-repeat').click()
   await expect(page.getByTestId('purchase-card')).toBeVisible()
@@ -109,9 +110,107 @@ test('live voice status: thinking while a turn runs, then speaking while a reply
   await page.goto('/assistant')
   await page.getByRole('textbox', { name: 'Message' }).fill('hi')
   await page.getByRole('button', { name: /send/i }).click()
-  await expect(page.getByTestId('voice-status')).toHaveAttribute('data-state', 'thinking')
+  await expect(page.getByTestId('thinking-bubble')).toBeVisible()
   await page.getByRole('button', { name: 'Read aloud' }).click()
   await expect(page.getByTestId('voice-status')).toHaveAttribute('data-state', 'speaking')
   await page.getByTestId('voice-stop').click()
   await expect(page.getByTestId('voice-status')).toHaveCount(0)
+})
+
+const ndjson = (events: unknown[]) => events.map((e) => JSON.stringify(e)).join('\n') + '\n'
+
+test('composer: Shift+Enter makes a new line, Enter sends, and the box grows', async ({ page }) => {
+  let sent = ''
+  await page.route('**/agent/chat', (r) => { sent = r.request().postData() ?? ''; return r.fulfill({ status: 200, contentType: 'application/x-ndjson', body: ndjson([{ type: 'text', text: 'ok' }, { type: 'done' }]) }) })
+  await page.addInitScript((t) => localStorage.setItem('hx.refresh', t), s.owner.refresh)
+  await page.goto('/assistant')
+  const box = page.getByRole('textbox', { name: 'Message' })
+  await expect(box).toHaveAttribute('placeholder', 'Ask Harisree AI anything...')
+  const h0 = (await box.boundingBox())!.height
+  await box.fill('line one')
+  await box.press('Shift+Enter')
+  await box.pressSequentially('line two')
+  await box.press('Shift+Enter')
+  await box.pressSequentially('line three')
+  expect((await box.boundingBox())!.height).toBeGreaterThan(h0)
+  await box.press('Enter')
+  await expect(page.getByText('ok', { exact: true })).toBeVisible()
+  expect(sent).toContain('line one\\nline two\\nline three')
+})
+
+test('attach menu offers the bill scanner and says PDF is not supported yet; prompt cards fill or ask', async ({ page }) => {
+  await page.addInitScript((t) => localStorage.setItem('hx.refresh', t), s.owner.refresh)
+  await page.goto('/assistant')
+  await page.getByTestId('attach-button').click()
+  await expect(page.getByRole('menuitem', { name: /Scan a bill with the camera/ })).toBeEnabled()
+  await expect(page.getByRole('menuitem', { name: /PDF or document/ })).toBeDisabled()
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('attach-menu')).toHaveCount(0)
+  await page.getByRole('button', { name: /Add Purchase/ }).click()
+  await expect(page.getByRole('textbox', { name: 'Message' })).toHaveValue('Add a purchase of ')
+})
+
+test('a stock answer is drawn as a card with the numbers from the server', async ({ page }) => {
+  await page.route('**/agent/chat', (r) =>
+    r.fulfill({ status: 200, contentType: 'application/x-ndjson', body: ndjson([
+      { type: 'tool', tool: 'stock_of' },
+      { type: 'data', tool: 'stock_of', data: { items: [{ id: 'abc', name: 'RICE CARD TEST', current_stock: 12, unit: 'bag', reorder_level: 20 }] } },
+      { type: 'text', text: 'Rice is low.' }, { type: 'done' },
+    ]) }),
+  )
+  await page.addInitScript((t) => localStorage.setItem('hx.refresh', t), s.owner.refresh)
+  await page.goto('/assistant')
+  await page.getByRole('textbox', { name: 'Message' }).fill('rice stock')
+  await page.getByRole('button', { name: /send/i }).click()
+  await expect(page.getByTestId('data-card-stock')).toContainText('RICE CARD TEST')
+  await expect(page.getByTestId('data-card-stock')).toContainText('12 bag')
+})
+
+test('a failed voice turn shows the error with Retry; the mic is not locked', async ({ page }) => {
+  await page.addInitScript((t) => {
+    localStorage.setItem('hx.refresh', t)
+    // A fake microphone that records 1 short chunk.
+    const g = globalThis as unknown as Record<string, unknown>
+    const nav = g.navigator as { mediaDevices: { getUserMedia: () => Promise<unknown> } }
+    nav.mediaDevices.getUserMedia = async () => ({ getTracks: () => [{ stop() {} }] })
+    class FakeRec {
+      state = 'inactive'; mimeType = 'audio/webm'; ondataavailable: ((e: { data: Blob }) => void) | null = null; onstop: (() => void) | null = null
+      start() { this.state = 'recording' }
+      stop() { this.state = 'inactive'; this.ondataavailable?.({ data: new Blob(['x']) }); this.onstop?.() }
+    }
+    g.MediaRecorder = FakeRec
+  }, s.owner.refresh)
+  await page.route('**/agent/voice**', (r) => r.fulfill({ status: 500, contentType: 'application/json', body: '{"detail":"boom"}' }))
+  await page.goto('/assistant')
+  await page.getByTestId('assistant-mic').click()
+  await expect(page.getByTestId('composer-recording')).toBeVisible()
+  await expect(page.getByTestId('mic-cancel')).toBeVisible()
+  await page.getByTestId('mic-cancel').click()
+  await expect(page.getByTestId('composer-recording')).toHaveCount(0)
+  await expect(page.getByTestId('voice-status')).toHaveCount(0) // cancelled: nothing was sent
+  await page.getByTestId('assistant-mic').click()
+  await page.getByTestId('assistant-mic').click() // stop and send
+  await expect(page.getByTestId('voice-status')).toHaveAttribute('data-state', 'error')
+  await expect(page.getByTestId('voice-retry')).toBeVisible()
+  await expect(page.getByTestId('assistant-mic')).toBeEnabled()
+})
+
+test('answers get follow-up chips under the newest card, and suggestions are grouped under a greeting', async ({ page }) => {
+  let turn = 0
+  await page.route('**/agent/chat', (r) =>
+    r.fulfill({ status: 200, contentType: 'application/x-ndjson', body: ++turn > 1 ? ndjson([{ type: 'text', text: 'Plain answer.' }, { type: 'done' }]) : ndjson([
+      { type: 'tool', tool: 'low_stock' },
+      { type: 'data', tool: 'low_stock', data: { count: 1, out_of_stock: 0, items: [{ id: 'x1', name: 'SUGAR FOLLOW', current_stock: 1, unit: 'bag', reorder_level: 5 }] } },
+      { type: 'text', text: 'One item is low.' }, { type: 'done' },
+    ]) }),
+  )
+  await page.addInitScript((t) => localStorage.setItem('hx.refresh', t), s.owner.refresh)
+  await page.goto('/assistant')
+  await expect(page.getByTestId('assistant-greeting')).toContainText('How can I help')
+  if (test.info().project.name === 'tablet') for (const g of ['Stock', 'Purchases', 'Bills']) await expect(page.getByRole('region', { name: g })).toBeVisible()
+  await page.getByRole('button', { name: /Check Stock/ }).click()
+  await expect(page.getByTestId('data-card-low-stock')).toBeVisible()
+  await expect(page.getByTestId('follow-ups')).toBeVisible()
+  await page.getByRole('button', { name: 'Show recent purchases' }).click()
+  await expect(page.getByTestId('follow-ups')).toHaveCount(0) // the newest turn replaced the old chips
 })

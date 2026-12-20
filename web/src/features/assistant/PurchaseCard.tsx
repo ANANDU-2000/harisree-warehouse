@@ -184,7 +184,7 @@ export function PurchaseCard({ bid, initial, onSaved, onDismiss }: { bid: string
 
   return (
     <div data-testid="purchase-card" className="grid gap-3 rounded-lg border border-primary bg-primary-soft p-4">
-      <p className="text-base font-semibold text-text">Purchase — check and save</p>
+      <p className="text-base font-semibold text-text">Purchase — check, edit, then confirm</p>
 
       <Picker
         what="Supplier"
@@ -194,6 +194,15 @@ export function PurchaseCard({ bid, initial, onSaved, onDismiss }: { bid: string
         onType={(t) => edit({ ...card, supplier: { id: null, name: t, state: 'missing', candidates: [] } })}
         onPick={(c) => edit({ ...card, supplier: { id: c.id, name: c.name, state: 'ok', candidates: [] } }, true)}
       />
+
+      <div className="grid gap-2" data-testid="card-date">
+        <label className="grid gap-1 text-sm font-semibold text-muted">
+          Date
+          <input type="date" value={card.purchase_date} onChange={(e) => edit({ ...card, purchase_date: e.target.value, confirm_date: false })} className={`${box} ${issuesFor(card, null, 'date').length ? bad : ok}`} />
+          {issuesFor(card, null, 'date').map((p) => <span key={p} role="alert" className="text-sm font-medium text-error">{p}</span>)}
+        </label>
+        {issuesFor(card, null, 'date').length > 0 && <Button variant="secondary" onClick={() => edit({ ...card, confirm_date: true }, true)} className="min-h-12">Date is correct</Button>}
+      </div>
 
       {card.lines.map((l, i) => (
         <fieldset key={i} className="grid gap-2 rounded-lg border border-border bg-surface p-3" data-testid={`card-line-${i}`}>
@@ -233,7 +242,7 @@ export function PurchaseCard({ bid, initial, onSaved, onDismiss }: { bid: string
           {issuesFor(card, i, 'kg_per_bag').map((p) => <span key={p} role="alert" className="text-sm font-medium text-error">{p}</span>)}
           {l.last_rate?.rate != null && (
             <p className="text-sm text-muted" data-testid={`card-last-rate-${i}`}>
-              Last time: ₹{formatMoney(l.last_rate.rate)}{l.last_rate.unit ? ` per ${l.last_rate.unit}` : ''}{l.last_rate.date ? ` on ${l.last_rate.date}` : ''}
+              Last time: {formatMoney(l.last_rate.rate)}{l.last_rate.unit ? ` per ${l.last_rate.unit}` : ''}{l.last_rate.date ? ` on ${l.last_rate.date}` : ''}
             </p>
           )}
           {l.kg_per_bag ? <p className="text-sm text-muted">{l.kg_per_bag} kg per bag{l.tax_percent != null ? ` · GST ${l.tax_percent}%` : ''}</p> : null}
@@ -245,16 +254,10 @@ export function PurchaseCard({ bid, initial, onSaved, onDismiss }: { bid: string
       <Button variant="secondary" onClick={() => edit({ ...card, lines: [...card.lines, { item: { id: null, name: '', state: 'missing', candidates: [] }, qty: null, unit: null, rate: null, rate_basis_key: null, rate_basis: null, kg_per_bag: null, tax_percent: null, last_rate: null, issues: [] }] })} className="min-h-12">Add another item</Button>
 
       <button type="button" onClick={() => setMore((v) => !v)} aria-expanded={more} className="min-h-12 text-left font-semibold text-primary" data-testid="card-more">
-        {more ? 'Hide' : 'Show'} date, invoice and terms{card.terms.payment_days != null || card.terms.broker_name ? ` (${[card.terms.payment_days != null ? `${card.terms.payment_days} days` : '', card.terms.broker_name ?? ''].filter(Boolean).join(', ')})` : ''}
+        {more ? 'Hide' : 'Show'} invoice and terms{card.terms.payment_days != null || card.terms.broker_name ? ` (${[card.terms.payment_days != null ? `${card.terms.payment_days} days` : '', card.terms.broker_name ?? ''].filter(Boolean).join(', ')})` : ''}
       </button>
       {more && (
         <div className="grid gap-2" data-testid="card-terms">
-          <label className="grid gap-1 text-sm font-semibold text-muted">
-            Date
-            <input type="date" value={card.purchase_date} onChange={(e) => edit({ ...card, purchase_date: e.target.value, confirm_date: false })} className={`${box} ${issuesFor(card, null, 'date').length ? bad : ok}`} />
-            {issuesFor(card, null, 'date').map((p) => <span key={p} role="alert" className="text-sm font-medium text-error">{p}</span>)}
-          </label>
-          {issuesFor(card, null, 'date').length > 0 && <Button variant="secondary" onClick={() => edit({ ...card, confirm_date: true }, true)} className="min-h-12">Date is correct</Button>}
           <label className="grid gap-1 text-sm font-semibold text-muted">
             Invoice number
             <input value={card.invoice_number ?? ''} onChange={(e) => edit({ ...card, invoice_number: e.target.value || null })} className={`${box} ${ok}`} />
@@ -277,7 +280,7 @@ export function PurchaseCard({ bid, initial, onSaved, onDismiss }: { bid: string
       {error && <p role="alert" className="text-sm font-semibold text-error" data-testid="card-error">{error}</p>}
 
       <p className="text-lg font-bold text-text" data-testid="card-total" aria-live="polite">
-        {card.total != null ? `Total ₹${formatMoney(card.total)}` : 'Total will show when the card is complete'}
+        {card.total != null ? `Total ${formatMoney(card.total)}` : 'Total will show when the card is complete'}
         {state === 'checking' && <span className="pl-2 text-sm font-normal text-muted">checking…</span>}
       </p>
       <p className="text-sm text-muted">Saving records the purchase. Stock is added only after the delivery is verified.</p>
@@ -286,7 +289,7 @@ export function PurchaseCard({ bid, initial, onSaved, onDismiss }: { bid: string
         <Button variant="secondary" onClick={onDismiss} disabled={busy} className="min-h-12 flex-1">Cancel</Button>
         {anyway && <Button variant="secondary" onClick={() => void save(true)} disabled={busy} className="min-h-12 flex-1">Save anyway</Button>}
         <Button onClick={() => void save(false)} disabled={busy || state === 'checking' || !card.ready} data-testid="card-save" className="min-h-12 flex-1">
-          {busy ? 'Saving…' : 'Save'}
+          {busy ? 'Saving…' : 'Confirm and Save'}
         </Button>
       </div>
     </div>

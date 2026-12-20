@@ -295,11 +295,14 @@ The assistant is a push-to-talk voice chat. The screen must always show which of
 | State | Shown | Rules |
 |---|---|---|
 | Idle | Still mic button | Mic is enabled. Never locked while only audio is pending. |
-| Listening | Live bars that move with the user's real voice level, a timer, "Listening… tap the square to send" | Max 30 s then stops by itself. Asks for the mic only on tap. Starting to listen stops any reply that is playing. |
+| Listening | The composer turns into live bars that move with the user's real voice level, a red dot, a timer, Cancel (discard) and Stop (send) | Max 30 s then stops by itself. Asks for the mic only on tap. Starting to listen stops any reply that is playing. |
 | Thinking | Three pulsing dots with the step name ("Listening to your recording", "Preparing the purchase") | Text arrives before audio; mic unlocks as soon as the text is on screen. |
+| Error | A message in plain words with Retry (re-sends the same recording) and Dismiss | A failed voice turn never loses the recording until the user starts a new one. |
 | Speaking | Moving bars on the reply, with a Stop button | Tapping Stop or the mic ends it at once. If the server voice fails, the phone's voice speaks and the same animation shows. |
 - Guidelines: touch targets 48 px or more; state is also announced as text for screen readers (`role="status"`, polite); colour is never the only signal; with "reduce motion" on, the bars and dots are replaced by a still icon and the words; the animation uses only `transform` and `opacity` and stops when the tab is hidden or the page is left; the mic level is read locally and the audio is never sent anywhere for the animation.
 - The animation shows the state of the real work (mic level, request running, audio playing). It is never a fake timer.
+- Composer (`ChatInput`): "+" menu (bill scan and upload go to the existing `/purchase/scan-draft`; PDF/documents are shown as not supported until a backend reader exists), auto-growing box, Enter sends, Shift+Enter new line. The mic is never locked: tapping it stops the reply and replaces a turn still running.
+- Read answers (stock, low stock, recent purchases, purchase summary) arrive as a `data` event and are drawn as cards; the numbers are the server's.
 - Out of scope until Phase D is measured: hands-free listening, interrupting the reply by speaking, streamed audio.
 
 ### Phases (do 1 and 2 first; live two-way voice waits until Phase 4 is measured)

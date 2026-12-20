@@ -1,20 +1,24 @@
 /** Harisree Assistant: chat over the backend agent (POST /agent/chat, NDJSON). Writes are only proposed; the user taps Confirm. */
 import { useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, Bell, Bot, ChevronDown, Mic, Send, Sparkles, Square, Volume2 } from 'lucide-react'
+import { AlertTriangle, Bell, Bot, ChevronDown, Sparkles, Volume2, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { ApiError, api, apiStream, bizPath } from '@/api/client'
-import { useBusinessId } from '@/auth/session'
+import { useBusinessId, useSession } from '@/auth/session'
 import { friendlyApiError } from '@/lib/friendlyApiError'
 import { currentPushEndpoint, enablePush, pushSupported } from '@/lib/push'
 import { recordingToWav } from '@/lib/wav'
 import { useLiveAlerts } from '@/realtime/useAlertWatcher'
-import { Button, Chip, toast } from '@/ui'
+import { Button, toast, useBreakpoint } from '@/ui'
 import { PurchaseCard, type Card } from './PurchaseCard'
-import { VoiceStatus, type VoiceState } from './VoiceStatus'
+import { BusinessActionCard, FollowUps } from './BusinessActionCard'
+import { ChatInput } from './ChatInput'
+import { SuggestedPrompts } from './SuggestedPrompts'
+import { ThinkingBubble, VoiceStatus, type VoiceState } from './VoiceStatus'
 
 type AgentEvent =
   | { type: 'card'; tool: string; card: Card }
+  | { type: 'data'; tool: string; data: Record<string, unknown> }
   | { type: 'tool'; tool: string }
   | { type: 'text'; text: string }
   | { type: 'transcript'; text: string }
@@ -28,15 +32,8 @@ type Msg =
   | { id: number; role: 'user' | 'bot'; text: string; audio?: string }
   | { id: number; role: 'confirm'; summary: string; token: string; state: 'open' | 'busy' | 'done' | 'failed' | 'cancelled'; error?: string; anyway?: string }
   | { id: number; role: 'card'; card: Card; dismissed?: boolean }
+  | { id: number; role: 'data'; tool: string; data: Record<string, unknown> }
 
-
-const SUGGESTIONS = [
-  'What is low on stock?',
-  'Show recent purchases',
-  'Add 20 pieces to AASHIRVAAD ATTA 1KG',
-  'Which deliveries are pending?',
-  'Total purchases this month',
-]
 
 type Lang = 'auto' | 'en' | 'ml'
 const LANGS: { id: Lang; label: string; tts: string }[] = [
@@ -63,6 +60,9 @@ const TOOL_LABEL: Record<string, string> = {
 
 export default function AssistantPage() {
   const bid = useBusinessId()
+  const bp = useBreakpoint()
+  const profile = useSession((s) => s.profile) as { full_name?: string | null; name?: string | null } | null
+  const firstName = (profile?.full_name ?? profile?.name ?? '').trim().split(/\s+/)[0] ?? ''
   const qc = useQueryClient()
   const [alertsOpen, setAlertsOpen] = useState(false)
   const [pushState, setPushState] = useState<'unknown' | 'off' | 'on'>('unknown')
@@ -84,6 +84,9 @@ export default function AssistantPage() {
   })
   const [recording, setRecording] = useState(false)
   const [speaking, setSpeaking] = useState(false)
+  const [voiceError, setVoiceError] = useState<string | null>(null)
+  const lastBlob = useRef<Blob | null>(null)
+  const cancelled = useRef(false)
   const [level, setLevel] = useState<number[]>(() => Array(21).fill(0))
   const [seconds, setSeconds] = useState(0)
   const meterRef = useRef<{ raf: number; tick: number; ctx: AudioContext } | null>(null)
@@ -94,7 +97,7 @@ export default function AssistantPage() {
   const abortRef = useRef<AbortController | null>(null)
 
   useEffect(() => {
-    endRef.current?.scrollIntoView({ block: 'end' })
+    if (msgs.length > 0 || status) endRef.current?.scrollIntoView({ block: 'end' }) // not on the empty screen: it must open at the top
   }, [msgs, status])
   useEffect(() => () => {
     abortRef.current?.abort()
@@ -189,6 +192,7 @@ export default function AssistantPage() {
   /** One agent turn (typed or spoken): both stream the same NDJSON events. */
   const runTurn = async (path: string, body: unknown, spoken: boolean) => {
     abortRef.current?.abort() // a new turn replaces one that is still waiting for its audio
+    setVoiceError(null)
     setBusy(true)
     setStatus(spoken ? 'Listening to your recording' : 'Thinking')
     const ctrl = new AbortController()
@@ -210,11 +214,15 @@ export default function AssistantPage() {
           toast.info("The assistant's voice is not available right now. Reading the answer with your phone's voice.")
           if (lastBot) speak(lastBot)
         }
+        else if (ev.type === 'data') push({ role: 'data', tool: ev.tool, data: ev.data })
         else if (ev.type === 'card') { push({ role: 'card', card: ev.card }); unlock() }
         else if (ev.type === 'confirm') { push({ role: 'confirm', summary: ev.summary, token: ev.confirm_token, state: 'open' }); unlock() }
       }
     } catch (e) {
-      if (!ctrl.signal.aborted) push({ role: 'bot', text: friendlyApiError(e) })
+      if (!ctrl.signal.aborted) {
+        if (spoken && lastBlob.current) setVoiceError(friendlyApiError(e))
+        else push({ role: 'bot', text: friendlyApiError(e) })
+      }
     } finally {
       unlock()
     }
@@ -229,9 +237,8 @@ export default function AssistantPage() {
   }
 
   /** Copy a supplier's last purchase into a fresh card for today. No AI is involved. */
-  const [repeatFor, setRepeatFor] = useState('')
-  const repeatLast = async () => {
-    const supplier = repeatFor.trim()
+  const repeatLast = async (name: string) => {
+    const supplier = name.trim()
     if (!supplier || busy || !bid) return
     setBusy(true)
     setStatus('Finding the last purchase')
@@ -239,7 +246,6 @@ export default function AssistantPage() {
       const card = await api<Card>(bizPath(bid, '/agent/purchase-card/repeat'), { method: 'POST', body: { supplier } })
       push({ role: 'user', text: `Repeat the last purchase from ${supplier}` })
       push({ role: 'card', card })
-      setRepeatFor('')
     } catch (e) {
       push({ role: 'bot', text: friendlyApiError(e) })
     } finally {
@@ -249,6 +255,7 @@ export default function AssistantPage() {
   }
 
   const sendVoice = async (blob: Blob) => {
+    lastBlob.current = blob
     try {
       const wav = await recordingToWav(blob)
       const fd = new FormData()
@@ -256,7 +263,7 @@ export default function AssistantPage() {
       fd.append('history', JSON.stringify(historyRef.current))
       await runTurn(`${bizPath(bid, '/agent/voice')}?lang=${lang}`, fd, true)
     } catch {
-      push({ role: 'bot', text: 'I could not read that recording. Please try again.' })
+      setVoiceError('I could not read that recording.')
     }
   }
 
@@ -267,8 +274,13 @@ export default function AssistantPage() {
     if (r.rec.state !== 'inactive') r.rec.stop()
   }
 
+  const cancelRecording = () => {
+    cancelled.current = true
+    stopRecording()
+  }
+
   const startRecording = async () => {
-    if (busy || !bid || recRef.current) return
+    if (!bid || recRef.current) return
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
       toast.error('Voice is not supported in this browser. Type your question instead.')
       return
@@ -280,7 +292,13 @@ export default function AssistantPage() {
       toast.error('Microphone is blocked. Allow the microphone for this site, then try again.')
       return
     }
+    // The mic is never locked: starting to talk stops the reply and replaces a turn that is still running.
     stopSpeaking()
+    abortRef.current?.abort()
+    setBusy(false)
+    setStatus('')
+    setVoiceError(null)
+    cancelled.current = false
     const chunks: Blob[] = []
     const rec = new MediaRecorder(stream)
     rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data) }
@@ -289,7 +307,7 @@ export default function AssistantPage() {
       stopMeter()
       recRef.current = null
       setRecording(false)
-      if (chunks.length) void sendVoice(new Blob(chunks, { type: rec.mimeType || 'audio/webm' }))
+      if (chunks.length && !cancelled.current) void sendVoice(new Blob(chunks, { type: rec.mimeType || 'audio/webm' }))
     }
     recRef.current = { rec, stream, timer: window.setTimeout(stopRecording, MAX_RECORD_MS) }
     rec.start()
@@ -313,23 +331,60 @@ export default function AssistantPage() {
     }
   }
 
-  const voiceState: VoiceState = recording ? 'listening' : busy ? 'thinking' : speaking ? 'speaking' : 'idle'
+  // Follow-up chips show only under the newest answer card, until the user asks something else.
+  const lastData = (() => {
+    for (let k = msgs.length - 1; k >= 0; k--) {
+      const m = msgs[k]!
+      if (m.role === 'data') return m
+      if (m.role === 'user') return undefined
+    }
+    return undefined
+  })()
+  // Desktop start screen: the composer sits in the middle under the greeting; once a chat starts it moves to the bottom.
+  const hero = bp === 'desktop' && msgs.length === 0
+  const composer = (
+    <ChatInput
+      value={text}
+      onChange={setText}
+      onSend={() => void send(text)}
+      busy={busy}
+      recording={recording}
+      level={level}
+      seconds={seconds}
+      onMic={() => void startRecording()}
+      onStop={stopRecording}
+      onCancel={cancelRecording}
+      onQuick={(q) => (q.endsWith(' ') ? setText(q) : void send(q))}
+      variant={bp === 'phone' ? 'card' : 'row'}
+    />
+  )
+  const voiceState: VoiceState = recording ? 'listening' : voiceError ? 'error' : busy ? 'thinking' : speaking ? 'speaking' : 'idle'
 
   return (
-    <div data-testid="assistant-page" className="flex h-[calc(100dvh-10rem)] min-h-96 flex-col md:h-[calc(100dvh-7rem)]">
-      <header className="flex items-center gap-3 pb-3">
-        <span className="grid size-11 shrink-0 place-items-center rounded-full bg-primary-soft text-primary"><Bot className="size-6" /></span>
-        <div className="min-w-0">
-          <h1 className="truncate text-[1.375rem] font-bold text-text">Harisree Assistant</h1>
-          <p className="text-sm text-muted">Type or speak in English or മലയാളം</p>
+    <div data-testid="assistant-page" className="mx-auto flex h-[calc(100dvh-10rem)] min-h-96 w-full max-w-3xl flex-col md:h-[calc(100dvh-7rem)]">
+      <header className="flex flex-wrap items-center gap-x-3 gap-y-2 pb-3">
+        <span className="hidden size-10 shrink-0 place-items-center rounded-full bg-primary-soft text-primary min-[420px]:grid"><Bot className="size-5" /></span>
+        <h1 className="sr-only min-[420px]:not-sr-only min-[420px]:min-w-0 min-[420px]:flex-1 min-[420px]:truncate min-[420px]:text-xl min-[420px]:font-bold min-[420px]:text-text">Harisree Assistant</h1>
+        <div role="group" aria-label="Voice language" className="flex w-full shrink-0 rounded-full border border-border bg-surface p-0.5 min-[420px]:w-auto">
+          {LANGS.map((l) => (
+            <button
+              key={l.id}
+              type="button"
+              aria-pressed={lang === l.id}
+              onClick={() => chooseLang(l.id)}
+              className={`min-h-10 flex-1 whitespace-nowrap rounded-full px-3 min-[420px]:flex-none text-sm font-semibold transition motion-reduce:transition-none ${lang === l.id ? 'bg-primary text-white' : 'text-muted hover:text-text'}`}
+            >
+              {l.label}
+            </button>
+          ))}
         </div>
       </header>
 
       {alertData && (alertData.low_stock.count > 0 || alertData.notifications.length > 0) && (
         <section className="mb-2 rounded-lg border border-warning bg-warning-bg" data-testid="assistant-alerts" aria-label="Live alerts">
-          <button type="button" onClick={() => setAlertsOpen((v) => !v)} aria-expanded={alertsOpen} className="flex min-h-12 w-full items-center gap-2 px-3 text-left">
-            <AlertTriangle className="size-5 shrink-0 text-warning" />
-            <span className="flex-1 text-base font-semibold text-text">
+          <button type="button" onClick={() => setAlertsOpen((v) => !v)} aria-expanded={alertsOpen} className="flex min-h-11 w-full items-center gap-2 px-3 text-left">
+            <AlertTriangle className="size-4 shrink-0 text-warning" />
+            <span className="flex-1 text-sm font-semibold text-text">
               {alertData.low_stock.count > 0 ? `${alertData.low_stock.count} low on stock${alertData.low_stock.out_of_stock ? `, ${alertData.low_stock.out_of_stock} out` : ''}` : `${alertData.notifications.length} alerts`}
             </span>
             <ChevronDown className={`size-5 transition-transform ${alertsOpen ? 'rotate-180' : ''}`} />
@@ -354,43 +409,29 @@ export default function AssistantPage() {
         </section>
       )}
 
-      {pushState === 'off' && (
-        <button type="button" onClick={() => void turnOnPush()} data-testid="assistant-enable-push" className="mb-2 flex min-h-12 w-full items-center gap-2 rounded-lg border border-border bg-surface px-3 text-left text-base font-semibold text-primary">
-          <Bell className="size-5 shrink-0" /> Turn on phone alerts for low stock
-        </button>
+      {pushState === 'off' && msgs.length === 0 && (
+        <div className="mb-2 flex items-center rounded-xl border border-border bg-surface">
+          <button type="button" onClick={() => void turnOnPush()} data-testid="assistant-enable-push" className="flex min-h-11 min-w-0 flex-1 items-center gap-2 px-3 text-left text-sm font-semibold text-primary">
+            <Bell className="size-4 shrink-0" /> <span className="truncate">Turn on phone alerts for low stock</span>
+          </button>
+          <button type="button" onClick={() => setPushState('on')} aria-label="Hide" className="grid size-11 shrink-0 place-items-center text-muted"><X className="size-4" /></button>
+        </div>
       )}
 
-      <div className="flex gap-2 pb-2" role="group" aria-label="Voice language">
-        {LANGS.map((l) => <Chip key={l.id} selected={lang === l.id} onClick={() => chooseLang(l.id)}>{l.label}</Chip>)}
-      </div>
-
-      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain pb-2" aria-live="polite" data-testid="assistant-thread">
+      <div className="flex min-h-0 flex-1 flex-col space-y-3 overflow-y-auto overscroll-contain pb-2" aria-live="polite" data-testid="assistant-thread">
         {msgs.length === 0 && (
-          <div className="grid gap-2 pt-2">
-            <p className="flex items-center gap-2 text-base text-muted"><Sparkles className="size-5" /> Try asking</p>
-            {SUGGESTIONS.map((q) => (
-              <button key={q} type="button" onClick={() => void send(q)} className="min-h-12 rounded-lg border border-border bg-surface px-4 py-3 text-left text-base font-medium text-text hover:bg-surface2">
-                {q}
-              </button>
-            ))}
-            <form
-              className="flex items-end gap-2"
-              onSubmit={(e) => { e.preventDefault(); void repeatLast() }}
-            >
-              <input
-                value={repeatFor}
-                onChange={(e) => setRepeatFor(e.target.value)}
-                placeholder="Supplier to repeat the last purchase for"
-                aria-label="Supplier for repeat purchase"
-                data-testid="assistant-repeat-supplier"
-                className="min-h-12 min-w-0 flex-1 rounded-lg border border-border bg-surface px-4 text-base text-text"
-              />
-              <Button type="submit" variant="secondary" disabled={busy || !repeatFor.trim()} data-testid="assistant-repeat" className="min-h-12">Repeat last purchase</Button>
-            </form>
+          <div className={hero ? 'my-auto grid gap-6 pb-10' : bp === 'phone' ? 'mt-auto grid gap-5 pb-3' : 'grid gap-2 pt-2'}>
+            <h2 className={hero ? 'flex items-center justify-center gap-2 pt-2 text-3xl font-semibold text-text' : bp === 'phone' ? 'px-1 text-3xl font-semibold leading-tight text-text' : 'flex items-center justify-center gap-2 pt-2 text-xl font-semibold text-text sm:text-2xl'} data-testid="assistant-greeting">
+              {bp === 'phone' ? (<><span className="flex items-center gap-2 text-lg font-medium text-primary"><Sparkles className="size-5" /> {firstName ? `Hi ${firstName}` : 'Hi'}</span><span className="block">How can I help?</span></>) : (<><Sparkles className="size-5 text-primary" /> {firstName ? `How can I help, ${firstName}?` : 'How can I help?'}</>)}
+            </h2>
+            {hero && composer}
+            <SuggestedPrompts variant={hero ? 'chips' : bp === 'phone' ? 'tiles' : 'groups'} busy={busy} onAsk={(q) => void send(q)} onFill={(q) => setText(q)} onRepeat={(s) => void repeatLast(s)} />
           </div>
         )}
         {msgs.map((m) =>
-          m.role === 'card' ? (
+          m.role === 'data' ? (
+            <BusinessActionCard key={m.id} tool={m.tool} data={m.data} />
+          ) : m.role === 'card' ? (
             m.dismissed ? (
               <p key={m.id} className="px-1 text-sm font-semibold text-muted">Cancelled. Nothing was saved.</p>
             ) : (
@@ -421,52 +462,26 @@ export default function AssistantPage() {
             </div>
           ) : (
             <div key={m.id} className={m.role === 'user' ? 'flex justify-end' : 'flex items-end justify-start gap-1'}>
-              <p className={`max-w-[88%] whitespace-pre-wrap break-words rounded-2xl px-4 py-3 text-base ${m.role === 'user' ? 'bg-primary text-white' : 'bg-surface2 text-text'}`}>{m.text}</p>
+              <p
+                className={`whitespace-pre-wrap break-words text-base ${
+                  bp === 'phone'
+                    ? m.role === 'user' ? 'max-w-[85%] rounded-3xl bg-surface2 px-4 py-3 text-text' : 'max-w-[90%] px-1 py-2 text-text' // Meta AI: grey pill for you, plain text for the assistant
+                    : `max-w-[88%] rounded-2xl px-4 py-3 ${m.role === 'user' ? 'bg-primary text-white' : 'bg-surface2 text-text'}`
+                }`}
+              >{m.text}</p>
               {m.role === 'bot' && (
                 <button type="button" aria-label="Read aloud" onClick={() => speak(m.text, m.audio)} className="grid size-12 shrink-0 place-items-center rounded-full text-muted hover:bg-surface2"><Volume2 className="size-5" /></button>
               )}
             </div>
           ),
         )}
-        <VoiceStatus state={voiceState} level={level} seconds={seconds} step={status} onStop={stopSpeaking} />
+        <VoiceStatus state={voiceState} level={level} error={voiceError ?? undefined} onStop={stopSpeaking} onRetry={() => { if (lastBlob.current) void sendVoice(lastBlob.current) }} onDismiss={() => setVoiceError(null)} />
+        {busy && !recording && <ThinkingBubble step={status} />}
+        {lastData && !busy && <FollowUps tool={lastData.tool} onAsk={(q) => void send(q)} />}
         <div ref={endRef} />
       </div>
 
-      <form
-        className="flex items-end gap-2 border-t border-border bg-bg pt-3 pb-[env(safe-area-inset-bottom)]"
-        onSubmit={(e) => { e.preventDefault(); void send(text) }}
-      >
-        <textarea
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(text) } }}
-          rows={1}
-          maxLength={1000}
-          placeholder="Ask the assistant…"
-          aria-label="Message"
-          className="max-h-32 min-h-12 flex-1 resize-none rounded-lg border border-border bg-surface px-4 py-3 text-base text-text"
-        />
-        <button
-          type="button"
-          onClick={() => (recording ? stopRecording() : void startRecording())}
-          disabled={busy && !recording}
-          aria-label={recording ? 'Stop recording' : 'Speak'}
-          aria-pressed={recording}
-          data-testid="assistant-mic"
-          className={`grid size-12 shrink-0 place-items-center rounded-full border ${recording ? 'animate-pulse border-error bg-error text-white' : 'border-border bg-surface text-primary'} disabled:opacity-50`}
-        >
-          {recording ? <Square className="size-5" /> : <Mic className="size-5" />}
-        </button>
-        <button
-          type="submit"
-          disabled={busy || !text.trim()}
-          aria-label="Send"
-          data-testid="assistant-send"
-          className="grid size-12 shrink-0 place-items-center rounded-full bg-primary text-white shadow-sm transition-opacity disabled:bg-surface2 disabled:text-primary disabled:opacity-60 disabled:ring-1 disabled:ring-border"
-        >
-          <Send className="size-5" aria-hidden />
-        </button>
-      </form>
+      {!hero && <div className="pt-2">{composer}</div>}
     </div>
   )
 }

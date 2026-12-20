@@ -48,8 +48,9 @@ def test_read_result_is_fed_back_then_answer():
     reg, _ = _setup()
     seen = []
     ev = _collect(reg, OWNER, _scripted([{"tool": "stock_of", "args": {"item": "rice"}}, {"text": "5 bags"}], seen))
-    assert [e["type"] for e in ev] == ["tool", "text", "done"]
-    assert ev[1]["text"] == "5 bags"
+    assert [e["type"] for e in ev] == ["tool", "data", "text", "done"]
+    assert ev[1]["tool"] == "stock_of" and ev[1]["data"]  # the screen draws stock answers as a card
+    assert ev[2]["text"] == "5 bags"
     assert "rice" in seen[1][0][-1]["content"]
 
 

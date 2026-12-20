@@ -200,9 +200,9 @@ def test_chat_streams_events_and_never_writes_without_confirm(monkeypatch):
     r = client.post(f"{base}/chat", headers=owner_h, json={"message": "count sugar 9"})
     assert r.status_code == 200, r.text
     events = [json.loads(line) for line in r.text.splitlines() if line.strip()]
-    assert [e["type"] for e in events] == ["tool", "confirm", "done"]
+    assert [e["type"] for e in events] == ["tool", "data", "confirm", "done"]
     assert len(client.get(f"/v1/businesses/{bid}/stock/physical-counts/recent", headers=owner_h).json()) == len(before)
-    c = client.post(f"{base}/confirm", headers=owner_h, json={"confirm_token": events[1]["confirm_token"]})
+    c = client.post(f"{base}/confirm", headers=owner_h, json={"confirm_token": events[2]["confirm_token"]})
     assert c.status_code == 200, c.text
 
 

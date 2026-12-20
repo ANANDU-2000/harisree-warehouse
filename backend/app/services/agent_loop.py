@@ -19,6 +19,9 @@ MAX_STEPS = 4
 MAX_RESULT_CHARS = 6000
 
 
+DATA_CARD_TOOLS = frozenset({"stock_of", "low_stock", "recent_purchases", "purchase_summary"})
+
+
 def _clip(obj: Any) -> str:
     text = json.dumps(obj, default=str, ensure_ascii=False)
     return text if len(text) <= MAX_RESULT_CHARS else text[:MAX_RESULT_CHARS] + "...(truncated)"
@@ -71,6 +74,9 @@ async def run_agent(
                 return
             result = await registry.call_read(name, args, ctx)
             yield {"type": "tool", "tool": name}
+            if name in DATA_CARD_TOOLS and isinstance(result, dict):
+                # The screen draws these answers as cards; the same result still goes to the planner for the spoken/written reply.
+                yield {"type": "data", "tool": name, "data": result}
             messages.append({"role": "tool", "name": name, "content": _clip(result)})
         except ToolError as e:
             # Unknown / forbidden / bad-argument: tell the model so it can recover.
