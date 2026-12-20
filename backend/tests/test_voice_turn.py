@@ -46,7 +46,7 @@ def _go(stt, tts, audio, agent):
 def test_happy_path_transcript_answer_and_audio():
     stt, tts, seen = FakeStt(), FakeTts(), []
     ev = _go(stt, tts, b"\x01" * 100, _agent([{"type": "tool", "tool": "stock_of"}, {"type": "text", "text": "5 ബാഗ്"}, {"type": "done"}], seen))
-    assert [e["type"] for e in ev] == ["transcript", "tool", "text", "audio", "done"]
+    assert [e["type"] for e in ev] == ["transcript", "tool", "text", "audio", "timing", "done"]
     assert seen == ["സ്റ്റോക്ക് എത്ര"]
     assert stt.calls == [(100, "audio/webm", "ml-IN")]
     assert tts.spoken == [("5 ബാഗ്", "ml-IN")]
@@ -56,7 +56,7 @@ def test_happy_path_transcript_answer_and_audio():
 def test_write_proposal_is_returned_as_text_for_a_tap_and_is_not_spoken_as_done():
     tts = FakeTts()
     ev = _go(FakeStt(), tts, b"x", _agent([{"type": "confirm", "tool": "t", "summary": "Count 9", "confirm_token": "tok"}, {"type": "done"}]))
-    assert [e["type"] for e in ev] == ["transcript", "confirm", "done"]
+    assert [e["type"] for e in ev] == ["transcript", "confirm", "timing", "done"]
     assert tts.spoken == []  # no spoken text, nothing auto-confirmed
 
 
@@ -73,7 +73,7 @@ def test_failures_give_plain_messages_without_provider_details():
 
 def test_tts_failure_still_delivers_the_text_answer():
     ev = _go(FakeStt(), FakeTts(boom=True), b"x", _agent([{"type": "text", "text": "ok"}, {"type": "done"}]))
-    assert [e["type"] for e in ev] == ["transcript", "text", "done"]
+    assert [e["type"] for e in ev] == ["transcript", "text", "audio_failed", "timing", "done"]
 
 
 def test_language_normalising_and_wav_wrapper():
@@ -117,4 +117,4 @@ def test_english_turn_passes_the_language_to_stt_and_tts():
 
     ev = asyncio.run(go())
     assert stt.calls[0][2] == "en-IN" and tts.spoken == [("5 bags", "en-IN")]
-    assert [e["type"] for e in ev] == ["transcript", "text", "audio", "done"]
+    assert [e["type"] for e in ev] == ["transcript", "text", "audio", "timing", "done"]

@@ -3,25 +3,31 @@ import { useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, Bell, Bot, ChevronDown, Mic, Send, Sparkles, Square, Volume2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
-import { api, apiStream, bizPath } from '@/api/client'
+import { ApiError, api, apiStream, bizPath } from '@/api/client'
 import { useBusinessId } from '@/auth/session'
 import { friendlyApiError } from '@/lib/friendlyApiError'
 import { currentPushEndpoint, enablePush, pushSupported } from '@/lib/push'
 import { recordingToWav } from '@/lib/wav'
 import { useLiveAlerts } from '@/realtime/useAlertWatcher'
 import { Button, Chip, toast } from '@/ui'
+import { PurchaseCard, type Card } from './PurchaseCard'
+import { VoiceStatus, type VoiceState } from './VoiceStatus'
 
 type AgentEvent =
+  | { type: 'card'; tool: string; card: Card }
   | { type: 'tool'; tool: string }
   | { type: 'text'; text: string }
   | { type: 'transcript'; text: string }
   | { type: 'audio'; mime: string; b64: string }
+  | { type: 'audio_failed' }
+  | { type: 'timing'; stt_ms: number; agent_ms: number; tts_ms: number }
   | { type: 'confirm'; tool: string; summary: string; confirm_token: string }
   | { type: 'done' }
 
 type Msg =
   | { id: number; role: 'user' | 'bot'; text: string; audio?: string }
-  | { id: number; role: 'confirm'; summary: string; token: string; state: 'open' | 'busy' | 'done' | 'failed' | 'cancelled' }
+  | { id: number; role: 'confirm'; summary: string; token: string; state: 'open' | 'busy' | 'done' | 'failed' | 'cancelled'; error?: string; anyway?: string }
+  | { id: number; role: 'card'; card: Card; dismissed?: boolean }
 
 
 const SUGGESTIONS = [
@@ -77,6 +83,10 @@ export default function AssistantPage() {
     return v === 'en' || v === 'ml' ? v : 'auto'
   })
   const [recording, setRecording] = useState(false)
+  const [speaking, setSpeaking] = useState(false)
+  const [level, setLevel] = useState<number[]>(() => Array(21).fill(0))
+  const [seconds, setSeconds] = useState(0)
+  const meterRef = useRef<{ raf: number; tick: number; ctx: AudioContext } | null>(null)
   const recRef = useRef<{ rec: MediaRecorder; stream: MediaStream; timer: number } | null>(null)
   const playing = useRef<HTMLAudioElement | null>(null)
   const nextId = useRef(1)
@@ -91,22 +101,63 @@ export default function AssistantPage() {
     if (recRef.current) { window.clearTimeout(recRef.current.timer); recRef.current.stream.getTracks().forEach((t) => t.stop()) }
     playing.current?.pause()
     window.speechSynthesis?.cancel()
+    stopMeter()
   }, [])
   const chooseLang = (l: Lang) => { setLang(l); localStorage.setItem(LANG_KEY, l) }
 
   /** Play the server's spoken answer; with none (voice not set up) fall back to the browser's own voice. */
-  const speak = (text: string, audio?: string) => {
+  const stopSpeaking = () => {
     playing.current?.pause()
     window.speechSynthesis?.cancel()
+    setSpeaking(false)
+  }
+  const speak = (text: string, audio?: string) => {
+    stopSpeaking()
     if (audio) {
       const a = new Audio(`data:audio/wav;base64,${audio}`)
       playing.current = a
-      void a.play().catch(() => toast.info('Tap the speaker icon to hear the answer.'))
+      a.onplaying = () => setSpeaking(true)
+      a.onended = a.onpause = a.onerror = () => { if (playing.current === a) setSpeaking(false) }
+      void a.play().catch(() => { setSpeaking(false); toast.info('Tap the speaker icon to hear the answer.') })
     } else if (window.speechSynthesis) {
       const u = new SpeechSynthesisUtterance(text)
       u.lang = hasMalayalam(text) ? 'ml-IN' : 'en-IN'
+      u.onstart = () => setSpeaking(true)
+      u.onend = u.onerror = () => setSpeaking(false)
       window.speechSynthesis.speak(u)
     }
+  }
+
+  /** Read the mic level locally (never sent anywhere) so the bars follow the user's real voice. */
+  const stopMeter = () => {
+    const m = meterRef.current
+    if (!m) return
+    cancelAnimationFrame(m.raf)
+    window.clearInterval(m.tick)
+    void m.ctx.close().catch(() => undefined)
+    meterRef.current = null
+    setLevel(Array(21).fill(0))
+  }
+  const startMeter = (stream: MediaStream) => {
+    try {
+      const ctx = new AudioContext()
+      const an = ctx.createAnalyser()
+      an.fftSize = 64
+      ctx.createMediaStreamSource(stream).connect(an)
+      const data = new Uint8Array(an.frequencyBinCount)
+      const started = Date.now()
+      let last = 0
+      const loop = (now: number) => {
+        if (now - last > 50 && !document.hidden) {
+          last = now
+          an.getByteFrequencyData(data)
+          setLevel(Array.from({ length: 21 }, (_, i) => (data[i % data.length] ?? 0) / 255))
+        }
+        if (meterRef.current) meterRef.current.raf = requestAnimationFrame(loop)
+      }
+      meterRef.current = { raf: requestAnimationFrame(loop), tick: window.setInterval(() => setSeconds(Math.floor((Date.now() - started) / 1000)), 500), ctx }
+      setSeconds(0)
+    } catch { /* no meter: the label still shows that it is listening */ }
   }
 
   /** The last few chat turns (text only) go with each message so the assistant remembers what it just asked. */
@@ -137,27 +188,35 @@ export default function AssistantPage() {
 
   /** One agent turn (typed or spoken): both stream the same NDJSON events. */
   const runTurn = async (path: string, body: unknown, spoken: boolean) => {
+    abortRef.current?.abort() // a new turn replaces one that is still waiting for its audio
     setBusy(true)
     setStatus(spoken ? 'Listening to your recording' : 'Thinking')
     const ctrl = new AbortController()
     abortRef.current = ctrl
     let lastBot = ''
+    /** The text is on screen: the mic and the box are free again while the voice reply is still being made. */
+    const unlock = () => { if (abortRef.current === ctrl) { setBusy(false); setStatus('') } }
     try {
       for await (const ev of apiStream<AgentEvent>(path, body, ctrl.signal)) {
         if (ev.type === 'tool') setStatus(TOOL_LABEL[ev.tool] ?? 'Working')
         else if (ev.type === 'transcript') { push({ role: 'user', text: ev.text }); setStatus('Thinking') }
-        else if (ev.type === 'text') { lastBot = ev.text; push({ role: 'bot', text: ev.text }) }
+        else if (ev.type === 'text') { lastBot = ev.text; push({ role: 'bot', text: ev.text }); unlock() }
         else if (ev.type === 'audio') {
           setMsgs((x) => { const i = x.map((m) => m.role).lastIndexOf('bot'); return i < 0 ? x : x.map((m, j) => (j === i && m.role === 'bot' ? { ...m, audio: ev.b64 } : m)) })
           speak(lastBot, ev.b64)
         }
-        else if (ev.type === 'confirm') push({ role: 'confirm', summary: ev.summary, token: ev.confirm_token, state: 'open' })
+        else if (ev.type === 'audio_failed') {
+          // The server could not make the voice: read the answer with the phone's own voice and say so.
+          toast.info("The assistant's voice is not available right now. Reading the answer with your phone's voice.")
+          if (lastBot) speak(lastBot)
+        }
+        else if (ev.type === 'card') { push({ role: 'card', card: ev.card }); unlock() }
+        else if (ev.type === 'confirm') { push({ role: 'confirm', summary: ev.summary, token: ev.confirm_token, state: 'open' }); unlock() }
       }
     } catch (e) {
       if (!ctrl.signal.aborted) push({ role: 'bot', text: friendlyApiError(e) })
     } finally {
-      setBusy(false)
-      setStatus('')
+      unlock()
     }
   }
 
@@ -167,6 +226,26 @@ export default function AssistantPage() {
     setText('')
     push({ role: 'user', text: message })
     await runTurn(bizPath(bid, '/agent/chat'), { message, history: historyRef.current }, false)
+  }
+
+  /** Copy a supplier's last purchase into a fresh card for today. No AI is involved. */
+  const [repeatFor, setRepeatFor] = useState('')
+  const repeatLast = async () => {
+    const supplier = repeatFor.trim()
+    if (!supplier || busy || !bid) return
+    setBusy(true)
+    setStatus('Finding the last purchase')
+    try {
+      const card = await api<Card>(bizPath(bid, '/agent/purchase-card/repeat'), { method: 'POST', body: { supplier } })
+      push({ role: 'user', text: `Repeat the last purchase from ${supplier}` })
+      push({ role: 'card', card })
+      setRepeatFor('')
+    } catch (e) {
+      push({ role: 'bot', text: friendlyApiError(e) })
+    } finally {
+      setBusy(false)
+      setStatus('')
+    }
   }
 
   const sendVoice = async (blob: Blob) => {
@@ -201,36 +280,40 @@ export default function AssistantPage() {
       toast.error('Microphone is blocked. Allow the microphone for this site, then try again.')
       return
     }
-    playing.current?.pause()
-    window.speechSynthesis?.cancel()
+    stopSpeaking()
     const chunks: Blob[] = []
     const rec = new MediaRecorder(stream)
     rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data) }
     rec.onstop = () => {
       stream.getTracks().forEach((t) => t.stop())
+      stopMeter()
       recRef.current = null
       setRecording(false)
       if (chunks.length) void sendVoice(new Blob(chunks, { type: rec.mimeType || 'audio/webm' }))
     }
     recRef.current = { rec, stream, timer: window.setTimeout(stopRecording, MAX_RECORD_MS) }
     rec.start()
+    startMeter(stream)
     setRecording(true)
   }
 
   const confirm = async (id: number, token: string) => {
-    const set = (state: 'open' | 'busy' | 'done' | 'failed' | 'cancelled') =>
-      setMsgs((x) => x.map((m) => (m.id === id && m.role === 'confirm' ? { ...m, state } : m)))
-    set('busy')
+    const patch = (p: Partial<Extract<Msg, { role: 'confirm' }>>) =>
+      setMsgs((x) => x.map((m) => (m.id === id && m.role === 'confirm' ? { ...m, ...p } : m)))
+    patch({ state: 'busy', error: undefined })
     try {
-      await api(bizPath(bid, '/agent/confirm'), { method: 'POST', body: { confirm_token: token } })
-      set('done')
-      push({ role: 'bot', text: 'Done. Saved.' })
+      const out = await api<{ result?: { note?: string } }>(bizPath(bid, '/agent/confirm'), { method: 'POST', body: { confirm_token: token } })
+      patch({ state: 'done' })
+      push({ role: 'bot', text: out?.result?.note ?? 'Done. Saved.' })
       void qc.invalidateQueries()
     } catch (e) {
-      set('failed')
-      toast.error(friendlyApiError(e))
+      // A failed save returns a fresh token, so Try again works; a duplicate also offers Save anyway.
+      const d = e instanceof ApiError && e.detail && typeof e.detail === 'object' ? (e.detail as { retry_token?: string; save_anyway_token?: string }) : null
+      patch({ state: 'failed', error: friendlyApiError(e), ...(d?.retry_token ? { token: d.retry_token } : {}), anyway: d?.save_anyway_token })
     }
   }
+
+  const voiceState: VoiceState = recording ? 'listening' : busy ? 'thinking' : speaking ? 'speaking' : 'idle'
 
   return (
     <div data-testid="assistant-page" className="flex h-[calc(100dvh-10rem)] min-h-96 flex-col md:h-[calc(100dvh-7rem)]">
@@ -290,16 +373,46 @@ export default function AssistantPage() {
                 {q}
               </button>
             ))}
+            <form
+              className="flex items-end gap-2"
+              onSubmit={(e) => { e.preventDefault(); void repeatLast() }}
+            >
+              <input
+                value={repeatFor}
+                onChange={(e) => setRepeatFor(e.target.value)}
+                placeholder="Supplier to repeat the last purchase for"
+                aria-label="Supplier for repeat purchase"
+                data-testid="assistant-repeat-supplier"
+                className="min-h-12 min-w-0 flex-1 rounded-lg border border-border bg-surface px-4 text-base text-text"
+              />
+              <Button type="submit" variant="secondary" disabled={busy || !repeatFor.trim()} data-testid="assistant-repeat" className="min-h-12">Repeat last purchase</Button>
+            </form>
           </div>
         )}
         {msgs.map((m) =>
-          m.role === 'confirm' ? (
+          m.role === 'card' ? (
+            m.dismissed ? (
+              <p key={m.id} className="px-1 text-sm font-semibold text-muted">Cancelled. Nothing was saved.</p>
+            ) : (
+              <PurchaseCard
+                key={m.id}
+                bid={bid}
+                initial={m.card}
+                onSaved={(note) => push({ role: 'bot', text: note })}
+                onDismiss={() => setMsgs((x) => x.map((y) => (y.id === m.id ? { ...y, dismissed: true } as Msg : y)))}
+              />
+            )
+          ) : m.role === 'confirm' ? (
             <div key={m.id} className="rounded-lg border border-primary bg-primary-soft p-4" data-testid="assistant-confirm">
               <p className="text-base font-semibold text-text">{m.summary}</p>
               <p className="pb-3 text-sm text-muted">Nothing changes until you confirm.</p>
+              {m.error && <p role="alert" className="pb-3 text-sm font-semibold text-error" data-testid="assistant-confirm-error">{m.error}</p>}
               {m.state === 'done' ? <p className="font-semibold text-primary">Confirmed</p> : m.state === 'cancelled' ? <p className="font-semibold text-muted">Cancelled. Nothing was changed.</p> : (
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
                   <Button variant="secondary" onClick={() => setMsgs((x) => x.map((y) => (y.id === m.id ? { ...y, state: 'cancelled' } as Msg : y)))} disabled={m.state === 'busy'} className="min-h-12 flex-1">Cancel</Button>
+                  {m.anyway && (
+                    <Button variant="secondary" onClick={() => void confirm(m.id, m.anyway as string)} disabled={m.state === 'busy'} className="min-h-12 flex-1">Save anyway</Button>
+                  )}
                   <Button onClick={() => void confirm(m.id, m.token)} disabled={m.state === 'busy'} className="min-h-12 flex-1">
                     {m.state === 'busy' ? 'Saving…' : m.state === 'failed' ? 'Try again' : 'Confirm'}
                   </Button>
@@ -315,8 +428,7 @@ export default function AssistantPage() {
             </div>
           ),
         )}
-        {recording && <p className="px-1 text-sm font-semibold text-error">Listening… tap the square to send</p>}
-        {busy && <p className="px-1 text-sm text-muted" data-testid="assistant-status">{status}…</p>}
+        <VoiceStatus state={voiceState} level={level} seconds={seconds} step={status} onStop={stopSpeaking} />
         <div ref={endRef} />
       </div>
 

@@ -9,21 +9,45 @@ an item is open to every member exactly like ``POST /catalog-items``.
 """
 from __future__ import annotations
 
+import difflib
 import re
 import uuid
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any
 
 from fastapi import HTTPException
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 
 from app.models import CatalogItem, ItemCategory, TradePurchase
 from app.models.contacts import Supplier
 from app.services.tool_registry import ToolContext, ToolError
 
 UNITS = ("kg", "box", "piece", "bag", "tin")
+WHOLE_UNITS = ("bag", "box", "tin", "piece")  # same rule as the manual purchase form
 MAX_LINES = 30
+_UNIT_ALIASES = {
+    "kg": "kg", "kgs": "kg", "kilo": "kg", "kilos": "kg", "kilogram": "kg", "kilograms": "kg",
+    "bag": "bag", "bags": "bag", "sack": "bag", "sacks": "bag",
+    "box": "box", "boxes": "box", "tin": "tin", "tins": "tin",
+    "piece": "piece", "pieces": "piece", "pc": "piece", "pcs": "piece",
+}
+ODD_DATE_AHEAD_DAYS = 7
+ODD_DATE_BEHIND_DAYS = 365
+
+
+def _unit_of(v: Any) -> str:
+    s = str(v or "").strip().lower().rstrip(".")
+    return _UNIT_ALIASES.get(s, s)
+
+
+def _basis_of(v: Any) -> str | None:
+    s = re.sub(r"[\s_-]+", " ", str(v or "").strip().lower())
+    if not s:
+        return None
+    if "kg" in s or "kilo" in s:
+        return "per_kg"
+    return "per_unit"
 
 
 def _bid(ctx: ToolContext) -> uuid.UUID:
@@ -41,10 +65,20 @@ def _inr(v: float) -> str:
 def _num(v: Any, name: str) -> float:
     if isinstance(v, bool):
         raise ToolError("bad_argument", name)
+    if isinstance(v, str):
+        v = re.sub(r"(?i)rs\.?|inr|₹|,|\s", "", v)
     try:
         return float(v)
     except (TypeError, ValueError) as e:
         raise ToolError("bad_argument", name) from e
+
+
+async def _not_found(ctx: ToolContext, model: Any, kind: str, ref: str, *where: Any) -> ToolError:
+    names = (await ctx.db.execute(select(model.name).where(*where).limit(2000))).scalars().all()
+    close = difflib.get_close_matches(ref.strip().lower(), [n.lower() for n in names], n=3, cutoff=0.6)
+    by_lower = {n.lower(): n for n in names}
+    hint = f" Did you mean: {'; '.join(by_lower[c] for c in close)}? Ask the user." if close else " Ask the user for the exact name."
+    return ToolError(f"{kind}_not_found", f"No {kind} matches '{ref}'.{hint}")
 
 
 def _pick(rows: list[Any], ref: str, kind: str, label) -> Any:
@@ -76,6 +110,8 @@ async def resolve_item(ctx: ToolContext, ref: str) -> CatalogItem:
     for w in _words(ref):
         q = q.where(CatalogItem.name.ilike(f"%{w}%"))
     rows = (await ctx.db.execute(q.order_by(func.length(CatalogItem.name), CatalogItem.name).limit(8))).scalars().all()
+    if not rows:
+        raise await _not_found(ctx, CatalogItem, "item", ref, *base)
     return _pick(list(rows), ref, "item", lambda r: r.name)
 
 
@@ -87,7 +123,25 @@ async def resolve_supplier(ctx: ToolContext, ref: str) -> Supplier:
     for w in _words(ref):
         q = q.where(Supplier.name.ilike(f"%{w}%"))
     rows = (await ctx.db.execute(q.order_by(func.length(Supplier.name), Supplier.name).limit(8))).scalars().all()
+    if not rows:
+        raise await _not_found(ctx, Supplier, "supplier", ref, Supplier.business_id == _bid(ctx))
     return _pick(list(rows), ref, "supplier", lambda r: r.name)
+
+
+def _norm(text: str) -> str:
+    return re.sub(r"\s+", " ", (text or "").strip()).lower()
+
+
+def _must_be_exact(row: Any, ref: str, kind: str) -> Any:
+    """Money records never take a near match silently: 'rice' must not become 'RICE FLOUR'."""
+    try:
+        uuid.UUID(ref.strip())
+        return row
+    except ValueError:
+        pass
+    if _norm(row.name) != _norm(ref):
+        raise ToolError(f"confirm_{kind}", f"'{ref}' is not an exact {kind} name. The closest is '{row.name}'. Ask the user whether they mean '{row.name}', then use that exact name.")
+    return row
 
 
 async def _categories(ctx: ToolContext) -> list[ItemCategory]:
@@ -235,80 +289,213 @@ async def run_create_item(ctx: ToolContext, args: dict[str, Any]) -> Any:
 
 # ---------------------------------------------------------------- create purchase
 
+def _fallback_rate(item: CatalogItem, unit: str, kg: float) -> float | None:
+    """The item's saved rate, converted to the unit asked for. None when it cannot be converted safely
+    (a bag rate must never be reused as a kg rate)."""
+    price = float(item.default_landing_cost or item.last_purchase_price or 0)
+    if price <= 0:
+        return None
+    base = _unit_of(item.default_purchase_unit or item.default_unit)
+    if unit == base:
+        return price
+    if unit == "kg" and base == "bag" and kg > 0:
+        return price / kg
+    if unit == "bag" and base == "kg" and kg > 0:
+        return price * kg
+    return None
+
+
+async def _purchase_line(ctx: ToolContext, i: int, ln: Any, seen: set, gst_inclusive: bool) -> dict[str, Any]:
+    from app.services.purchase_line_unit_validation import validate_purchase_line_unit
+
+    if not isinstance(ln, dict) or not ln.get("item"):
+        raise ToolError("bad_argument", f"line {i}: each line needs item, qty and rate")
+    ref = str(ln["item"])
+    item = _must_be_exact(await resolve_item(ctx, ref), ref, "item")
+    label = item.name
+    qty = _num(ln.get("qty"), f"line {i} qty")
+    unit = _unit_of(ln.get("unit") or item.default_purchase_unit or item.default_unit)
+    if qty <= 0 or unit not in UNITS:
+        raise ToolError("bad_argument", f"{label}: need a quantity above 0 and a unit from {', '.join(UNITS)}")
+    if unit in WHOLE_UNITS and qty != int(qty):
+        raise ToolError("bad_argument", f"{label}: the quantity must be a whole number of {unit}s ({qty:g} is not allowed). Ask the user.")
+    if (item.id, unit) in seen:
+        raise ToolError("bad_argument", f"{label} is listed twice in {unit}. Put it on one line with the total quantity.")
+    seen.add((item.id, unit))
+    msg = validate_purchase_line_unit(item, unit)
+    if msg:
+        raise ToolError("bad_unit", msg)
+    kg = float(item.default_kg_per_bag or 0)
+    basis = _basis_of(ln.get("rate_basis"))
+    source = "stated"
+    if ln.get("rate") in (None, ""):
+        rate = _fallback_rate(item, unit, kg)
+        if rate is None:
+            raise ToolError("rate_missing", f"{label}: what is the rate per {unit}? Ask the user.")
+        basis, source = "per_unit", "saved rate"
+    else:
+        rate = _num(ln["rate"], f"line {i} rate")
+        if rate <= 0:
+            raise ToolError("rate_missing", f"{label}: the rate must be above 0. Ask the user.")
+        if unit == "bag" and basis is None:
+            raise ToolError("rate_basis_missing", f"{label}: is the rate {_inr(rate)} per bag or per kg? Ask the user and send rate_basis.")
+    R = Decimal(str(rate))
+    row: dict[str, Any] = {"catalog_item_id": str(item.id), "item_name": label, "qty": qty, "unit": unit, "rate_source": source}
+    if unit == "bag" and basis == "per_kg":
+        if kg <= 0:
+            raise ToolError("kg_per_bag_missing", f"{label}: how many kg is one bag? Ask the user.")
+        row.update(landing_cost=float(round(R * Decimal(str(kg)), 4)), kg_per_unit=kg, landing_cost_per_kg=float(R), rate_basis="per kg")
+    elif unit == "bag":
+        row.update(landing_cost=float(R), rate_basis="per bag")
+        if kg > 0:
+            row.update(kg_per_unit=kg, landing_cost_per_kg=round(float(R) / kg, 4))
+    else:
+        row.update(landing_cost=float(R), rate_basis=f"per {unit}")
+    tax = float(item.tax_percent or 0)
+    if tax > 0:
+        row.update(tax_percent=tax, tax_mode="inclusive" if gst_inclusive else "exclusive")
+    if item.hsn_code:
+        row["hsn_code"] = item.hsn_code
+    return row
+
+
+def _combine(problems: list[ToolError]) -> ToolError:
+    if len(problems) == 1:
+        return problems[0]
+    parts = " ".join(f"{n}) {str(e)}" for n, e in enumerate(problems, 1))
+    return ToolError("needs_details", f"Several things are missing or wrong. Ask the user about ALL of them in one message: {parts}")
+
+
 async def prepare_purchase(ctx: ToolContext, args: dict[str, Any]) -> dict[str, Any]:
     from pydantic import ValidationError
 
-    from app.schemas.trade_purchases import TradePurchaseCreateRequest
+    from app.models.agent_pending_action import AgentPendingAction
+    from app.services.business_time import business_today
+    from app.services.trade_preview_service import build_trade_purchase_preview, build_trade_purchase_validate
 
-    supplier = await resolve_supplier(ctx, str(args["supplier"]))
+    problems: list[ToolError] = []
+    supplier = None
+    try:
+        sref = str(args["supplier"])
+        supplier = _must_be_exact(await resolve_supplier(ctx, sref), sref, "supplier")
+    except ToolError as e:
+        problems.append(e)
     raw = args["lines"]
     if not raw or len(raw) > MAX_LINES:
         raise ToolError("bad_argument", f"lines: send between 1 and {MAX_LINES} lines")
+    today = business_today()
     try:
         d = date.fromisoformat(str(args.get("purchase_date") or "")) if args.get("purchase_date") else None
     except ValueError as e:
         raise ToolError("bad_argument", "purchase_date must be YYYY-MM-DD") from e
-    from app.services.business_time import business_today
-
-    d = d or business_today()
+    d = d or today
+    if not args.get("confirm_date") and (d > today + timedelta(days=ODD_DATE_AHEAD_DAYS) or d < today - timedelta(days=ODD_DATE_BEHIND_DAYS)):
+        problems.append(ToolError("odd_date", f"{d.isoformat()} is far from today ({today.isoformat()}). Ask the user to confirm this date, then send confirm_date=true."))
+    gst_inclusive = bool(args.get("gst_inclusive"))
     lines: list[dict[str, Any]] = []
+    seen: set = set()
     for i, ln in enumerate(raw, 1):
-        if not isinstance(ln, dict) or not ln.get("item"):
-            raise ToolError("bad_argument", f"line {i}: each line needs item, qty and rate")
-        item = await resolve_item(ctx, str(ln["item"]))
-        qty = _num(ln.get("qty"), f"line {i} qty")
-        unit = str(ln.get("unit") or item.default_purchase_unit or item.default_unit or "").strip().lower()
-        if qty <= 0 or unit not in UNITS:
-            raise ToolError("bad_argument", f"line {i} ({item.name}): need qty above 0 and a unit from {', '.join(UNITS)}")
-        rate = _num(ln["rate"], f"line {i} rate") if ln.get("rate") not in (None, "") else 0.0
-        if rate <= 0:
-            rate = float(item.default_landing_cost or item.last_purchase_price or 0)
-        if rate <= 0:
-            raise ToolError("rate_missing", f"What is the rate per {unit} for {item.name}? Ask the user.")
-        row: dict[str, Any] = {"catalog_item_id": str(item.id), "item_name": item.name, "qty": qty, "unit": unit, "landing_cost": rate}
-        kg = float(item.default_kg_per_bag or 0)
-        if unit == "bag" and kg > 0:
-            row["kg_per_unit"] = kg
-            row["landing_cost_per_kg"] = round(rate / kg, 4)
-        lines.append(row)
-    out = {
+        try:
+            lines.append(await _purchase_line(ctx, i, ln, seen, gst_inclusive))
+        except ToolError as e:
+            problems.append(e)
+    if problems:
+        raise _combine(problems)
+    out: dict[str, Any] = {
         "supplier_id": str(supplier.id),
         "supplier_name": supplier.name,
         "purchase_date": d.isoformat(),
         "lines": lines,
-        "total_estimate": round(sum(x["qty"] * x["landing_cost"] for x in lines), 2),
         "request_id": uuid.uuid4().hex,
     }
     if args.get("invoice_number"):
         out["invoice_number"] = str(args["invoice_number"])[:64]
-    try:  # catch schema problems now, not after the user taps Confirm
-        _purchase_body(out)
+    if args.get("allow_duplicate"):
+        out["allow_duplicate"] = True
+    try:  # the real total comes from the same code the purchase form uses, and schema problems show now, not after Confirm
+        body = _purchase_body(out)
+        check = build_trade_purchase_validate(body)
+        if not check.ok:
+            e0 = (check.errors or [{}])[0]
+            raise ToolError("invalid_purchase", str(e0.get("msg") or e0.get("message") or e0)[:300])
+        out["total_estimate"] = float(build_trade_purchase_preview(body).total_amount)
     except ValidationError as e:
         msg = e.errors()[0]
         raise ToolError("invalid_purchase", f"{'.'.join(str(p) for p in msg['loc'])}: {msg['msg']}") from e
+    # A corrected card replaces the older one: only one purchase card per user can be confirmed.
+    await ctx.db.execute(
+        delete(AgentPendingAction).where(
+            AgentPendingAction.business_id == _bid(ctx),
+            AgentPendingAction.user_id == uuid.UUID(ctx.user_id),
+            AgentPendingAction.tool == "create_purchase",
+        )
+    )
     return out
+
+
+_DISPLAY_ONLY = ("rate_basis", "rate_source")
 
 
 def _purchase_body(a: dict[str, Any]):
     from app.schemas.trade_purchases import TradePurchaseCreateRequest
 
     def line(x: dict[str, Any]) -> dict[str, Any]:  # money fields are strings: the schema rejects floats
-        out = {k: str(v) if k in ("qty", "landing_cost", "kg_per_unit", "landing_cost_per_kg") else v for k, v in x.items()}
+        out = {
+            k: str(v) if k in ("qty", "landing_cost", "kg_per_unit", "landing_cost_per_kg", "tax_percent") else v
+            for k, v in x.items()
+            if k not in _DISPLAY_ONLY
+        }
         out["qty"] = str(Decimal(str(x["qty"])))
         return out
 
+    t = a.get("terms") or {}  # broker and payment terms, filled by the purchase card
+    extra: dict[str, Any] = {}
+    if t.get("broker_id"):
+        extra["broker_id"] = uuid.UUID(str(t["broker_id"]))
+    for k in ("payment_days", "discount", "commission_percent", "commission_money", "freight_amount", "freight_type"):
+        if t.get(k) not in (None, ""):
+            extra[k] = str(t[k]) if k in ("discount", "commission_percent", "commission_money", "freight_amount") else t[k]
+    if t.get("commission_mode") and ("commission_percent" in extra or "commission_money" in extra):
+        extra["commission_mode"] = t["commission_mode"]
     return TradePurchaseCreateRequest(
         purchase_date=a["purchase_date"],
         supplier_id=uuid.UUID(a["supplier_id"]),
         invoice_number=a.get("invoice_number"),
+        force_duplicate=bool(a.get("allow_duplicate")),
         lines=[line(x) for x in a["lines"]],
+        **extra,
     )
 
 
 def summarize_purchase(a: dict[str, Any]) -> str:
-    rows = "; ".join(f"{x['qty']:g} {x['unit']} {x['item_name']} @ {_inr(x['landing_cost'])}" for x in a["lines"])
+    def row(x: dict[str, Any]) -> str:
+        basis = x.get("rate_basis") or f"per {x['unit']}"
+        extra = ""
+        bag_per_kg = x["unit"] == "bag" and x.get("rate_basis") == "per kg"
+        if bag_per_kg and x.get("kg_per_unit"):
+            extra = f" ({_inr(x['landing_cost'])} per bag of {x['kg_per_unit']:g} kg)"
+        elif x["unit"] == "bag" and x.get("rate_basis") == "per bag" and x.get("landing_cost_per_kg"):
+            extra = f" (about {_inr(x['landing_cost_per_kg'])} per kg)"
+        gst = f", GST {x['tax_percent']:g}% {'included' if x.get('tax_mode') == 'inclusive' else 'extra'}" if x.get("tax_percent") else ""
+        rate = _inr(x["landing_cost_per_kg"] if bag_per_kg else x["landing_cost"])
+        saved = " (saved rate)" if x.get("rate_source") == "saved rate" else ""
+        return f"{x['qty']:g} {x['unit']} {x['item_name']} @ {rate} {basis}{extra}{saved}{gst}"
+
     inv = f", invoice {a['invoice_number']}" if a.get("invoice_number") else ""
-    return f"Save a purchase from {a['supplier_name']} dated {a['purchase_date']}{inv}: {rows}. Total about {_inr(a['total_estimate'])}."
+    dup = " Saving even if a similar purchase exists." if a.get("allow_duplicate") else ""
+    return (
+        f"Save a purchase from {a['supplier_name']} dated {a['purchase_date']}{inv}: {'; '.join(row(x) for x in a['lines'])}. "
+        f"Total {_inr(a['total_estimate'])}.{dup} Stock changes only after the delivery is verified and added to stock."
+    )
+
+
+def _detail_text(d: Any) -> str:
+    if isinstance(d, dict):
+        return str(d.get("message") or d.get("detail") or d)[:300]
+    if isinstance(d, list) and d:
+        first = d[0]
+        return str(first.get("msg") if isinstance(first, dict) else first)[:300]
+    return str(d)[:300]
 
 
 async def run_create_purchase(ctx: ToolContext, args: dict[str, Any]) -> Any:
@@ -320,10 +507,17 @@ async def run_create_purchase(ctx: ToolContext, args: dict[str, Any]) -> Any:
         )
     except HTTPException as e:
         d = e.detail
-        if e.status_code == 409 and isinstance(d, dict):
-            raise ToolError("duplicate_purchase", f"{d.get('message')} Existing: {d.get('existing_human_id')}. Ask the user to open the app if they still want another.") from e
-        raise ToolError("purchase_failed", d.get("message") if isinstance(d, dict) and d.get("message") else str(d)[:300]) from e
-    return {"id": str(out.id), "human_id": out.human_id, "total_amount": float(out.total_amount or 0)}
+        if e.status_code == 409 and isinstance(d, dict) and d.get("code") != "purchase_in_progress":
+            raise ToolError("duplicate_purchase", f"A similar purchase already exists ({d.get('existing_human_id')}). {d.get('message') or ''}".strip()) from e
+        if e.status_code == 409:
+            raise ToolError("purchase_in_progress", "This purchase is already being saved. Wait a moment and check the purchase list.") from e
+        raise ToolError("purchase_failed", _detail_text(d)) from e
+    return {
+        "id": str(out.id),
+        "human_id": out.human_id,
+        "total_amount": float(out.total_amount or 0),
+        "note": "Saved. Stock changes only after the delivery is verified and added to stock.",
+    }
 
 
 # ---------------------------------------------------------------- reads

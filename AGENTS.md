@@ -211,3 +211,110 @@ Wizard flow checked at 320/393/430: supplier dropdown, validation error, filled 
 axe (wcag2a+aa, 12 owner routes, phone): 0 violations except `/stock` nested-interactive (row `<button>` contains the Order `role=button`; needs the row split into sibling controls — open).
 Open: item detail, login desktop layout, staff Home duplicate header, "Coming soon" pages (assistant, credentials, help), `/operations/checklist` backend IntegrityError on SQLite (staff_checklist_templates unique) seen in e2e logs, nothing verified on a real phone.
 Round 2b (local): Stock row split into a row container plus separate Open/Order controls (axe: 0 violations on 8 routes, phone + desktop); supplier/broker stat numbers no longer wrap; login gets mint wash and roomier card. Merge note: `origin/Surag` (sales, assistant, catalog tidy) merges with main with one conflict, `web/src/shell/AppShell.tsx` (new shell vs his FAB/alert watcher edits).
+
+## AI assistant spec (2026-12-20, from "Harisree AI assistant: purchase entry and voice report", 12 pages, by Anandu)
+Status: audit only, nothing built. Phase 4 above ("AI chat, voice") is replaced by the phases below. Files named here are in the backend and web already (`backend/app/services/agent_actions.py`, `agent_loop.py`, `llm_intent.py`, `voice_turn.py`, `routers/agent_tools.py`, `web/src/features/assistant/AssistantPage.tsx`). Audit result: 53 existing AI/voice/scan tests pass, and none covers the defects below. Not tested by the audit: live site, real phone, real provider speed.
+
+### Rules (apply to every assistant action)
+1. **The AI never saves.** It fills a card. A person taps Save. Voice never saves money records by itself.
+2. **One AI call per request.** It returns only: supplier, items, quantity, unit, rate, rate basis, optional date, invoice number, broker/terms words. It does **not** compute totals, GST or IDs.
+3. **Normal code does the rest** and reuses the manual wizard's path (same rules, server totals, duplicate check). The bill-photo page already passes lines into the wizard; the assistant uses that same route. No second rule set. The backend is the source of truth for money (CLAUDE.md hard rule).
+4. **Ask only for "Must have".** List every missing field in one question, show final values on one card, highlight missing/doubtful fields together. Never ask one at a time.
+5. **Last rate**: when known, show it with its date so the user can accept or change it.
+6. **Result message** after a purchase must say stock does not change until delivery is verified and committed (today it says only "Done. Saved.").
+7. **Permissions**: the roles in the tables below, enforced by the backend. The UI hides actions the user's role cannot do.
+
+### Purchase fields: required behaviour
+Ask only: supplier, item, quantity, rate. Everything else is filled and editable on the card.
+| Field | Behaviour |
+|---|---|
+| Supplier, item | Required. Match against the catalog; suggest close names (typos, Malayalam script, "rice" vs only RICE FLOUR must be asked, not auto-picked) |
+| Quantity | Above 0. Whole number for bag, box, tin, piece (reject 2.5 bags, same as the form) |
+| Unit | Check against the item **before** the card opens. Accept aliases: bags, sack, kgs, pcs |
+| Rate | Required. Always carry and show the **basis** (per kg or per bag). Accept "2,100", "₹2100". A kg quantity must never take a bag rate |
+| Kg per bag | From the catalog; ask only when missing |
+| Date | Give the AI today's date. Warn on odd dates (for example a date far in the future). Default today |
+| GST %, HSN | Fill from the catalog and show on the card. GST must be in the total |
+| Broker, commission, payment days, freight, discount | Fill from the last purchase, editable |
+| Invoice number | Keep |
+| Selling rate, line discount, line tax | Accept, or tell the user it was not used. Never ignore silently |
+Checks before the card opens: same item and unit only once; unit allowed for the item; box item not entered as pieces; kg per bag present for bags; duplicate within 24 hours offers "Save anyway" as the manual form does.
+Totals test cases (AI and manual must give identical totals): 50 bags at ₹42/kg (bag = 50 kg) = ₹1,05,000; 100 kg with no rate = ₹4,200 at the kg rate, never the ₹2,100 bag rate; 10 bags at ₹2,100 + 5% GST = ₹22,050; ₹21,000 GST-inclusive stays ₹21,000.
+Confirm handling: a correction cancels the older card (50 → 60 bags must never save twice); a failed Confirm shows a plain message and a working Retry (the approval must survive a failure); a refresh restores the pending card (backend holds it 5 minutes, no screen shows it today).
+
+### Manual-form bugs found by the same audit (fix with Phase 1)
+- "Incl GST" button never sends its choice, so GST is added on top (₹21,000 becomes ₹22,050). Files: `web/src/features/purchase/domain/purchaseDraft.ts`, `wizard/ItemEntrySheet.tsx`.
+- A taxed kg/bag item with no HSN is stuck: the form demands HSN but has no field. Add an HSN input to the item sheet.
+
+### Actions
+Payment modes: cash, upi, card, bank, credit. Staff = default staff role and above.
+| Action | Must have | Optional / app-filled | Check before Save | Who | Status |
+|---|---|---|---|---|---|
+| Create purchase | Supplier; per line: item, qty, rate | Date, unit, kg/bag, GST, HSN, broker, terms, invoice | Rules above | Staff+ | Partly |
+| Add/remove stock | Item, qty, add/remove | Reason | Not zero; not below 0; stock unchanged since card opened | Staff+ | Works |
+| Record count | Item, counted qty | Notes | 0 or more; does not change system stock | Staff+ | Works |
+| Create item | Name, unit, category; kg/bag if unit is bag | HSN, GST, rates, supplier, barcode | Name unused; unit in kg/box/piece/bag/tin; kg/bag may come from a name like SUGAR 50KG | Staff+ | Works (needs category) |
+| Create sale | Per line: item, qty, rate if no selling rate | Customer, discount, paid, mode, GST | Enough stock; discount ≤ bill; paid ≤ total | Staff+ | Works |
+| Customer payment | Bill number, amount | Mode | > 0 and ≤ balance; bill not void | Staff+ | Works |
+| Mark purchase arrived | Purchase number | Truck, driver contact, notes | Status pending/dispatched/in transit, not cancelled | Staff+ | Partly: fails with a number like PUR-2026-0003, works with the internal ID |
+| Stock lookup | Item | none | Show close names when no exact match | Everyone | Partly: word order matters |
+| Purchase or sales total | From, to date | none | End ≥ start; 1 year at most | Manager+ | Works |
+| Low stock, recent purchases, sales, deliveries | nothing | How many | none | Everyone | Works |
+| Verify delivery | Purchase number; received qty for every line | Damaged, return, notes | Purchase arrived; no line left out; show short quantity | Staff+ | Build |
+| Add delivery to stock | Purchase number | none | Delivery verified; every item has a stock unit | Manager+ | Build |
+| Pay supplier / mark paid | Purchase number, amount | Paid date; mark paid = full balance | > 0 and ≤ balance; not draft/cancelled | Manager+ | Build |
+| Edit purchase | Purchase number, field, new value | Others unchanged | Same checks as new; blocked after stock added | Manager+ | Build |
+| Cancel purchase | Purchase number | Reason | Warn that added stock is taken back | Manager+ | Build |
+| Create supplier | Name, place | Phone, GST no, address | Name unused; phone 10–15 digits; valid GST no (form requires place, follow the form) | Manager+ | Build |
+| Create broker | Name | Phone, place, commission, payment days | Commission type percent or flat; not negative | Manager+ | Build |
+| Damage report | Purchase number, item, damaged qty, reason | Photo, unit, notes | > 0; reasons: torn bag, wet damage, wrong item, short weight, other | Staff+ | Build |
+| Approve MCP proposals (Claude/GPT/Gemini) | — | — | Backend ready, no screen | Owner/admin | Build screen |
+
+### Backend gaps to close before building the "Build" actions
+Each changes backend behaviour, so each needs the user's approval first (CLAUDE.md: no contract/schema change without it).
+| Gap | Seen in test | Proposed fix |
+|---|---|---|
+| Supplier payment replaces the old total | ₹1,000 then ₹300 → paid ₹300 | Add to the old amount |
+| Overpayment cut silently | ₹4,000 on ₹1,000 saved as ₹1,000, no message | Reject with a message |
+| Delivery verified with no lines | 10 boxes entered stock with nothing received | Require a line per item |
+| Damaged qty still enters stock | Ordered 20, received 18, damaged 3 → stock +18 | **Decision for the client**: should received mean good stock only (+15)? |
+| Cancel stores no reason | API has no field | Additive Alembic migration (needs approval) |
+| Rate basis not in the AI path | No per-kg field on the AI line | Add `rate_basis` to the AI draft contract (additive) |
+
+### Voice requirements
+Cause of slow replies, in order of likely impact: (1) audio made only after the whole answer, as one file; (2) 2–4 sequential AI calls for a data question; (3) old Starlette (0.41.3) holds even the text until the end, and `backend/requirements.txt` does not pin it (confirmed: only `fastapi>=0.115`); (4) record → WAV → upload → transcribe (WAV is about 8× compressed); (5) timeouts up to about 14 minutes and no memory of a dead provider; (6) route Vercel → Tailscale → office server → provider; (7) mic locked until audio is ready.
+- Already tested fix: add `Content-Encoding: identity` to chat and voice responses (text at 3.9 s, was 8.9 s).
+- Pin Starlette (the audit found 1.11.2 fine). Short timeouts; skip a provider that just failed; a dead provider must cost under 5 s.
+- Text must always arrive before audio. Unlock the mic when the text arrives. If audio fails, show a message and fall back to the phone's own voice.
+- Replace dead voice models: `gemini-2.5-flash-preview-tts` stops 30 Jan 2027 per Google; Sarvam `bulbul:v2` is rejected by Sarvam. Purchase cards need a short spoken summary (today they are silent).
+- A voice key saved in owner Settings must turn voice on (chat reads it, voice reads only server env today).
+- Phase 4 targets: stream audio as it is made, send compressed audio, answer stock/low-stock questions without a second AI call; first sound in 2–3 s.
+
+### Live voice chat: interaction rules (2026-12-20)
+The assistant is a push-to-talk voice chat. The screen must always show which of four states it is in, so the user never wonders whether it heard them.
+| State | Shown | Rules |
+|---|---|---|
+| Idle | Still mic button | Mic is enabled. Never locked while only audio is pending. |
+| Listening | Live bars that move with the user's real voice level, a timer, "Listening… tap the square to send" | Max 30 s then stops by itself. Asks for the mic only on tap. Starting to listen stops any reply that is playing. |
+| Thinking | Three pulsing dots with the step name ("Listening to your recording", "Preparing the purchase") | Text arrives before audio; mic unlocks as soon as the text is on screen. |
+| Speaking | Moving bars on the reply, with a Stop button | Tapping Stop or the mic ends it at once. If the server voice fails, the phone's voice speaks and the same animation shows. |
+- Guidelines: touch targets 48 px or more; state is also announced as text for screen readers (`role="status"`, polite); colour is never the only signal; with "reduce motion" on, the bars and dots are replaced by a still icon and the words; the animation uses only `transform` and `opacity` and stops when the tab is hidden or the page is left; the mic level is read locally and the audio is never sent anywhere for the animation.
+- The animation shows the state of the real work (mic level, request running, audio playing). It is never a fake timer.
+- Out of scope until Phase D is measured: hands-free listening, interrupting the reply by speaking, streamed audio.
+
+### Phases (do 1 and 2 first; live two-way voice waits until Phase 4 is measured)
+| Phase | Work | Done when |
+|---|---|---|
+| A. Stop wrong data | Rate basis, GST, date, whole bags, unit check before the card, cancel old card, clear errors, working retry, Save anyway, Incl GST + HSN form bugs | AI and manual totals match for the same purchase; every edge case above has a test |
+| B. Quick voice wins | Time each step, Content-Encoding fix, pin libraries, replace voice models, short timeouts, skip failed provider, unlock mic on text, phone-voice fallback | Text before audio; dead provider < 5 s |
+| C. One purchase card | One-call reader, close-name matching, unit and Malayalam word list, autofill terms, editable card, **Repeat last purchase** per supplier (no AI) | One-item purchase = 3 taps (mic, stop, Save) |
+| D. Fast voice | Streaming audio, compressed upload, no second AI call for stock questions | First sound in 2–3 s |
+| E. Missing actions | The "Build" rows above, MCP approval screen | Each action has a test from proposal to saved result |
+
+### Do before starting (in this order)
+- [ ] 1. User approves this spec, and answers the damaged-stock question and the backend-gap fixes above.
+- [ ] 2. Live server checks: installed Starlette version; which voice key is set (Gemini or Sarvam); real per-step timings over 20 voice questions (baseline for Phase D). Needs the client's server, cannot be done on this PC.
+- [ ] 3. Confirm `ENABLE_AI` / `ENABLE_VOICE` flags and provider keys exist for the tests (Phase 4 here was never run: no keys).
+- [ ] 4. Write the failing tests first: totals cases, every edge-case row, double-Confirm, failed-Confirm retry, per-role 403 for each action.
+- [ ] 5. Then Phase A in `agent_actions.py` / `agent_loop.py` / `routers/agent_tools.py`, with the two manual-form fixes alongside it.
+- Rule of the checklist still applies: a row is ticked only with an e2e test passing against the running API.

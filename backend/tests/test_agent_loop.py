@@ -147,3 +147,21 @@ def test_history_is_passed_to_the_planner_before_the_new_message():
 
     asyncio.run(run())
     assert [m["content"] for m in seen["m"]] == ["add 20 pieces", "which item?", "the 1KG one"]
+
+
+def test_planner_prompt_tells_the_model_today_and_how_to_read_the_rate_basis():
+    import asyncio
+
+    from app.services.agent_loop import build_json_planner
+
+    seen: list[str] = []
+
+    async def call(prompt):
+        seen.append(prompt)
+        return {"text": "ok"}
+
+    asyncio.run(build_json_planner(call)([{"role": "user", "content": "hi"}], []))
+    p = seen[0]
+    assert "Today is" in p
+    assert "rate_basis" in p and "per_kg" in p and "per_bag" in p
+    assert "ask only when" in p

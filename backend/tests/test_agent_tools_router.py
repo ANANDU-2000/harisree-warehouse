@@ -253,12 +253,12 @@ def test_voice_endpoint_not_configured_and_with_fakes(monkeypatch):
     async def fake_planner(db, business_id):
         return planner
 
-    monkeypatch.setattr(agent_tools, "get_voice_clients", lambda: (Stt(), Tts()))
+    monkeypatch.setattr(agent_tools, "get_voice_clients", lambda *a, **k: (Stt(), Tts()))
     monkeypatch.setattr(agent_tools, "get_planner", fake_planner)
     before = client.get(f"/v1/businesses/{bid}/stock/physical-counts/recent", headers=owner_h).json()
     r = client.post(url, headers=owner_h, files=files)
     ev = [json.loads(x) for x in r.text.splitlines() if x.strip()]
-    assert [e["type"] for e in ev] == ["transcript", "confirm", "done"]
+    assert [e["type"] for e in ev] == ["transcript", "confirm", "timing", "done"]
     assert len(client.get(f"/v1/businesses/{bid}/stock/physical-counts/recent", headers=owner_h).json()) == len(before)
     other_h, _ = _owner_and_business()
     assert client.post(url, headers=other_h, files=files).status_code == 403

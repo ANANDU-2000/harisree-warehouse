@@ -1,0 +1,117 @@
+import { expect, test } from './fixtures'
+import { call, createSupplierAndItem, seed, type Seeded } from './seed'
+
+let s: Seeded
+let supplier: string
+let item: string
+
+test.beforeAll(async () => {
+  s = await seed()
+  const tag = Math.random().toString(36).slice(2, 6).toUpperCase()
+  supplier = `ASSTCO ${tag}`
+  item = (await createSupplierAndItem(s, supplier, `ASSTITEM ${tag} 50KG`)).itemName
+})
+
+const propose = (args: Record<string, unknown>) =>
+  call<{ confirm_token: string; summary: string }>(`/v1/businesses/${s.businessId}/agent/tools/create_purchase/call`, {
+    method: 'POST', token: s.owner.access, body: JSON.stringify({ args }),
+  })
+
+async function chatReturns(page: import('@playwright/test').Page, p: { confirm_token: string; summary: string }) {
+  await page.route('**/agent/chat', (r) =>
+    r.fulfill({
+      status: 200,
+      contentType: 'application/x-ndjson',
+      body: [{ type: 'confirm', tool: 'create_purchase', summary: p.summary, confirm_token: p.confirm_token }, { type: 'done' }].map((e) => JSON.stringify(e)).join('\n') + '\n',
+    }),
+  )
+  await page.addInitScript((t) => localStorage.setItem('hx.refresh', t), s.owner.refresh)
+  await page.goto('/assistant')
+  await page.getByRole('textbox', { name: 'Message' }).fill('buy sugar')
+  await page.getByRole('button', { name: /send/i }).click()
+  await expect(page.getByTestId('assistant-confirm')).toBeVisible()
+}
+
+test('per-kg purchase card shows the real total, saves once, and says stock is not added yet', async ({ page }) => {
+  const p = await propose({ supplier, lines: [{ item, qty: 50, unit: 'bag', rate: 42, rate_basis: 'per_kg' }] })
+  expect(p.summary).toContain('per kg')
+  expect(p.summary).toContain('105,000')
+  await chatReturns(page, p)
+  await page.getByRole('button', { name: 'Confirm' }).click()
+  await expect(page.getByText('Confirmed')).toBeVisible()
+  await expect(page.getByText(/Saved. Stock changes only after the delivery is verified/)).toBeVisible()
+})
+
+test('a duplicate shows a plain message with Save anyway, and Save anyway saves', async ({ page }) => {
+  const args = { supplier, invoice_number: `DUP-${Date.now()}`, lines: [{ item, qty: 3, unit: 'bag', rate: 2000, rate_basis: 'per_bag' }] }
+  const first = await propose(args)
+  await call(`/v1/businesses/${s.businessId}/agent/confirm`, { method: 'POST', token: s.owner.access, body: JSON.stringify({ confirm_token: first.confirm_token }) })
+  const again = await propose(args)
+  await chatReturns(page, again)
+  await page.getByRole('button', { name: 'Confirm' }).click()
+  await expect(page.getByTestId('assistant-confirm-error')).toBeVisible()
+  await expect(page.getByTestId('assistant-confirm-error')).not.toContainText('purchase_failed')
+  await page.getByRole('button', { name: 'Save anyway' }).click()
+  await expect(page.getByText('Confirmed')).toBeVisible()
+})
+
+async function chatReturnsCard(page: import('@playwright/test').Page, card: unknown) {
+  await page.route('**/agent/chat', (r) =>
+    r.fulfill({ status: 200, contentType: 'application/x-ndjson', body: [{ type: 'card', tool: 'create_purchase', card }, { type: 'done' }].map((e) => JSON.stringify(e)).join('\n') + '\n' }),
+  )
+  await page.addInitScript((t) => localStorage.setItem('hx.refresh', t), s.owner.refresh)
+  await page.goto('/assistant')
+  await page.getByRole('textbox', { name: 'Message' }).fill('buy sugar')
+  await page.getByRole('button', { name: /send/i }).click()
+  await expect(page.getByTestId('purchase-card')).toBeVisible()
+}
+
+const buildCard = (draft: Record<string, unknown>) =>
+  call<Record<string, unknown>>(`/v1/businesses/${s.businessId}/agent/purchase-card`, { method: 'POST', token: s.owner.access, body: JSON.stringify(draft) })
+
+test('a close item name shows choices, picking one fills the card, and Save saves it with the server total', async ({ page }) => {
+  const partial = item.split(' ').slice(0, 2).join(' ')
+  const card = await buildCard({ supplier, lines: [{ item: partial, qty: 10, unit: 'bag', rate: 42, rate_basis: 'per kg' }] })
+  expect((card as { ready: boolean }).ready).toBe(false)
+  await chatReturnsCard(page, card)
+  await expect(page.getByTestId('card-save')).toBeDisabled()
+  await page.getByTestId('card-item-0').getByRole('button', { name: item }).click()
+  await expect(page.getByTestId('card-total')).toContainText('₹')
+  await expect(page.getByTestId('card-save')).toBeEnabled()
+  await page.getByTestId('card-save').click()
+  await expect(page.getByText(/Saved. Stock changes only after the delivery is verified/)).toBeVisible()
+})
+
+test('Repeat last purchase builds a card from the supplier without typing the items', async ({ page }) => {
+  const first = await propose({ supplier, invoice_number: `REP-${Date.now()}`, lines: [{ item, qty: 2, unit: 'bag', rate: 1900, rate_basis: 'per_bag' }] })
+  await call(`/v1/businesses/${s.businessId}/agent/confirm`, { method: 'POST', token: s.owner.access, body: JSON.stringify({ confirm_token: first.confirm_token }) })
+  await page.addInitScript((t) => localStorage.setItem('hx.refresh', t), s.owner.refresh)
+  await page.goto('/assistant')
+  await page.getByTestId('assistant-repeat-supplier').fill(supplier)
+  await page.getByTestId('assistant-repeat').click()
+  await expect(page.getByTestId('purchase-card')).toBeVisible()
+  await expect(page.getByTestId('card-line-0')).toBeVisible()
+})
+
+test('live voice status: thinking while a turn runs, then speaking while a reply plays, with Stop', async ({ page }) => {
+  await page.route('**/agent/chat', async (r) => {
+    await new Promise((x) => setTimeout(x, 800))
+    await r.fulfill({ status: 200, contentType: 'application/x-ndjson', body: [{ type: 'text', text: 'Hello' }, { type: 'done' }].map((e) => JSON.stringify(e)).join('\n') + '\n' })
+  })
+  await page.addInitScript((t) => {
+    localStorage.setItem('hx.refresh', t)
+    // A reply that never finishes speaking, so the Speaking state can be seen and stopped.
+    ;(globalThis as unknown as { speechSynthesis: unknown }).speechSynthesis = {
+      speak: (u: { onstart?: () => void }) => u.onstart?.(),
+      cancel: () => undefined,
+    }
+  }, s.owner.refresh)
+  await page.goto('/assistant')
+  await page.getByRole('textbox', { name: 'Message' }).fill('hi')
+  await page.getByRole('button', { name: /send/i }).click()
+  await expect(page.getByTestId('voice-status')).toHaveAttribute('data-state', 'thinking')
+  await page.getByRole('button', { name: 'Read aloud' }).click()
+  await expect(page.getByTestId('voice-status')).toHaveAttribute('data-state', 'speaking')
+  await page.getByTestId('voice-stop').click()
+  await expect(page.getByTestId('voice-status')).toHaveCount(0)
+})
