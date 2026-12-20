@@ -45,14 +45,14 @@ Statuses: NOT STARTED / AUDITING / DESIGNING / IMPLEMENTING / SCREENSHOT TESTING
 | 4-5 | Inventory + product list | /stock /catalog /search | REVIEWING |
 | 6 | Product detail | /catalog/item/:id, /item/:lookupKey | REVIEWING (header rebuilt) |
 | 7 | Product create/edit | /catalog/item/create, /:id/edit, quick-add*, new-category, taxonomy, category/* | REVIEWING (sectioned forms, pinned save bar; e2e 42 pass) |
-| 8-9 | Stock mgmt + ledger | /stock/* (14), item ledger, timeline, history | NOT STARTED |
+| 8-9 | Stock mgmt + ledger | /stock/* (14), item ledger, timeline, history | REVIEWING (visual pass on 12 sub-pages, empty-data only) |
 | 10-13 | Purchases | /purchase, new, detail, edit, scan, scan-draft | REVIEWING (list, wizard, add item) |
 | 14-15 | Suppliers + brokers | /contacts*, /supplier/*, /broker/*, quick-create | REVIEWING |
-| 16 | Reports | /reports, ai, item*, purchase/:id, item-analytics | NOT STARTED |
-| 17 | Owner command centre | /settings/owner-dashboard, /operations/* | NOT STARTED |
-| 18-19 | Staff | 15 /staff/* routes | NOT STARTED |
-| 20-21 | Settings | /settings, business, users(+:id), backup, credentials, help, /notifications | NOT STARTED |
-| 22 | Remaining | /sales*, /assistant, /barcode/* (6), catalog duplicates/missing-codes/setup-reorder, /scan/:token | NOT STARTED |
+| 16 | Reports | /reports, ai, item*, purchase/:id, item-analytics | REVIEWING (tokens applied; chart redesign not done) |
+| 17 | Owner command centre | /settings/owner-dashboard, /operations/* | REVIEWING (visual pass) |
+| 18-19 | Staff | 15 /staff/* routes | REVIEWING (14 routes visual pass, 0 overflow) |
+| 20-21 | Settings | /settings, business, users(+:id), backup, credentials, help, /notifications | REVIEWING (settings, backup, business, users; credentials is a placeholder) |
+| 22 | Remaining | /sales*, /assistant, /barcode/* (6), catalog duplicates/missing-codes/setup-reorder, /scan/:token | REVIEWING (fit the shell; no redesign) |
 Known gaps: staff Home duplicate header; IntegrityError on `/operations/checklist/today` in SQLite e2e (uninvestigated); nothing verified on a real phone; AI keys not yet on the live server.
 Open owner asks: DB manager/query tools and API-key manager (needs approved migration); staff 6-tab bar; import review (23 bag items as kg, 56 items no cost, 9 shared-GST supplier pairs).
-Last task: independent reviewer pass (16 findings): fixed header glass, assistant moved to header, scan camera cap, backup/settings widths and buttons, plurals; checklist seed race fixed in backend. Open from review: purchase detail desktop layout, new-category sheet fields, card radius/shadow sweep, staff stock red borders, staff home desktop width, settings tabs scroll. Next: those, then re-review.
+Last task: full owner+staff sweep at 3 viewports: 0 overflow after purchase list fix. Next: second independent review of all groups, chart redesign (group 16), purchase entry as sectioned sheet, stock row quantity box, credentials page (needs migration approval).

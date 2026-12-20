@@ -381,7 +381,7 @@ export default function PurchaseHistoryPage() {
   }
 
   return (
-    <div className="-mx-4 -mt-4 px-3">
+    <div className="-mx-4 -mt-4 overflow-x-clip px-3">
       {header}
       {body}
       <PeriodSheet
