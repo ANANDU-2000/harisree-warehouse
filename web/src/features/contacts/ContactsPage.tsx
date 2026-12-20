@@ -79,12 +79,12 @@ export default function ContactsPage() {
               const kind = tab === 'suppliers' ? 'supplier' : 'broker'
               return (
                 <li key={s(c.id)} data-testid="contact-row">
-                  <Card className="flex items-start gap-3 p-3.5">
+                  <Card className="flex items-center gap-3 p-2.5">
                     <Link to={`/${kind}/${s(c.id)}`} className="flex min-w-0 flex-1 items-start gap-3">
-                      <span className="grid size-12 shrink-0 place-items-center rounded-full font-extrabold text-white" style={{ background: avatarColor(nm) }}>{initials(nm)}</span>
+                      <span className="grid size-10 shrink-0 place-items-center rounded-full text-sm font-bold text-white" style={{ background: avatarColor(nm) }}>{initials(nm)}</span>
                       <span className="min-w-0 flex-1">
-                        <span className="block font-extrabold">{nm}</span>
-                        {s(c.location) && <span className="block text-body">{s(c.location)}</span>}
+                        <span className="line-clamp-2 block font-semibold">{nm}</span>
+                        {s(c.location) && <span className="line-clamp-1 block text-sm text-body">{s(c.location)}</span>}
                         {kind === 'broker' && brokerCommissionLabel(c) && <span className="block text-body">Commission {brokerCommissionLabel(c)}</span>}
                       </span>
                     </Link>
