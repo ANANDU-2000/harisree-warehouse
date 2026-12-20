@@ -76,7 +76,7 @@ export function ItemsList({ preview, onAdd, onEdit, justAdded, onDismissJustAdde
       {!hasSupplier && <p className="rounded-md bg-warning-bg px-3 py-2 text-sm font-semibold text-warning"><b>Supplier required</b> · Pick a supplier on the Party step to add catalog lines.</p>}
       {justAdded && (
         <div className="flex items-center justify-between rounded-md bg-success-bg px-3 py-2 text-sm font-semibold text-success">
-          <span>{`Added · ${justAdded}`}</span><button type="button" className="font-bold" onClick={onDismissJustAdded}>Dismiss</button>
+          <span className="min-w-0 break-words">{`Added · ${justAdded}`}</span><button type="button" className="shrink-0 font-bold" onClick={onDismissJustAdded}>Dismiss</button>
         </div>
       )}
       {lines.length === 0 ? (
@@ -88,9 +88,9 @@ export function ItemsList({ preview, onAdd, onEdit, justAdded, onDismissJustAdde
           {lines.map((l, i) => {
             const t = parseDec(previewLine(preview, i)?.line_total)
             return (
-              <li key={`${l.catalogItemId}-${i}`} className="flex items-center gap-3 rounded-lg border border-border bg-card p-3" data-testid="wizard-line">
+              <li key={`${l.catalogItemId}-${i}`} className="flex items-center gap-2 rounded-xl border border-white/70 bg-white/85 p-3" data-testid="wizard-line">
                 <button type="button" className="min-w-0 flex-1 text-left" onClick={() => onEdit(i)}>
-                  <p className="truncate font-bold text-text">{l.itemName}</p>
+                  <p className="line-clamp-2 break-words font-semibold text-text">{l.itemName}</p>
                   <p className="text-sm text-body">{`${qtyHuman(l)}  ·  ${pRate(l)}`}</p>
                 </button>
                 <p className="shrink-0 font-bold text-text">{t != null ? formatMoney(t) : '—'}</p>

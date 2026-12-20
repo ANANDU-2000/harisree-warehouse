@@ -216,7 +216,7 @@ export default function PurchaseHistoryPage() {
         </>
       ) : (
         <>
-          <IconBtn label="Home" onClick={() => void navigate(isStaff ? '/staff/home' : '/home')}><Home /></IconBtn>
+          {!narrowHeader && <IconBtn label="Home" onClick={() => void navigate(isStaff ? '/staff/home' : '/home')}><Home /></IconBtn>}
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-[17px] font-extrabold text-primary">Purchases</h1>
             <p className="truncate text-base font-medium text-body">{dMMM(range.from)} → {dMMM(range.to)}</p>

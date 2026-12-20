@@ -54,7 +54,7 @@ export function ledgerContainerHints(trades: TradePurchase[], include: (p: Trade
   return { bags, boxes, tins }
 }
 
-const AVATARS = ['#1A6B8A', '#0D3D56', '#5C6BC0', '#00897B', '#6D4C41', '#AD1457']
+const AVATARS = ['#1A6B8A', '#0D3D56', '#5C6BC0', '#00796B', '#6D4C41', '#AD1457']
 export function avatarColor(seed: string): string {
   let h = 0
   for (let i = 0; i < seed.length; i++) h = (h * 31 + seed.charCodeAt(i)) & 0x7fffffff

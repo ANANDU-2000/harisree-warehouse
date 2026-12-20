@@ -73,7 +73,7 @@ export function MissingLabelsPage() {
   return (
     <div data-testid="missing-labels-page">
       <PageHeader title="Missing labels" actions={!staff && <Button small variant="secondary" onClick={() => nav('/barcode/bulk-print')}>Bulk print labels</Button>} />
-      <div className="mb-3 flex gap-2" role="tablist"><Chip selected={tab === 'barcode'} onClick={() => setTab('barcode')}>Missing barcode</Chip><Chip selected={tab === 'code'} onClick={() => setTab('code')}>Missing item code</Chip></div>
+      <div className="mb-3 flex gap-2" role="group"><Chip selected={tab === 'barcode'} onClick={() => setTab('barcode')}>Missing barcode</Chip><Chip selected={tab === 'code'} onClick={() => setTab('code')}>Missing item code</Chip></div>
       {q.isLoading ? <SkeletonList rows={6} /> : q.isError ? <ErrorState message="Unable to load data" onRetry={() => void q.refetch()} />
         : rows.length === 0 ? <EmptyState title={tab === 'barcode' ? 'All items have packaging barcodes' : 'All items have internal codes'} message={tab === 'barcode' ? 'No packaging barcodes are missing right now.' : 'No internal item codes are missing right now.'} action={<Button onClick={() => nav(staff ? '/staff/stock' : '/stock')}>Open stock</Button>} />
         : <>

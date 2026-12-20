@@ -203,3 +203,10 @@ Decision: keep the structure from the Dart shell; it already matches the usage (
 - Quick actions: purchase FAB on owner pages; hidden on Catalog, item and purchase detail so it never covers actions.
 - Dashboard shows today's numbers and what needs action; history, ledgers and per-item detail stay inside detail pages.
 - Change proposed, not done: group staff tabs to 5 (merge Tasks into Home) after the client confirms.
+
+## UI/UX redesign round 2 — status (2026-12-20, local commits, not pushed)
+Shell: collapsible sidebar (68/224px, tooltips, `hx.sidebar`, `[`), 56px top bar, 52px phone header, 64px bottom nav; measured at 320–1920 with 0 horizontal overflow. Pages compacted: Home, Stock, Purchases/wizard/Add item, Contacts, page headers (auto back arrow on every non-top-level page).
+Sweep (owner 52 routes + staff 14 routes × phone 393 / tablet 768 / desktop 1440, screenshots + overflow metrics): 0 overflow except phone `/purchase` (4px, fixed by dropping the Home icon from that header on phone). Fixed: missing back arrows, Home status row wrapping, wide desktop forms (now ≤760px), wizard "Dismiss" breaking, long item names in wizard lines, primary-soft contrast (4.48→4.7), avatar teal contrast.
+Wizard flow checked at 320/393/430: supplier dropdown, validation error, filled sheet, More charges + focused input, items step, review — no clipping, 0 overflow.
+axe (wcag2a+aa, 12 owner routes, phone): 0 violations except `/stock` nested-interactive (row `<button>` contains the Order `role=button`; needs the row split into sibling controls — open).
+Open: item detail, login desktop layout, staff Home duplicate header, "Coming soon" pages (assistant, credentials, help), `/operations/checklist` backend IntegrityError on SQLite (staff_checklist_templates unique) seen in e2e logs, nothing verified on a real phone.

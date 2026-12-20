@@ -328,7 +328,7 @@ const METRIC_W = 'w-20 lg:w-24'
 function TableHeader({ wide }: { wide: boolean }) {
   const h = 'text-[11px] font-semibold tracking-wide text-muted uppercase'
   return (
-    <div className="flex items-stretch rounded-t-2xl border border-white/70 bg-white/60 backdrop-blur-xl" role="row">
+    <div className="flex items-stretch rounded-t-2xl border border-white/70 bg-white/60 backdrop-blur-xl">
       <div className={clsx('flex-1 px-2 py-2', h)}>ITEM</div>
       <div className={clsx(METRIC_W, 'px-1 py-2 text-center', h)} title="System — ledger on-hand">In system</div>
       <div className={clsx(METRIC_W, 'px-1 py-2 text-center', h)} title="Purchase plan — truck coming, or what to order">Plan</div>

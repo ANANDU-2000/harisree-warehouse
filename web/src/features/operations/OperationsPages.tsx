@@ -50,7 +50,7 @@ export function ChecklistPage() {
         : <>
           <div className="mb-1 h-1.5 overflow-hidden rounded bg-surface2"><div className="h-full bg-primary" style={{ width: `${p.pct}%` }} /></div>
           <p className="mb-2 font-extrabold" data-testid="checklist-progress">{p.done} / {p.total} complete · {p.pct}%</p>
-          <div className="mb-3 flex gap-2" role="tablist">{SLOTS.map((x) => <Chip key={x} selected={slot === x} onClick={() => setSlot(x)}>{cap(x)}</Chip>)}</div>
+          <div className="mb-3 flex gap-2" role="group">{SLOTS.map((x) => <Chip key={x} selected={slot === x} onClick={() => setSlot(x)}>{cap(x)}</Chip>)}</div>
           {tasks.filter((t) => t.slot === slot).length === 0 ? <EmptyState title={`No ${cap(slot)} tasks`} message="Ask the owner to add tasks for this slot." />
             : <ul className="space-y-2">{tasks.filter((t) => t.slot === slot).map((t) => {
               const id = `${s(t.slot)}:${s(t.task_key)}`; const done = t.completed === true || opt.has(id)
@@ -130,7 +130,7 @@ export function OwnerTasksPage() {
   return (
     <div data-testid="owner-tasks-page">
       <PageHeader title="Staff tasks" actions={tab === 'Arrange list' && <Button small loading={save.isPending} disabled={!dirty} onClick={doSave}>Save</Button>} />
-      <div className="mb-3 flex gap-2" role="tablist">{(['Arrange list', 'Check today'] as const).map((t) => <Chip key={t} selected={tab === t} onClick={() => setTab(t)}>{t}</Chip>)}</div>
+      <div className="mb-3 flex gap-2" role="group">{(['Arrange list', 'Check today'] as const).map((t) => <Chip key={t} selected={tab === t} onClick={() => setTab(t)}>{t}</Chip>)}</div>
       {tab === 'Arrange list' ? (templates.isLoading ? <SkeletonList rows={5} /> : templates.isError ? <ErrorState message="Could not load task templates" onRetry={() => void templates.refetch()} /> : (
         <div className="space-y-4">
           <p className="text-body">These tasks appear on every staff phone (Morning / Midday / Evening).</p>

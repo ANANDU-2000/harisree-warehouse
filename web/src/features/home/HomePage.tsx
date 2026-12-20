@@ -87,7 +87,7 @@ export default function HomePage() {
           <span className="font-semibold text-text">{syncLabel}</span>
           <span className="truncate text-sm text-muted">{`· Updated ${refreshAgo(overview.dataUpdatedAt || null)}`}</span>
         </button>
-        <span className="shrink-0 text-xs font-semibold tracking-wide text-muted">{`${warehouseCode(bid)} · ${role}`}</span>
+        <span className="hidden shrink-0 text-xs font-semibold tracking-wide text-muted tablet:inline">{`${warehouseCode(bid)} · ${role}`}</span>
         {bp === 'phone' && (
           <button type="button" aria-label="Settings" onClick={() => void navigate('/settings')} className="grid size-10 place-items-center rounded-full text-body hover:bg-surface2"><Settings className="size-5" strokeWidth={1.75} /></button>
         )}

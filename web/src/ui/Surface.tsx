@@ -1,4 +1,6 @@
 import { clsx } from 'clsx'
+import { ArrowLeft } from 'lucide-react'
+import { useLocation, useNavigate } from 'react-router'
 import { Illustration, type ArtKind } from './Illustrations'
 import type { HTMLAttributes, ReactNode } from 'react'
 
@@ -77,7 +79,21 @@ export function ErrorState({ message, onRetry }: { message: string; onRetry?: ()
   )
 }
 
+/** Top-level destinations: no back arrow. Every other page that has no explicit `back` gets one. */
+const TOP_LEVEL = new Set(['/home', '/stock', '/reports', '/purchase', '/search', '/contacts', '/notifications', '/staff/home', '/staff/stock', '/staff/scan', '/staff/search'])
+
+function AutoBack() {
+  const nav = useNavigate()
+  return (
+    <button type="button" aria-label="Back" onClick={() => nav(-1)} className="-ml-2 grid size-11 shrink-0 place-items-center rounded-full text-text hover:bg-surface2 active:bg-surface2">
+      <ArrowLeft className="size-5" />
+    </button>
+  )
+}
+
 export function PageHeader({ title, subtitle, actions, back }: { title: string; subtitle?: string; actions?: ReactNode; back?: ReactNode }) {
+  const path = useLocation().pathname
+  if (back === undefined && !TOP_LEVEL.has(path)) back = <AutoBack />
   return (
     <header className="flex flex-wrap items-center gap-x-2 gap-y-1 pb-3">
       {back}

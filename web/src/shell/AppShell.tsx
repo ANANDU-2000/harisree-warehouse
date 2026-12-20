@@ -47,6 +47,7 @@ export function AppShell({ variant }: { variant: 'owner' | 'staff' }) {
   const fullScreen = /^\/purchase\/(new|edit\/)/.test(loc)
   const atHome = loc === '/home' || loc === '/staff/home'
   // The quick-add button lives on Home and Purchases only, so it never sits over rows elsewhere.
+  const narrowForm = /^\/(catalog\/(item\/create|quick-add|new-category)|contacts\/supplier\/new|suppliers\/quick-create|brokers\/quick-create|settings\/business)/.test(loc)
   const showFab = variant === 'owner' && !fullScreen && (loc === '/home' || loc === '/purchase')
 
   if (bp === 'phone') {
@@ -126,7 +127,7 @@ export function AppShell({ variant }: { variant: 'owner' | 'staff' }) {
         <TopProgress />
         <OfflineBanner />
         <UpdateBanner />
-        <div key={loc} className="page-in mx-auto w-full max-w-[1440px] flex-1 px-6 py-5">
+        <div key={loc} className={clsx('page-in w-full flex-1 px-6 py-5', narrowForm ? 'max-w-[760px]' : 'mx-auto max-w-[1440px]')}>
           <Outlet />
         </div>
       </main>
