@@ -125,7 +125,7 @@ export function AppShell({ variant }: { variant: 'owner' | 'staff' }) {
             <Bot className="size-6" />
           </button>
         )}
-        {variant === 'owner' && !fullScreen && !/^\/(assistant|reports\/ai|sales(\/|$)|purchase\/scan-draft|catalog(\/item\/|$)|purchase\/detail\/)/.test(loc) && (
+        {variant === 'owner' && !fullScreen && !/^\/(assistant|purchase$|reports\/ai|sales(\/|$)|purchase\/scan-draft|catalog(\/item\/|$)|purchase\/detail\/)/.test(loc) && (
           <button
             type="button"
             aria-label="New purchase"
