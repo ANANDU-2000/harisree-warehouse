@@ -214,3 +214,56 @@ test('answers get follow-up chips under the newest card, and suggestions are gro
   await page.getByRole('button', { name: 'Show recent purchases' }).click()
   await expect(page.getByTestId('follow-ups')).toHaveCount(0) // the newest turn replaced the old chips
 })
+
+test('the conversation is kept after a reload, and New chat clears it', async ({ page }) => {
+  await page.route('**/agent/chat', (r) =>
+    r.fulfill({ status: 200, contentType: 'application/x-ndjson', body: [{ type: 'text', text: 'You have 5 bags.' }, { type: 'done' }].map((e) => JSON.stringify(e)).join('\n') + '\n' }),
+  )
+  await page.addInitScript((t) => { if (!localStorage.getItem('hx.refresh')) localStorage.setItem('hx.refresh', t) }, s.owner.refresh)
+  await page.goto('/assistant')
+  await page.getByRole('textbox', { name: 'Message' }).fill('how much sugar')
+  await page.getByRole('button', { name: /send/i }).click()
+  await expect(page.getByText('You have 5 bags.')).toBeVisible()
+  await page.reload()
+  await expect(page.getByText('how much sugar')).toBeVisible()
+  await expect(page.getByText('You have 5 bags.')).toBeVisible()
+  await page.getByTestId('assistant-new-chat').click()
+  await expect(page.getByText('You have 5 bags.')).toHaveCount(0)
+  await page.reload()
+  await expect(page.getByText('how much sugar')).toHaveCount(0)
+})
+
+test('History lists earlier chats; opening one restores it and a chat can be deleted', async ({ page }) => {
+  const reply = (text: string) => (r: import('@playwright/test').Route) =>
+    r.fulfill({ status: 200, contentType: 'application/x-ndjson', body: [{ type: 'text', text }, { type: 'done' }].map((e) => JSON.stringify(e)).join('\n') + '\n' })
+  await page.addInitScript((t) => { if (!localStorage.getItem('hx.refresh')) localStorage.setItem('hx.refresh', t) }, s.owner.refresh)
+  await page.goto('/assistant')
+  const box = page.getByRole('textbox', { name: 'Message' })
+  await page.route('**/agent/chat', reply('Answer ONE'))
+  await box.fill('first question')
+  await page.getByRole('button', { name: /send/i }).click()
+  await expect(page.getByText('Answer ONE')).toBeVisible()
+  await page.getByTestId('assistant-new-chat').click()
+  await expect(page.getByText('Answer ONE')).toHaveCount(0)
+  await page.unroute('**/agent/chat')
+  await page.route('**/agent/chat', reply('Answer TWO'))
+  await box.fill('second question')
+  await page.getByRole('button', { name: /send/i }).click()
+  await expect(page.getByText('Answer TWO')).toBeVisible()
+
+  await page.getByTestId('assistant-history').click()
+  const items = page.getByTestId('history-item')
+  await expect(items).toHaveCount(2)
+  await expect(items.first()).toContainText('second question')
+  await items.nth(1).click()
+  await expect(page.getByTestId('history-panel')).toHaveCount(0)
+  await expect(page.getByText('Answer ONE')).toBeVisible()
+  await expect(page.getByText('Answer TWO')).toHaveCount(0)
+
+  await page.getByTestId('assistant-history').click()
+  await page.getByRole('button', { name: /Delete chat: second question/ }).click()
+  await expect(page.getByTestId('history-item')).toHaveCount(1)
+  await page.getByTestId('history-close').click()
+  await page.reload()
+  await expect(page.getByText('Answer ONE')).toBeVisible()
+})

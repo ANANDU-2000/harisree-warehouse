@@ -67,7 +67,7 @@ export function ChatInput(p: {
     return (
       <form
         data-testid="chat-composer"
-        className="rounded-3xl border border-border bg-surface p-3 shadow-lg transition focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/25 motion-reduce:transition-none"
+        className="rounded-3xl border border-border bg-card p-3 shadow-lg transition focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/25 motion-reduce:transition-none"
         onSubmit={(e) => { e.preventDefault(); p.onSend() }}
       >
         <textarea
@@ -107,7 +107,7 @@ export function ChatInput(p: {
   return (
     <form
       data-testid="chat-composer"
-      className="flex items-end gap-2 rounded-3xl border border-border bg-surface p-2 shadow-md transition focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/25 motion-reduce:transition-none"
+      className="flex items-end gap-2 rounded-3xl border border-border bg-card p-2 shadow-md transition focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/25 motion-reduce:transition-none"
       onSubmit={(e) => { e.preventDefault(); p.onSend() }}
     >
       <AttachmentMenu disabled={p.recording} onQuick={p.onQuick} />
@@ -134,7 +134,7 @@ export function ChatInput(p: {
       )}
       {p.recording ? (
         <>
-          <button type="button" onClick={p.onCancel} aria-label="Cancel recording" data-testid="mic-cancel" className="grid size-11 shrink-0 place-items-center rounded-full border border-border bg-surface text-muted hover:bg-surface2">
+          <button type="button" onClick={p.onCancel} aria-label="Cancel recording" data-testid="mic-cancel" className="grid size-11 shrink-0 place-items-center rounded-full border border-border bg-card text-muted hover:bg-surface2">
             <X className="size-5" />
           </button>
           <button type="button" onClick={p.onStop} aria-label="Stop and send recording" aria-pressed data-testid="assistant-mic" className="grid size-11 shrink-0 place-items-center rounded-full bg-primary text-white shadow-sm">

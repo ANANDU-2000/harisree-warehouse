@@ -53,7 +53,7 @@ export function SuggestedPrompts({ onAsk, onFill, onRepeat, busy, variant = 'gro
               placeholder="Supplier name"
               aria-label="Supplier for repeat purchase"
               data-testid="assistant-repeat-supplier"
-              className="min-h-12 min-w-0 flex-1 rounded-xl border border-border bg-surface px-3 text-base text-text"
+              className="min-h-12 min-w-0 flex-1 rounded-xl border border-border bg-card px-3 text-base text-text"
             />
             <Button type="submit" disabled={busy || !supplier.trim()} data-testid="assistant-repeat" className="min-h-12">Repeat</Button>
           </form>
@@ -73,7 +73,7 @@ export function SuggestedPrompts({ onAsk, onFill, onRepeat, busy, variant = 'gro
               disabled={busy}
               onClick={c.run}
               data-testid={c.testid}
-              className="flex min-h-11 items-center gap-2 rounded-full border border-border bg-surface px-4 text-[15px] font-semibold text-text transition hover:border-primary hover:bg-surface2 disabled:opacity-60 motion-reduce:transition-none"
+              className="flex min-h-11 items-center gap-2 rounded-full border border-border bg-card px-4 text-[15px] font-semibold text-text transition hover:border-primary hover:bg-surface2 disabled:opacity-60 motion-reduce:transition-none"
             >
               <c.icon className="size-4 text-primary" aria-hidden />
               {c.label}
@@ -89,7 +89,7 @@ export function SuggestedPrompts({ onAsk, onFill, onRepeat, busy, variant = 'gro
               placeholder="Supplier name"
               aria-label="Supplier for repeat purchase"
               data-testid="assistant-repeat-supplier"
-              className="min-h-12 min-w-0 flex-1 rounded-xl border border-border bg-surface px-3 text-base text-text"
+              className="min-h-12 min-w-0 flex-1 rounded-xl border border-border bg-card px-3 text-base text-text"
             />
             <Button type="submit" disabled={busy || !supplier.trim()} data-testid="assistant-repeat" className="min-h-12">Repeat</Button>
           </form>
@@ -109,7 +109,7 @@ export function SuggestedPrompts({ onAsk, onFill, onRepeat, busy, variant = 'gro
               disabled={busy}
               onClick={c.run}
               data-testid={c.testid}
-              className="flex min-h-14 items-center gap-3 rounded-xl border border-border bg-surface px-3 py-2 text-left transition hover:border-primary hover:bg-surface2 active:scale-[0.99] disabled:opacity-60 motion-reduce:transition-none"
+              className="flex min-h-14 items-center gap-3 rounded-xl border border-border bg-card px-3 py-2 text-left transition hover:border-primary hover:bg-surface2 active:scale-[0.99] disabled:opacity-60 motion-reduce:transition-none"
             >
               <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary-soft text-primary"><c.icon className="size-5" aria-hidden /></span>
               <span className="min-w-0">
@@ -127,7 +127,7 @@ export function SuggestedPrompts({ onAsk, onFill, onRepeat, busy, variant = 'gro
                 placeholder="Supplier name"
                 aria-label="Supplier for repeat purchase"
                 data-testid="assistant-repeat-supplier"
-                className="min-h-12 min-w-0 flex-1 rounded-xl border border-border bg-surface px-3 text-base text-text"
+                className="min-h-12 min-w-0 flex-1 rounded-xl border border-border bg-card px-3 text-base text-text"
               />
               <Button type="submit" disabled={busy || !supplier.trim()} data-testid="assistant-repeat" className="min-h-12">Repeat</Button>
             </form>

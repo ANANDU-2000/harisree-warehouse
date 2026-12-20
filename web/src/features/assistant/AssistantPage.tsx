@@ -1,6 +1,6 @@
 /** Harisree Assistant: chat over the backend agent (POST /agent/chat, NDJSON). Writes are only proposed; the user taps Confirm. */
 import { useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, Bell, Bot, ChevronDown, Sparkles, Volume2, X } from 'lucide-react'
+import { AlertTriangle, Bell, Bot, ChevronDown, History, Plus, Sparkles, Volume2, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { ApiError, api, apiStream, bizPath } from '@/api/client'
@@ -13,6 +13,8 @@ import { Button, toast, useBreakpoint } from '@/ui'
 import { PurchaseCard, type Card } from './PurchaseCard'
 import { BusinessActionCard, FollowUps } from './BusinessActionCard'
 import { ChatInput } from './ChatInput'
+import { deleteChat, latestChatId, listChats, loadChat, newChatId, saveChat } from './chatStore'
+import { HistoryPanel } from './HistoryPanel'
 import { SuggestedPrompts } from './SuggestedPrompts'
 import { ThinkingBubble, VoiceStatus, type VoiceState } from './VoiceStatus'
 
@@ -74,7 +76,10 @@ export default function AssistantPage() {
     try { await enablePush(bid); setPushState('on'); toast.success('Phone alerts are on') } catch (e) { toast.error(e instanceof Error ? e.message : friendlyApiError(e)) }
   }
   const seenAlerts = useRef<Set<string> | null>(null)
-  const [msgs, setMsgs] = useState<Msg[]>([])
+  const userId = String((profile as { id?: string | null } | null)?.id ?? 'me')
+  const [convId, setConvId] = useState<string>(() => latestChatId(userId, bid) ?? newChatId())
+  const [msgs, setMsgs] = useState<Msg[]>(() => loadChat<Msg>(userId, bid, convId))
+  const [historyOpen, setHistoryOpen] = useState(false)
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
   const [status, setStatus] = useState('')
@@ -92,7 +97,7 @@ export default function AssistantPage() {
   const meterRef = useRef<{ raf: number; tick: number; ctx: AudioContext } | null>(null)
   const recRef = useRef<{ rec: MediaRecorder; stream: MediaStream; timer: number } | null>(null)
   const playing = useRef<HTMLAudioElement | null>(null)
-  const nextId = useRef(1)
+  const nextId = useRef(msgs.reduce((n, m) => Math.max(n, m.id), 0) + 1)
   const endRef = useRef<HTMLDivElement>(null)
   const abortRef = useRef<AbortController | null>(null)
 
@@ -161,6 +166,32 @@ export default function AssistantPage() {
       meterRef.current = { raf: requestAnimationFrame(loop), tick: window.setInterval(() => setSeconds(Math.floor((Date.now() - started) / 1000)), 500), ctx }
       setSeconds(0)
     } catch { /* no meter: the label still shows that it is listening */ }
+  }
+
+  useEffect(() => { saveChat(userId, bid, convId, msgs as unknown as Record<string, unknown>[]) }, [msgs, userId, bid, convId])
+  const resetView = () => {
+    abortRef.current?.abort()
+    stopSpeaking()
+    setText('')
+    setVoiceError(null)
+    setHistoryOpen(false)
+  }
+  const newChat = () => {
+    resetView()
+    setMsgs([])
+    setConvId(newChatId())
+  }
+  const openChat = (id: string) => {
+    if (id === convId) { setHistoryOpen(false); return }
+    resetView()
+    const m = loadChat<Msg>(userId, bid, id)
+    nextId.current = m.reduce((n, x) => Math.max(n, x.id), 0) + 1
+    setMsgs(m)
+    setConvId(id)
+  }
+  const removeChat = (id: string) => {
+    deleteChat(userId, bid, id)
+    if (id === convId) { setMsgs([]); setConvId(newChatId()) } else setMsgs((x) => [...x]) // re-render the list
   }
 
   /** The last few chat turns (text only) go with each message so the assistant remembers what it just asked. */
@@ -365,7 +396,7 @@ export default function AssistantPage() {
       <header className="flex flex-wrap items-center gap-x-3 gap-y-2 pb-3">
         <span className="hidden size-10 shrink-0 place-items-center rounded-full bg-primary-soft text-primary min-[420px]:grid"><Bot className="size-5" /></span>
         <h1 className="sr-only min-[420px]:not-sr-only min-[420px]:min-w-0 min-[420px]:flex-1 min-[420px]:truncate min-[420px]:text-xl min-[420px]:font-bold min-[420px]:text-text">Harisree Assistant</h1>
-        <div role="group" aria-label="Voice language" className="flex w-full shrink-0 rounded-full border border-border bg-surface p-0.5 min-[420px]:w-auto">
+        <div role="group" aria-label="Voice language" className="flex min-w-0 flex-1 rounded-full border border-border bg-card p-0.5 min-[420px]:flex-none">
           {LANGS.map((l) => (
             <button
               key={l.id}
@@ -378,7 +409,18 @@ export default function AssistantPage() {
             </button>
           ))}
         </div>
+        <div className="flex shrink-0 gap-2">
+          <button type="button" onClick={() => setHistoryOpen(true)} data-testid="assistant-history" aria-label="History" className="flex size-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-border bg-card text-sm font-semibold text-primary min-[420px]:w-auto min-[420px]:px-4">
+            <History className="size-4" aria-hidden /> <span className="hidden min-[420px]:inline">History</span>
+          </button>
+          {msgs.length > 0 && (
+            <button type="button" onClick={newChat} data-testid="assistant-new-chat" aria-label="New chat" className="flex size-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-border bg-card text-sm font-semibold text-primary min-[420px]:w-auto min-[420px]:px-4">
+              <Plus className="size-4" aria-hidden /> <span className="hidden min-[420px]:inline">New chat</span>
+            </button>
+          )}
+        </div>
       </header>
+      <HistoryPanel open={historyOpen} items={historyOpen ? listChats(userId, bid) : []} currentId={convId} onClose={() => setHistoryOpen(false)} onOpen={openChat} onDelete={removeChat} onNew={newChat} />
 
       {alertData && (alertData.low_stock.count > 0 || alertData.notifications.length > 0) && (
         <section className="mb-2 rounded-lg border border-warning bg-warning-bg" data-testid="assistant-alerts" aria-label="Live alerts">
@@ -410,7 +452,7 @@ export default function AssistantPage() {
       )}
 
       {pushState === 'off' && msgs.length === 0 && (
-        <div className="mb-2 flex items-center rounded-xl border border-border bg-surface">
+        <div className="mb-2 flex items-center rounded-xl border border-border bg-card">
           <button type="button" onClick={() => void turnOnPush()} data-testid="assistant-enable-push" className="flex min-h-11 min-w-0 flex-1 items-center gap-2 px-3 text-left text-sm font-semibold text-primary">
             <Bell className="size-4 shrink-0" /> <span className="truncate">Turn on phone alerts for low stock</span>
           </button>

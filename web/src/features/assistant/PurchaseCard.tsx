@@ -74,7 +74,7 @@ function draftOf(c: Card) {
 
 const issuesFor = (c: Card, line: number | null, field: string) => c.issues.filter((i) => i.line === line && i.field === field).map((i) => i.message)
 
-const box = 'min-h-12 w-full rounded-lg border bg-surface px-3 text-base text-text'
+const box = 'min-h-12 w-full rounded-lg border bg-card px-3 text-base text-text'
 const ok = 'border-border'
 const bad = 'border-error ring-2 ring-error/20'
 
@@ -205,7 +205,7 @@ export function PurchaseCard({ bid, initial, onSaved, onDismiss }: { bid: string
       </div>
 
       {card.lines.map((l, i) => (
-        <fieldset key={i} className="grid gap-2 rounded-lg border border-border bg-surface p-3" data-testid={`card-line-${i}`}>
+        <fieldset key={i} className="grid gap-2 rounded-lg border border-border bg-card p-3" data-testid={`card-line-${i}`}>
           <legend className="px-1 text-sm font-semibold text-muted">Item {i + 1}</legend>
           <Picker
             what="Item"

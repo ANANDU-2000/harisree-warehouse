@@ -8,7 +8,7 @@ const n = (v: unknown) => (typeof v === 'number' ? v : Number(v))
 
 function Shell({ title, testid, children }: { title: string; testid: string; children: React.ReactNode }) {
   return (
-    <section data-testid={testid} className="rounded-2xl border border-border bg-surface p-3 shadow-sm">
+    <section data-testid={testid} className="rounded-2xl border border-border bg-card p-3 shadow-sm">
       <h2 className="px-1 pb-2 text-sm font-semibold uppercase tracking-wide text-muted">{title}</h2>
       {children}
     </section>

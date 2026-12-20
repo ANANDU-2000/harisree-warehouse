@@ -36,12 +36,12 @@ export function AttachmentMenu({ disabled, onQuick }: { disabled?: boolean; onQu
         aria-haspopup="menu"
         aria-expanded={open}
         data-testid="attach-button"
-        className="grid size-11 shrink-0 place-items-center rounded-full border border-border bg-surface text-muted transition hover:bg-surface2 hover:text-text disabled:opacity-50"
+        className="grid size-11 shrink-0 place-items-center rounded-full border border-border bg-card text-muted transition hover:bg-surface2 hover:text-text disabled:opacity-50"
       >
         <Plus className={`size-5 transition-transform motion-reduce:transition-none ${open ? 'rotate-45' : ''}`} />
       </button>
       {open && (
-        <div role="menu" data-testid="attach-menu" className="absolute bottom-14 left-0 z-20 w-72 max-w-[calc(100vw-2rem)] rounded-2xl border border-border bg-surface p-1.5 shadow-lg">
+        <div role="menu" data-testid="attach-menu" className="absolute bottom-14 left-0 z-20 w-72 max-w-[calc(100vw-2rem)] rounded-2xl border border-border bg-card p-1.5 shadow-lg">
           {entries.map((e) => (
             <button
               key={e.label}

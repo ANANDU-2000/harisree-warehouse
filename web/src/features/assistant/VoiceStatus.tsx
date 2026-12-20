@@ -52,7 +52,7 @@ export function VoiceStatus({ state, error, onStop, onRetry, onDismiss, level }:
   if (state === 'idle' || state === 'listening' || state === 'thinking') return null
   if (state === 'error') {
     return (
-      <div data-testid="voice-status" data-state="error" role="alert" className="flex min-h-14 items-center gap-3 rounded-xl border border-error bg-surface px-3 py-2">
+      <div data-testid="voice-status" data-state="error" role="alert" className="flex min-h-14 items-center gap-3 rounded-xl border border-error bg-card px-3 py-2">
         <AlertCircle className="size-5 shrink-0 text-error" aria-hidden />
         <p className="min-w-0 flex-1 text-sm font-semibold text-text" data-testid="voice-status-text">{error || 'Something went wrong.'}</p>
         {onRetry && <Button variant="secondary" onClick={onRetry} icon={<RotateCcw className="size-4" />} className="min-h-12" data-testid="voice-retry">Retry</Button>}
@@ -62,7 +62,7 @@ export function VoiceStatus({ state, error, onStop, onRetry, onDismiss, level }:
   }
   const label = 'Speaking'
   return (
-    <div data-testid="voice-status" data-state={state} role="status" aria-live="polite" className="flex min-h-14 items-center gap-3 rounded-xl border border-border bg-surface px-3 py-2">
+    <div data-testid="voice-status" data-state={state} role="status" aria-live="polite" className="flex min-h-14 items-center gap-3 rounded-xl border border-border bg-card px-3 py-2">
       <span className="grid size-10 shrink-0 place-items-center rounded-full bg-primary-soft text-primary" aria-hidden>
         <Volume2 className="size-5" />
       </span>
@@ -71,7 +71,7 @@ export function VoiceStatus({ state, error, onStop, onRetry, onDismiss, level }:
         <p className="truncate text-sm font-semibold text-text" data-testid="voice-status-text">{label}</p>
       </div>
       {state === 'speaking' && (
-        <button type="button" onClick={onStop} aria-label="Stop speaking" data-testid="voice-stop" className="grid size-12 shrink-0 place-items-center rounded-full border border-border bg-surface text-text">
+        <button type="button" onClick={onStop} aria-label="Stop speaking" data-testid="voice-stop" className="grid size-12 shrink-0 place-items-center rounded-full border border-border bg-card text-text">
           <Square className="size-5" />
         </button>
       )}
