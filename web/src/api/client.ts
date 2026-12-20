@@ -84,6 +84,11 @@ function buildUrl(path: string, query?: ApiOptions['query']): string {
   return s ? `${path}?${s}` : path
 }
 
+/** Set once by the query client: called after any successful business write so every screen refetches (no stale totals). */
+let writeListener: ((path: string) => void) | undefined
+export const onBusinessWrite = (fn: (path: string) => void) => { writeListener = fn }
+const SKIP_WRITE_SYNC = /\/(draft|assistant|ai|push|realtime|auth|telemetry|logs?)(\/|$)/
+
 export async function api<T>(path: string, opts: ApiOptions = {}, retried = false): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json', ...APP_HEADERS, ...opts.headers }
   const isForm = typeof FormData !== 'undefined' && opts.body instanceof FormData
@@ -117,6 +122,7 @@ export async function api<T>(path: string, opts: ApiOptions = {}, retried = fals
     tokenStore.clear()
     onAuthLost?.()
   }
+  if (res.ok && opts.method && opts.method !== 'GET' && path.includes('/businesses/') && !SKIP_WRITE_SYNC.test(path)) writeListener?.(path)
   if (res.status === 204) return undefined as T
   const text = await res.text()
   const data: unknown = text ? safeJson(text) : null

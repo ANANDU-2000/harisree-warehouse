@@ -952,12 +952,12 @@ async def trade_home_overview(
             return json_response_with_etag(
                 request,
                 redact_home_overview_for_staff(cached[1]),
-                cache_control="private, max-age=60",
+                cache_control="private, max-age=0",
             )
         return json_response_with_etag(
             request,
             cached[1],
-            cache_control="private, max-age=60",
+            cache_control="private, max-age=0",
             precomputed_body=cached[3],
             precomputed_etag=cached[2],
         )
@@ -1003,12 +1003,12 @@ async def trade_home_overview(
         return json_response_with_etag(
             request,
             redact_home_overview_for_staff(payload),
-            cache_control="private, max-age=60",
+            cache_control="private, max-age=0",
         )
     return json_response_with_etag(
         request,
         payload,
-        cache_control="private, max-age=60",
+        cache_control="private, max-age=0",
         precomputed_body=body,
         precomputed_etag=etag,
     )
@@ -1046,7 +1046,7 @@ async def trade_purchase_summary(
         return json_response_with_etag(
             request,
             hit[1],
-            cache_control="private, max-age=60",
+            cache_control="private, max-age=0",
         )
 
     async def compute_summary() -> dict[str, Any]:
@@ -1121,7 +1121,7 @@ async def trade_purchase_summary(
     return json_response_with_etag(
         request,
         payload,
-        cache_control="private, max-age=60",
+        cache_control="private, max-age=0",
     )
 
 

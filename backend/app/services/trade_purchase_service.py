@@ -2507,7 +2507,7 @@ async def cancel_trade_purchase(
     tp.delivered_at = None
     tp.delivery_status = "cancelled"
     tp.updated_at = utcnow()
-    if was_delivered and old_lines:
+    if (was_delivered or stock_applied) and old_lines:
         try:
             await revert_confirmed_purchase_stock(
                 db,

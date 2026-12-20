@@ -1,5 +1,5 @@
 import { QueryClient } from '@tanstack/react-query'
-import { ApiError } from '@/api/client'
+import { ApiError, onBusinessWrite } from '@/api/client'
 
 /** One shared cache: identical requests dedupe; writes invalidate by key. */
 export const queryClient = new QueryClient({
@@ -14,4 +14,12 @@ export const queryClient = new QueryClient({
     // 'always': offline fetches fail at once so the user sees an error; the default would leave Save spinning until the network returns.
     mutations: { retry: false, networkMode: 'always' },
   },
+})
+
+// One write anywhere (purchase delete/commit/pay, stock edit, catalog change...) refreshes every cached screen shortly after,
+// so Home, Stock, Reports and Contacts never show numbers from before the change.
+let syncTimer: ReturnType<typeof setTimeout> | undefined
+onBusinessWrite(() => {
+  clearTimeout(syncTimer)
+  syncTimer = setTimeout(() => void queryClient.invalidateQueries(), 300)
 })

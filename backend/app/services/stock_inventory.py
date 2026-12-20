@@ -642,6 +642,14 @@ async def revert_confirmed_purchase_stock(
     for cid, qty in by_item.items():
         if qty <= 0:
             continue
+        # The owner may already have removed this stock by hand (added by mistake, zeroed, then deleted the bill).
+        # Reverse only what is still on hand instead of failing the delete with "below zero".
+        cur_item = await db.get(CatalogItem, cid)
+        on_hand = Decimal(getattr(cur_item, "current_stock", 0) or 0)
+        if on_hand < qty:
+            qty = max(on_hand, Decimal(0))
+            if qty <= 0:
+                continue
         idem = f"revert:trade_purchase:{purchase_id}:{cid}"
         result = await apply_stock_movement_with_retry(
             db,

@@ -43,11 +43,11 @@ def test_home_overview_has_private_cache_control():
         params={"from": start.isoformat(), "to": today.isoformat(), "compact": True},
     )
     assert r.status_code == 200, r.text
-    assert r.headers.get("cache-control") == "private, max-age=60"
+    assert r.headers.get("cache-control") == "private, max-age=0"
 
 
 def test_catalog_items_has_private_cache_control():
     h, bid = _owner_headers()
     r = client.get(f"/v1/businesses/{bid}/catalog-items", headers=h)
     assert r.status_code == 200, r.text
-    assert r.headers.get("cache-control") == "private, max-age=120"
+    assert r.headers.get("cache-control") == "private, max-age=0"

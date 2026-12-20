@@ -65,13 +65,13 @@ logger = logging.getLogger(__name__)
 _BUSINESS_ROUTE_PREFIX_RE = re.compile(r"^/v1/businesses/([^/]+)/")
 
 _GET_CACHE_CONTROL_RULES: tuple[tuple[re.Pattern[str], int], ...] = (
-    (re.compile(r"^/v1/businesses/[^/]+/stock/list(?:/compact)?$"), 30),
-    (re.compile(r"^/v1/businesses/[^/]+/stock/alerts/summary$"), 30),
-    (re.compile(r"^/v1/businesses/[^/]+/stock/delivery-indicator-counts$"), 30),
-    (re.compile(r"^/v1/businesses/[^/]+/dashboard$"), 60),
-    (re.compile(r"^/v1/businesses/[^/]+/reports/home-overview$"), 60),
-    (re.compile(r"^/v1/businesses/[^/]+/reports/trade-summary$"), 60),
-    (re.compile(r"^/v1/businesses/[^/]+/catalog-items$"), 120),
+    (re.compile(r"^/v1/businesses/[^/]+/stock/list(?:/compact)?$"), 0),
+    (re.compile(r"^/v1/businesses/[^/]+/stock/alerts/summary$"), 0),
+    (re.compile(r"^/v1/businesses/[^/]+/stock/delivery-indicator-counts$"), 0),
+    (re.compile(r"^/v1/businesses/[^/]+/dashboard$"), 0),
+    (re.compile(r"^/v1/businesses/[^/]+/reports/home-overview$"), 0),
+    (re.compile(r"^/v1/businesses/[^/]+/reports/trade-summary$"), 0),
+    (re.compile(r"^/v1/businesses/[^/]+/catalog-items$"), 0),
 )
 
 
