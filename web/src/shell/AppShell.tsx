@@ -114,7 +114,8 @@ export function AppShell({ variant }: { variant: 'owner' | 'staff' }) {
         <main key={loc} className={clsx('page-in', fullScreen ? 'flex-1 px-4 pt-4 pb-4' : 'flex-1 px-4 pt-4 pb-24')}>
           <Outlet />
         </main>
-        {variant === 'owner' && !fullScreen && !/^\/(assistant|reports\/ai|sales(\/|$)|purchase\/scan-draft|catalog(\/item\/|$)|purchase\/detail\/)/.test(loc) && (
+        {/* The robot stays off dense lists (stock, purchases): it would cover the row actions. The Assistant is also in the More menu. */}
+        {variant === 'owner' && !fullScreen && !/^\/(assistant|stock$|purchase$|reports\/ai|sales(\/|$)|purchase\/scan-draft|catalog(\/item\/|$)|purchase\/detail\/)/.test(loc) && (
           <button
             type="button"
             aria-label="Harisree Assistant"
