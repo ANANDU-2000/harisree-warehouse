@@ -188,7 +188,7 @@ function LoadedPurchase({ p, showRefreshBanner, embedded, hideFinancials, onBack
   )
 
   return (
-    <div data-testid="purchase-detail" className={clsx('flex flex-col', !embedded && '-mx-4 -mt-4 min-h-[calc(100dvh-4rem)] px-3')}>
+    <div data-testid="purchase-detail" className={clsx('flex flex-col', embedded && 'min-h-full', !embedded && '-mx-4 -mt-4 min-h-[calc(100dvh-4rem)] px-3')}>
       {embedded ? <div className="flex min-h-12 items-center justify-between"><h2 className="text-lg font-bold text-primary">{p.humanId}</h2>{more}</div>
         : <BackBar title={p.humanId} onBack={onBack} actions={more} />}
       {showRefreshBanner && (

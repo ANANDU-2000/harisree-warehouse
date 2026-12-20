@@ -19,7 +19,10 @@ def _count(endpoint: str) -> int:
     return asyncio.run(go())
 
 
-def test_public_key_reports_unconfigured_server_as_null():
+def test_public_key_reports_unconfigured_server_as_null(monkeypatch):
+    from app.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "vapid_public_key", "")  # the dev .env may have keys
     h, _ = _owner_and_business()
     r = client.get("/v1/push/public-key", headers=h)
     assert r.status_code == 200 and r.json() == {"public_key": None}

@@ -36,6 +36,7 @@ from app.routers import (
     agent_tools,
     mcp,
     push,
+    sales,
     auth,
     catalog,
     client_errors,
@@ -865,6 +866,7 @@ app.include_router(stock_audits.router)
 app.include_router(stock.router)
 app.include_router(operations.router)
 app.include_router(push.router)
+app.include_router(sales.router)
 app.include_router(users.router)
 app.include_router(users.activity_router)
 

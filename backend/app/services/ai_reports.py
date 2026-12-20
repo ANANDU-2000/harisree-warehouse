@@ -129,6 +129,7 @@ async def collect_facts(
     db: AsyncSession, business_id: uuid.UUID, period: str, today: date, membership: Membership | None
 ) -> dict[str, Any]:
     from app.services import trade_purchase_service as tps
+    from app.services.sales_service import sales_totals
 
     d_from, d_to, label = period_range(period, today)
     p_from, p_to = previous_range(period, d_from, d_to)
@@ -147,6 +148,8 @@ async def collect_facts(
         "top_items": await _top(db, business_id, d_from, d_to, by="item"),
         "top_suppliers": await _top(db, business_id, d_from, d_to, by="supplier"),
         "pending_deliveries": int(getattr(pipeline, "pending", 0) or 0),
+        "sales": await sales_totals(db, business_id, d_from, d_to),
+        "sales_previous": await sales_totals(db, business_id, p_from, p_to),
         "low_stock": await _low_stock(db, business_id, membership),
     }
 
@@ -160,7 +163,8 @@ def template_report(f: dict[str, Any]) -> dict[str, Any]:
     p, label = f["purchases"], f["label"]
     when = {"day": "Yesterday", "week": "Last week", "month": "Last month"}[f["period"]]
     if p["deals"] == 0:
-        headline = f"{when} ({label}): no purchases recorded"
+        sb = (f.get("sales") or {}).get("bills", 0)
+        headline = f"{when} ({label}): no purchases recorded" if not sb else f"{when} ({label}): {sb} sales bill{'s' if sb != 1 else ''}, no purchases"
     else:
         headline = f"{when} ({label}): {p['deals']} purchase{'s' if p['deals'] != 1 else ''}, {_inr(p['total'])}"
     parts: list[str] = []
@@ -171,6 +175,16 @@ def template_report(f: dict[str, Any]) -> dict[str, Any]:
         parts.append("Biggest items: " + ", ".join(f"{t['name']} ({_inr(t['total'])})" for t in f["top_items"][:3]) + ".")
     if f["top_suppliers"]:
         parts.append("Biggest suppliers: " + ", ".join(f"{t['name']} ({_inr(t['total'])})" for t in f["top_suppliers"][:3]) + ".")
+    sl = f.get("sales") or {}
+    if sl.get("bills"):
+        sp = f"Sales: {sl['bills']} bill{'s' if sl['bills'] != 1 else ''}, {_inr(sl['total'])}"
+        if sl.get("profit"):
+            sp += f", estimated profit {_inr(sl['profit'])}"
+        parts.append(sp + ".")
+        if sl.get("due"):
+            parts.append(f"{_inr(sl['due'])} is still to be collected from customers.")
+        if sl.get("top_items"):
+            parts.append("Best sellers: " + ", ".join(f"{t['name']} ({_inr(t['total'])})" for t in sl["top_items"][:3]) + ".")
     if f["pending_deliveries"]:
         parts.append(f"{f['pending_deliveries']} deliver{'ies are' if f['pending_deliveries'] != 1 else 'y is'} still pending.")
     ls = f["low_stock"]
@@ -179,6 +193,8 @@ def template_report(f: dict[str, Any]) -> dict[str, Any]:
     actions: list[str] = []
     if ls["count"]:
         actions.append(f"Reorder the {min(ls['count'], 5)} lowest items before they run out.")
+    if (f.get("sales") or {}).get("due"):
+        actions.append("Collect the pending customer balances.")
     if f["pending_deliveries"]:
         actions.append("Follow up on pending deliveries with the suppliers.")
     return {"headline": headline, "summary": " ".join(parts) or "Nothing to report for this period.", "actions": actions}
@@ -235,7 +251,7 @@ async def write_report(
         "You write a short business report for the owner of an Indian wholesale grocery warehouse. "
         "Use ONLY the facts below. Never add, calculate or round any number: copy numbers exactly as given. "
         "Money is in rupees: write amounts with the ₹ sign. Plain, friendly English, no jargon. "
-        "These are PURCHASES (stock the warehouse bought from suppliers), never sales: do not say sold, sellers or revenue. "
+        "`purchases` is stock the warehouse bought from suppliers; `sales` is bills to customers (say sales, sold, collected, to collect). Never mix the two up. "
         "The report covers a finished period named by `label`: say 'yesterday', 'last week' or 'last month' (or the label), never 'this week'. "
         'Return JSON: {"headline": one line under 90 characters, "summary": 2 to 4 short sentences, '
         '"actions": up to 3 short, concrete next steps}. If the facts show nothing happened, say so.\n\n'

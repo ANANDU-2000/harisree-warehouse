@@ -221,6 +221,45 @@ def build_registry() -> ToolRegistry:
             permission="reports_access",
         )
     )
+    from app.services import agent_sales as S
+
+    reg.register(
+        Tool(
+            "create_sale",
+            "Create a customer bill (sale) and take the stock out. lines is a list of {item, qty, rate} (rate optional: uses the item's selling rate). "
+            "customer is the customer name; paid_amount and payment_mode (cash, upi, card, bank, credit) are optional.",
+            {"lines": list},
+            S.run_create_sale,
+            writes=True,
+            permission="stock_edit",
+            optional={"customer": str, "discount": float, "paid_amount": float, "payment_mode": str},
+            summarize=S.summarize_sale,
+            prepare=S.prepare_sale,
+        )
+    )
+    reg.register(
+        Tool(
+            "record_sale_payment",
+            "Record a customer payment against a bill. bill is the bill number like SB-000012.",
+            {"bill": str, "amount": float},
+            S.run_payment,
+            writes=True,
+            permission="stock_edit",
+            optional={"payment_mode": str},
+            summarize=S.summarize_payment,
+            prepare=S.prepare_payment,
+        )
+    )
+    reg.register(Tool("recent_sales", "Latest customer bills (bill number, date, customer, total, balance due)", {}, S.run_recent_sales, optional={"limit": int}))
+    reg.register(
+        Tool(
+            "sales_summary",
+            "Number of bills, sales total, tax, paid, due and profit for a date range (max 1 year)",
+            {"date_from": str, "date_to": str},
+            S.run_sales_summary,
+            permission="reports_access",
+        )
+    )
     reg.register(
         Tool(
             "low_stock",

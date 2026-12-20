@@ -114,7 +114,7 @@ export function AppShell({ variant }: { variant: 'owner' | 'staff' }) {
         <main key={loc} className={clsx('page-in', fullScreen ? 'flex-1 px-4 pt-4 pb-4' : 'flex-1 px-4 pt-4 pb-24')}>
           <Outlet />
         </main>
-        {variant === 'owner' && !fullScreen && !/^\/(assistant|purchase\/scan-draft|catalog(\/item\/|$)|purchase\/detail\/)/.test(loc) && (
+        {variant === 'owner' && !fullScreen && !/^\/(assistant|sales\/(new|[^/]+$)|purchase\/scan-draft|catalog(\/item\/|$)|purchase\/detail\/)/.test(loc) && (
           <button
             type="button"
             aria-label="Harisree Assistant"
@@ -124,7 +124,7 @@ export function AppShell({ variant }: { variant: 'owner' | 'staff' }) {
             <Bot className="size-6" />
           </button>
         )}
-        {variant === 'owner' && !fullScreen && !/^\/(assistant|purchase\/scan-draft|catalog(\/item\/|$)|purchase\/detail\/)/.test(loc) && (
+        {variant === 'owner' && !fullScreen && !/^\/(assistant|sales\/(new|[^/]+$)|purchase\/scan-draft|catalog(\/item\/|$)|purchase\/detail\/)/.test(loc) && (
           <button
             type="button"
             aria-label="New purchase"
