@@ -90,7 +90,7 @@ export default function HomePage() {
       </header>
 
       {/* HomeLiveStatusBar */}
-      <div className="flex items-center gap-2 rounded-xl bg-surface2 px-3" data-testid="home-status-bar">
+      <div className="-mt-1 flex items-center gap-2 px-1" data-testid="home-status-bar">
         <button type="button" className="flex min-h-11 flex-1 items-center gap-2 text-left" onClick={() => setStatusOpen(true)}>
           {syncKind === 'offline' ? <CloudOff className="size-5 text-error" /> : <Cloud className={clsx('size-5', syncKind === 'live' ? 'text-success' : 'text-warning')} />}
           <span className="font-bold text-text">{syncLabel}</span>
@@ -135,6 +135,8 @@ export default function HomePage() {
         )
       ) : (
         <>
+          <ControlCenter dash={dash} period={period} showMoney={showMoney} />
+
           {/* alert chips */}
           {(low > 0 || pending > 0 || openingN > 0 || out > 0) && (
             <div className="flex flex-wrap gap-2" data-testid="home-alert-chips">
@@ -147,16 +149,13 @@ export default function HomePage() {
 
           {/* KPI grid */}
           <div className="grid grid-cols-2 gap-2 lg:grid-cols-4" data-testid="home-kpis">
-            <Kpi secondary label="Purchases" value={String(dash.purchaseCount)} sub={periodLabel(period)} onClick={() => void navigate('/purchase')} />
-            <Kpi label="Pending delivery" value={String(pending)} sub={pending > 0 ? 'All dates, needs action' : 'All dates, clear'} accent={pending > 0} onClick={() => void navigate('/purchase?filter=pending_delivery')} />
-            <Kpi label="Need attention" value={String(lowCount)} sub={out > 0 ? `Below reorder ${low} · Out ${out}` : 'Below reorder + out of stock'} onClick={() => void navigate('/stock/low-stock')} />
-            <Kpi secondary label="Warehouse" value={inv || String(sh?.itemCount ?? dash.itemSliceCount)} sub={inv ? `${sh!.itemCount} items on hand` : 'Active items'} onClick={() => void navigate('/stock')} />
+            <Kpi icon={<ShoppingCart className="size-5" />} tint="bg-info-bg text-info" secondary label="Purchases" value={String(dash.purchaseCount)} sub={periodLabel(period)} onClick={() => void navigate('/purchase')} />
+            <Kpi icon={<Truck className="size-5" />} tint="bg-warning-bg text-warning" label="Pending delivery" value={String(pending)} sub={pending > 0 ? 'All dates, needs action' : 'All dates, clear'} accent={pending > 0} onClick={() => void navigate('/purchase?filter=pending_delivery')} />
+            <Kpi icon={<TriangleAlert className="size-5" />} tint="bg-error-bg text-error" label="Need attention" value={String(lowCount)} sub={out > 0 ? `Below reorder ${low} · Out ${out}` : 'Below reorder + out of stock'} onClick={() => void navigate('/stock/low-stock')} />
+            <Kpi icon={<Package className="size-5" />} tint="bg-success-bg text-success" secondary label="Warehouse" value={inv || String(sh?.itemCount ?? dash.itemSliceCount)} sub={inv ? `${sh!.itemCount} items on hand` : 'Active items'} onClick={() => void navigate('/stock')} />
           </div>
 
-          <div className="grid gap-3 lg:grid-cols-2">
-            <PipelineCard pipeline={op?.deliveryPipeline ?? null} showMoney={showMoney} go={(r) => void navigate(r)} />
-            <ControlCenter dash={dash} period={period} showMoney={showMoney} />
-          </div>
+          <PipelineCard pipeline={op?.deliveryPipeline ?? null} showMoney={showMoney} go={(r) => void navigate(r)} />
 
           <QuickActions lowStock={lowCount} go={(r) => void navigate(r)} />
 
@@ -194,11 +193,14 @@ function AlertChip({ label, selected, onClick }: { label: string; selected: bool
   )
 }
 
-function Kpi({ label, value, sub, onClick, accent, secondary }: { label: string; value: string; sub: string; onClick: () => void; accent?: boolean; secondary?: boolean }) {
+function Kpi({ label, value, sub, onClick, accent, secondary, icon, tint }: { label: string; value: string; sub: string; onClick: () => void; accent?: boolean; secondary?: boolean; icon?: ReactNode; tint?: string }) {
   return (
     <button type="button" onClick={onClick} data-testid={`kpi-${label}`}
-      className={clsx('flex min-h-[100px] flex-col rounded-[18px] border border-border p-3 text-left shadow-sm transition-transform active:scale-[0.98]', secondary ? 'bg-surface2' : 'bg-card')}>
-      <span className="truncate text-base font-semibold text-body">{label}</span>
+      className="flex min-h-[104px] flex-col rounded-2xl border border-white/70 bg-white/85 p-3 text-left shadow-[0_1px_2px_rgba(16,40,30,.05),0_10px_24px_-14px_rgba(16,40,30,.16)] backdrop-blur-xl transition-transform active:scale-[0.98]">
+      <span className="flex items-center gap-2">
+        {icon && <span className={clsx('grid size-8 shrink-0 place-items-center rounded-full', tint)}>{icon}</span>}
+        <span className="truncate text-[15px] font-semibold text-body">{label}</span>
+      </span>
       <span className={clsx('flex flex-1 items-center', secondary ? 'text-[17px] font-bold' : 'text-[22px] font-extrabold', accent ? 'text-error' : secondary ? 'text-body' : 'text-text')} data-testid="kpi-value">{value}</span>
       <span className="line-clamp-2 text-base text-muted">{sub}</span>
     </button>
@@ -242,20 +244,19 @@ function ControlCenter({ dash, period, showMoney }: { dash: ReturnType<typeof pa
   if (dash.totalBoxes > 0.001) units.push(`${q(dash.totalBoxes)} boxes`)
   if (dash.totalTins > 0.001) units.push(`${q(dash.totalTins)} tins`)
   return (
-    <Card testId="home-control-center">
-      <p className="text-lg font-extrabold text-text">{`Purchases (${periodLabel(period)})`}</p>
-      {showMoney && <p className="text-2xl font-black text-primary" data-testid="home-total-purchase">{homeInr(dash.totalPurchase)}</p>}
-      {units.length > 0 && <p className="font-bold text-text" data-testid="home-units">{units.join(' · ')}</p>}
-      {(dash.supplierCount > 0 || dash.brokerCount > 0) && <p className="text-body">{`${dash.supplierCount} suppliers${dash.brokerCount > 0 ? ` · ${dash.brokerCount} brokers` : ''}`}</p>}
-      <p className="text-body">{`${dash.purchaseCount} bills total`}</p>
-      <div className="flex flex-wrap gap-2">
-        {dash.receivedDeliveryCount > 0 && <span className="rounded-full bg-success-bg px-3 py-1 text-sm font-bold text-success">{`${dash.receivedDeliveryCount} received`}</span>}
-        {dash.pendingDeliveryCount > 0 && <span className="rounded-full bg-warning-bg px-3 py-1 text-sm font-bold text-warning">{`${dash.pendingDeliveryCount} pending delivery`}</span>}
+    <section data-testid="home-control-center" className="flex flex-col gap-1.5 rounded-3xl bg-gradient-to-br from-[#0a9373] via-[#087f63] to-[#055b46] p-5 text-white shadow-[0_18px_36px_-18px_rgba(8,127,99,.7)]">
+      <p className="text-sm font-semibold text-white/80">{`Purchases (${periodLabel(period)})`}</p>
+      {showMoney && <p className="text-[34px] leading-tight font-extrabold tracking-tight" data-testid="home-total-purchase">{homeInr(dash.totalPurchase)}</p>}
+      {units.length > 0 && <p className="font-semibold text-white/90" data-testid="home-units">{units.join(' · ')}</p>}
+      <p className="text-sm text-white/80">{`${dash.purchaseCount} bills total${dash.supplierCount > 0 ? ` · ${dash.supplierCount} suppliers` : ''}${dash.brokerCount > 0 ? ` · ${dash.brokerCount} brokers` : ''}`}</p>
+      <div className="mt-1 flex flex-wrap gap-2">
+        {dash.receivedDeliveryCount > 0 && <span className="rounded-full bg-white/20 px-3 py-1 text-sm font-semibold">{`${dash.receivedDeliveryCount} received`}</span>}
+        {dash.pendingDeliveryCount > 0 && <span className="rounded-full bg-[#fff1cc] px-3 py-1 text-sm font-semibold text-[#8f5f08]">{`${dash.pendingDeliveryCount} pending delivery`}</span>}
       </div>
       {showMoney && Math.abs(dash.totalProfit) > 0.01 && (
-        <p className="text-body">Estimated Profit <b className="text-text">{`${homeInr(dash.totalProfit)}${dash.profitPercent != null ? ` (${dash.profitPercent.toFixed(1)}%)` : ''}`}</b></p>
+        <p className="text-sm text-white/85">Estimated Profit <b className="text-white">{`${homeInr(dash.totalProfit)}${dash.profitPercent != null ? ` (${dash.profitPercent.toFixed(1)}%)` : ''}`}</b></p>
       )}
-    </Card>
+    </section>
   )
 }
 
@@ -274,12 +275,12 @@ function QuickActions({ lowStock, go }: { lowStock: number; go: (r: string) => v
   ]
   return (
     <Card testId="home-tools">
-      <p className="text-lg font-extrabold text-text">Tools</p>
-      <div className="grid grid-cols-3 gap-2 tablet:grid-cols-5 desktop:grid-cols-9">
+      <p className="text-lg font-bold text-text">Tools</p>
+      <div className="grid grid-cols-4 gap-x-1 gap-y-3 tablet:grid-cols-5 desktop:grid-cols-9">
         {actions.map(([label, icon, route, badge]) => (
-          <button key={label} type="button" onClick={() => go(route)} className="relative flex min-h-20 flex-col items-center justify-center gap-1 rounded-lg bg-surface2 p-2 text-primary hover:bg-primary-soft">
-            {icon}<span className="text-sm font-bold text-text">{label}</span>
-            {badge ? <span className="absolute top-1 right-1 rounded-full bg-error px-1.5 text-xs font-bold text-white">{badge > 99 ? '99+' : badge}</span> : null}
+          <button key={label} type="button" onClick={() => go(route)} className="relative flex min-h-20 flex-col items-center justify-start gap-1.5 rounded-xl p-1 text-primary active:bg-primary-soft">
+            <span className="grid size-12 place-items-center rounded-2xl bg-primary-soft [&>svg]:size-6">{icon}</span><span className="text-[13px] font-semibold text-text">{label}</span>
+            {badge ? <span className="absolute top-0 right-1 rounded-full bg-error px-1.5 text-xs font-bold text-white">{badge > 99 ? '99+' : badge}</span> : null}
           </button>
         ))}
       </div>

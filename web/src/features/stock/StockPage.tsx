@@ -325,14 +325,14 @@ function Empty({ title, sub, action, onAction }: { title: string; sub: string; a
 const METRIC_W = 'w-20 lg:w-24'
 /** StockWarehouseTableHeader. */
 function TableHeader({ wide }: { wide: boolean }) {
-  const h = 'text-xs font-extrabold tracking-wide text-muted uppercase'
+  const h = 'text-[11px] font-semibold tracking-wide text-muted uppercase'
   return (
-    <div className="flex items-stretch rounded-t-lg border border-border bg-[#e8e6e1]" role="row">
+    <div className="flex items-stretch rounded-t-2xl border border-white/70 bg-white/60 backdrop-blur-xl" role="row">
       <div className={clsx('flex-1 px-2 py-2', h)}>ITEM</div>
-      <div className={clsx(METRIC_W, 'border-l border-border px-1 py-2 text-center', h)} title="System — ledger on-hand">In system</div>
-      <div className={clsx(METRIC_W, 'border-l border-border px-1 py-2 text-center', h)} title="Purchase plan — truck coming, or what to order">Plan</div>
-      {wide && <div className={clsx(METRIC_W, 'border-l border-border px-1 py-2 text-center', h)} title="Counted — last warehouse count">Counted</div>}
-      {wide && <div className={clsx(METRIC_W, 'border-l border-border px-1 py-2 text-center', h)} title="Physical minus system">Difference</div>}
+      <div className={clsx(METRIC_W, 'px-1 py-2 text-center', h)} title="System — ledger on-hand">In system</div>
+      <div className={clsx(METRIC_W, 'px-1 py-2 text-center', h)} title="Purchase plan — truck coming, or what to order">Plan</div>
+      {wide && <div className={clsx(METRIC_W, 'px-1 py-2 text-center', h)} title="Counted — last warehouse count">Counted</div>}
+      {wide && <div className={clsx(METRIC_W, 'px-1 py-2 text-center', h)} title="Physical minus system">Difference</div>}
     </div>
   )
 }
@@ -347,12 +347,12 @@ function StockRow({ item, wide, first, selected, onTap, onOrder }: { item: Obj; 
   const d = diffQty(item)
   return (
     <button type="button" onClick={onTap} data-testid="stock-row" aria-current={selected || undefined}
-      className={clsx('flex w-full items-stretch border-x border-b border-border text-left', first && 'border-t-0', selected ? 'bg-[#eff6ff]' : 'bg-card hover:bg-surface2',
+      className={clsx('flex w-full items-stretch border-b border-border/70 text-left transition-colors', first && 'border-t-0', selected ? 'bg-primary-soft' : 'bg-white/85 hover:bg-white active:bg-primary-soft',
         accent === 'error' && 'border-l-[3px] border-l-error', accent === 'warning' && 'border-l-[3px] border-l-warning', accent === 'success' && 'border-l-[3px] border-l-success',
-        wide ? 'min-h-14' : 'min-h-[72px]')}>
-      <div className="min-w-0 flex-1 px-1.5 py-1.5">
-        <p className="truncate font-extrabold text-text" data-testid="stock-row-name">{String(item.name ?? '—')}</p>
-        {!wide && <p className="truncate text-sm font-bold text-body">{isNeverCounted(item) ? 'Not counted' : `Counted ${physicalCellLabel(item)} · Diff ${diffCellLabel(item)}`}</p>}
+        wide ? 'min-h-14' : 'min-h-[68px]')}>
+      <div className="min-w-0 flex-1 px-3 py-2">
+        <p className="line-clamp-2 break-words font-semibold leading-snug text-text" data-testid="stock-row-name">{String(item.name ?? '—')}</p>
+        {!wide && <p className="truncate text-sm text-muted">{isNeverCounted(item) ? 'Not counted' : `Counted ${physicalCellLabel(item)} · Diff ${diffCellLabel(item)}`}</p>}
         {pendingLine && <p className="text-sm font-extrabold text-[#7c3aed]">{pendingLine}</p>}
         {(cue || meta) && (
           <p className="flex items-center gap-1.5 text-sm text-body">
@@ -378,7 +378,7 @@ function PlanMetric({ item, onOrder }: { item: Obj; onOrder?: (id: string, qty: 
   const tone = p.kind === 'pending' ? 'text-[#7c3aed]' : p.kind === 'order' ? 'text-warning' : 'text-muted'
   if (p.kind === 'order' && onOrder) {
     return (
-      <span className={clsx(METRIC_W, 'flex shrink-0 items-center justify-center border-l border-border px-0.5')} data-testid="stock-cell-plan">
+      <span className={clsx(METRIC_W, 'flex shrink-0 items-center justify-center px-0.5')} data-testid="stock-cell-plan">
         <span role="button" tabIndex={0} aria-label={`Order ${String(item.name ?? 'item')}`} data-testid="stock-plan-order"
           onClick={(e) => { e.stopPropagation(); onOrder(String(item.id), p.qty) }}
           onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); onOrder(String(item.id), p.qty) } }}
@@ -392,9 +392,9 @@ function PlanMetric({ item, onOrder }: { item: Obj; onOrder?: (id: string, qty: 
 }
 function Metric({ primary, sub, cls, testid }: { primary: string; sub?: string; cls: string; testid: string }) {
   return (
-    <span className={clsx(METRIC_W, 'flex shrink-0 flex-col items-center justify-center border-l border-border px-1 text-center', cls)} data-testid={testid}>
-      <span className="truncate text-lg font-black">{primary}</span>
-      {sub && <span className="text-xs font-extrabold opacity-85">{sub}</span>}
+    <span className={clsx(METRIC_W, 'flex shrink-0 flex-col items-center justify-center px-1 text-center', cls)} data-testid={testid}>
+      <span className="truncate text-[17px] font-bold">{primary}</span>
+      {sub && <span className="text-xs font-semibold opacity-85">{sub}</span>}
     </span>
   )
 }
