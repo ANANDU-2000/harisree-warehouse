@@ -6,7 +6,7 @@
 import { QuickPurchaseHost } from '@/features/stock/QuickPurchase'
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { clsx } from 'clsx'
-import { ArrowDown, ArrowLeft, ArrowUp, CalendarRange, Filter, Layers, MoreVertical, Package, RefreshCw, Search, SearchX, ShoppingCart, TriangleAlert, Truck, X } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowUp, CalendarRange, Filter, Layers, MoreVertical, Package, RefreshCw, Search, SearchX, ShoppingCart, TriangleAlert, Truck, X } from '@/ui/icons'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { create } from 'zustand'
@@ -225,7 +225,7 @@ export default function StockPage({ staffMode }: { staffMode?: boolean }) {
         <div role="tablist" className="flex flex-1 gap-1 tablet:flex-none">
           {(['Stock', 'Activity'] as const).map((l, i) => (
             <button key={l} role="tab" type="button" aria-selected={tab === i} onClick={() => setTab(i as 0 | 1)}
-              className={clsx('min-h-10 rounded-full px-4 text-[14px] font-semibold', tab === i ? 'bg-primary-soft text-primary' : 'text-body')}>{l}</button>
+              className={clsx('min-h-10 border-b-2 px-4 text-[14px] font-semibold', tab === i ? 'border-text text-text' : 'border-transparent text-muted')}>{l}</button>
           ))}
         </div>
         <div className="hidden flex-1 tablet:block" />
@@ -280,7 +280,7 @@ function IconBtn({ label, badge, onClick, children }: { label: string; badge?: s
 function CountChip({ label, count, icon, selected, onClick }: { label: string; count?: number | null; icon?: React.ReactNode; selected: boolean; onClick: () => void }) {
   return (
     <button type="button" aria-pressed={selected} onClick={onClick}
-      className={clsx('inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border-2 px-3.5 font-semibold whitespace-nowrap', selected ? 'border-primary bg-primary-soft text-primary' : 'border-border bg-card text-body')}>
+      className={clsx('inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg px-3.5 text-sm font-semibold whitespace-nowrap active:scale-[0.96]', selected ? 'bg-text text-white' : 'bg-surface2 text-text')}>
       {icon}{label}{count !== undefined && <b className="text-text">{count == null ? '—' : count}</b>}
     </button>
   )

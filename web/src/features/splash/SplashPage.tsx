@@ -1,5 +1,5 @@
 /** Ported from source/redesign-v2 flutter_app/lib/features/splash/presentation/splash_page.dart. */
-import { AlertCircle, RefreshCw } from 'lucide-react'
+import { AlertCircle, RefreshCw } from '@/ui/icons'
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { useSession } from '@/auth/session'

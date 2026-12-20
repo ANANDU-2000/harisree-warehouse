@@ -1,4 +1,4 @@
-import { Camera, PackagePlus, QrCode, Receipt, ReceiptText, ScanBarcode, SlidersHorizontal } from 'lucide-react'
+import { Camera, PackagePlus, QrCode, Receipt, ReceiptText, ScanBarcode, SlidersHorizontal } from '@/ui/icons'
 import { useNavigate } from 'react-router'
 import { Sheet } from '@/ui'
 

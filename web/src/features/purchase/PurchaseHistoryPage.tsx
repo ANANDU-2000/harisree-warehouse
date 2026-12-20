@@ -1,6 +1,6 @@
 /** Port of features/purchase/presentation/purchase_home_page.dart (Purchase History). */
 import { useQueryClient } from '@tanstack/react-query'
-import { CalendarDays, CheckCheck, ChevronRight, Filter, History, Home, ListChecks, MoreVertical, Plus, RefreshCw, Search, Share2, Trash2, Truck, X } from 'lucide-react'
+import { CalendarDays, CheckCheck, ChevronRight, Filter, History, Home, ListChecks, MoreVertical, Plus, RefreshCw, Search, Share2, Trash2, Truck, X } from '@/ui/icons'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { ApiError } from '@/api/client'
@@ -420,8 +420,8 @@ function FilterChip({ selected, onClick, icon: Icon, children }: { selected: boo
   return (
     <button type="button" aria-pressed={selected} onClick={onClick}
       className={selected
-        ? 'inline-flex min-h-12 items-center gap-1.5 rounded-lg border-2 border-primary bg-primary-soft px-3 text-base font-extrabold text-primary'
-        : 'inline-flex min-h-12 items-center gap-1.5 rounded-lg border-2 border-border bg-card px-3 text-base font-extrabold text-text'}>
+        ? 'inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-text text-white px-3.5 text-sm font-semibold'
+        : 'inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-surface2 text-text px-3.5 text-sm font-semibold'}>
       {Icon && <Icon className="size-5" aria-hidden />}{children}
     </button>
   )

@@ -1,5 +1,5 @@
 /** Port of home/presentation/home_warehouse_activity_page.dart (/home/activity). Shares the home period. */
-import { ArrowLeft, History, RefreshCw } from 'lucide-react'
+import { ArrowLeft, History, RefreshCw } from '@/ui/icons'
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { useBusinessId } from '@/auth/session'

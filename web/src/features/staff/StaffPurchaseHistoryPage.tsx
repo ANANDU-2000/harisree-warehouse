@@ -1,7 +1,7 @@
 /** Port of staff_purchase_history_page.dart (/staff/purchase-history): Today / Week / All time / Low stock tabs. */
 import { useQuery } from '@tanstack/react-query'
 import { clsx } from 'clsx'
-import { AlertTriangle, CircleAlert, Search, X } from 'lucide-react'
+import { AlertTriangle, CircleAlert, Search, X } from '@/ui/icons'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { api, bizPath } from '@/api/client'

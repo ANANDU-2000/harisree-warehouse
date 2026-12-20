@@ -1,6 +1,6 @@
 /** Port of reports_shell_page.dart + tabs (overview/items/suppliers/categories) + reports_item_report_page.dart. Totals come from the backend. */
 import { useQuery } from '@tanstack/react-query'
-import { Download } from 'lucide-react'
+import { Download } from '@/ui/icons'
 import { useEffect, useMemo, useState } from 'react'
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router'
 import { api, bizPath } from '@/api/client'
@@ -10,7 +10,7 @@ import { downloadBlob } from '@/features/purchase/pdf/purchasePdf'
 import { toApiDate } from '@/state/analyticsRange'
 import { BarCard } from './ReportsCharts'
 import { activeFilterCount, EMPTY_FILTERS, parseFilters, ReportsFilterSheet, type ReportFilters } from './ReportsFilterSheet'
-import { SlidersHorizontal } from 'lucide-react'
+import { SlidersHorizontal } from '@/ui/icons'
 import { Button, Card, Chip, EmptyState, ErrorState, formatDate, formatMoney, Input, PageHeader, SkeletonList } from '@/ui'
 
 type Obj = Record<string, unknown>

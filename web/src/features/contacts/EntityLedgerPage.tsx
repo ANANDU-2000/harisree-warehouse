@@ -1,6 +1,6 @@
 /** Ports of supplier_ledger_page.dart and broker_history_page.dart (line-level ledger per party). */
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { FileDown, RefreshCw } from 'lucide-react'
+import { FileDown, RefreshCw } from '@/ui/icons'
 import { useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { useBusinessId, useSession } from '@/auth/session'

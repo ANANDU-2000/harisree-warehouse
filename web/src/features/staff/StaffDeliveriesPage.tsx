@@ -1,5 +1,5 @@
 /** Port of staff_pending_deliveries_page.dart (/staff/deliveries). */
-import { ChevronRight, QrCode } from 'lucide-react'
+import { ChevronRight, QrCode } from '@/ui/icons'
 import { Link, useNavigate } from 'react-router'
 import { PageHeader, EmptyState, ErrorState, SkeletonList, Card, Button } from '@/ui'
 import type { TradePurchase } from '@/features/purchase/domain/tradePurchase'

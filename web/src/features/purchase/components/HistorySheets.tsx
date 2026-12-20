@@ -1,5 +1,5 @@
 /** Period sheet (_openPeriodPicker / _pickCustomRange) + purchase_history_filters_sheet.dart */
-import { CheckCircle2, Circle, Hourglass, Wallet, AlertTriangle, X } from 'lucide-react'
+import { CheckCircle2, Circle, Hourglass, Wallet, AlertTriangle, X } from '@/ui/icons'
 import { useState } from 'react'
 import { Button, Input, Select, Sheet } from '@/ui'
 import { addDays, startOfDay, toApiDate, type DateRange } from '@/state/analyticsRange'

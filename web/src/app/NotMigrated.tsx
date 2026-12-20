@@ -1,4 +1,4 @@
-import { Construction } from 'lucide-react'
+import { Construction } from '@/ui/icons'
 import { useNavigate } from 'react-router'
 import { Button, Card, PageHeader } from '@/ui'
 import type { RouteSpec } from './routeTable'

@@ -1,6 +1,6 @@
 /** /sales/new: build a bill. Pick items, set qty and rate, customer and payment. The server works out every total and takes the stock out. */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ChevronLeft, Minus, Plus, Trash2 } from 'lucide-react'
+import { ChevronLeft, Minus, Plus, Trash2 } from '@/ui/icons'
 import { useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { api, bizPath } from '@/api/client'

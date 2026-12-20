@@ -1,6 +1,6 @@
 /** Ports of supplier_detail_page.dart and broker_detail_page.dart (core flow). */
 import { useQuery } from '@tanstack/react-query'
-import { Pencil, Phone } from 'lucide-react'
+import { Pencil, Phone } from '@/ui/icons'
 import { useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { useBusinessId } from '@/auth/session'

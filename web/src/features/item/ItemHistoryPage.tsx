@@ -1,6 +1,6 @@
 /** Port of item_history_page.dart (route /catalog/item/:itemId/purchase-history): purchase lines of one catalog item. */
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, ChevronDown, RefreshCw, Search, Trash2, Pencil } from 'lucide-react'
+import { ArrowLeft, ChevronDown, RefreshCw, Search, Trash2, Pencil } from '@/ui/icons'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { api, ApiError, bizPath } from '@/api/client'

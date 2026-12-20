@@ -1,6 +1,6 @@
 /** /sales/:id: one bill, with payments and (for owner, admin, manager) void. */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ChevronLeft } from 'lucide-react'
+import { ChevronLeft } from '@/ui/icons'
 import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { api, bizPath } from '@/api/client'

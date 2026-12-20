@@ -1,6 +1,6 @@
 /** Port of catalog_page.dart (route /catalog): category list with fuzzy search, rename, delete, add category. */
 import { useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, ChevronRight, Package, Plus, QrCode, Shapes, X } from 'lucide-react'
+import { ArrowLeft, ChevronRight, Package, Plus, QrCode, Shapes, X } from '@/ui/icons'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { useBusinessId } from '@/auth/session'

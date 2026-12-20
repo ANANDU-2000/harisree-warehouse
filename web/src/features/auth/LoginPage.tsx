@@ -1,5 +1,5 @@
 /** Ported from source/redesign-v2 flutter_app/lib/features/auth/presentation/login_page.dart. */
-import { Eye, EyeOff } from 'lucide-react'
+import { Eye, EyeOff } from '@/ui/icons'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { useSession } from '@/auth/session'

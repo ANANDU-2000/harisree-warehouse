@@ -1,6 +1,6 @@
 /** Port of shared/widgets/inline_search_field.dart + party_inline_suggest_field.dart (typeahead with an action row). */
 import { clsx } from 'clsx'
-import { X } from 'lucide-react'
+import { X } from '@/ui/icons'
 import { useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { catalogFuzzyScore } from '@/lib/fuzzy'
 

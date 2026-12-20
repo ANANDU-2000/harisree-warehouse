@@ -1,5 +1,5 @@
 /** /settings/help: a short, phone-friendly guide to the app. */
-import { ChevronDown } from 'lucide-react'
+import { ChevronDown } from '@/ui/icons'
 import { type ReactNode } from 'react'
 import { BackBtn } from '@/features/contacts/BackBtn'
 import { PageHeader } from '@/ui'

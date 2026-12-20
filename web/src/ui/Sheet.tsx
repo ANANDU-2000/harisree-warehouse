@@ -1,5 +1,5 @@
 import { clsx } from 'clsx'
-import { X } from 'lucide-react'
+import { X } from '@/ui/icons'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useBreakpoint } from './useBreakpoint'
 
@@ -32,6 +32,23 @@ export function Sheet({
     if (!open && d.open) d.close()
   }, [open])
   const phone = bp === 'phone'
+  // iOS-style: drag the handle/title down to dismiss; releases past 110px close, otherwise it springs back.
+  const drag = useRef({ y0: 0, dy: 0, on: false })
+  const dragStart = (e: React.PointerEvent) => { drag.current = { y0: e.clientY, dy: 0, on: true }; (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId) }
+  const dragMove = (e: React.PointerEvent) => {
+    if (!drag.current.on || !ref.current) return
+    drag.current.dy = Math.max(0, e.clientY - drag.current.y0)
+    ref.current.style.transition = 'none'
+    ref.current.style.transform = `translateY(${drag.current.dy}px)`
+  }
+  const dragEnd = () => {
+    const el = ref.current
+    if (!drag.current.on || !el) return
+    drag.current.on = false
+    el.style.transition = 'transform .22s cubic-bezier(.2,.8,.2,1)'
+    if (drag.current.dy > 110) { el.style.transform = 'translateY(100%)'; setTimeout(() => { el.style.transform = ''; el.style.transition = ''; onClose() }, 180) }
+    else { el.style.transform = ''; setTimeout(() => { el.style.transition = '' }, 230) }
+  }
   // Keyboard: lift the sheet above it, cap its height to the visible area (visualViewport), keep the focused field in view.
   const [kb, setKb] = useState({ lift: 0, h: 0 })
   useEffect(() => {
@@ -65,12 +82,14 @@ export function Sheet({
     >
       {open && (
         <div className={clsx('flex flex-col', phone ? 'max-h-[88dvh]' : 'max-h-[min(86dvh,820px)]')} style={phone && kb.h > 0 ? { maxHeight: Math.min(kb.h * 0.94, window.innerHeight * 0.88) } : undefined}>
+          <div className={phone ? 'touch-none' : ''} onPointerDown={phone ? dragStart : undefined} onPointerMove={phone ? dragMove : undefined} onPointerUp={phone ? dragEnd : undefined} onPointerCancel={phone ? dragEnd : undefined}>
           {phone && <div className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-border-strong" aria-hidden />}
           <div className="flex items-center gap-2 px-4 pt-2 pb-2">
             <h2 className="flex-1 text-lg font-bold">{title}</h2>
             <button type="button" onClick={onClose} aria-label="Close" className="grid size-11 place-items-center rounded-full hover:bg-surface2">
               <X className="size-5" />
             </button>
+          </div>
           </div>
           <div className="flex-1 overflow-y-auto px-4 pb-4">{children}</div>
           {footer && <div className="border-t border-border p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">{footer}</div>}

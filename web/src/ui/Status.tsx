@@ -1,6 +1,6 @@
 import { useIsFetching, useIsMutating } from '@tanstack/react-query'
 import { clsx } from 'clsx'
-import { Check, CloudOff, Loader2, WifiOff } from 'lucide-react'
+import { Check, CloudOff, Loader2, WifiOff } from '@/ui/icons'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 
 const subscribe = (cb: () => void) => {

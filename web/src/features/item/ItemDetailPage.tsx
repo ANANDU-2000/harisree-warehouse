@@ -2,7 +2,7 @@
 import { QuickPurchaseHost, useQuickPurchase } from '@/features/stock/QuickPurchase'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { clsx } from 'clsx'
-import { AlertTriangle, ArrowLeft, ClipboardCheck, Cpu, FileText, History, MoreVertical, PackagePlus, Plus, QrCode, ReceiptText, RefreshCw, Search, ShoppingCart, Truck } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, ClipboardCheck, Cpu, FileText, History, MoreVertical, PackagePlus, Plus, QrCode, ReceiptText, RefreshCw, Search, ShoppingCart, Truck } from '@/ui/icons'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router'
 import { ApiError } from '@/api/client'

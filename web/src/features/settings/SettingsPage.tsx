@@ -1,6 +1,6 @@
 /** Port of settings_page.dart (/settings owner, /staff/settings staff): category hub. */
 import { useQueryClient } from '@tanstack/react-query'
-import { ChevronRight } from 'lucide-react'
+import { ChevronRight } from '@/ui/icons'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { useIsStaff, useSession } from '@/auth/session'
@@ -114,7 +114,7 @@ export default function SettingsPage() {
   return (
     <div data-testid="settings-page" className="pb-24">
       <PageHeader title="Settings" back={<BackBtn to={`${home}/home`.replace('//', '/')} />} />
-      <div className="mb-3 flex flex-wrap gap-2" role="tablist">{cats.map((c) => <button key={c} role="tab" aria-selected={cat === c} onClick={() => setCat(c)} className={`min-h-11 rounded-full border px-3.5 font-semibold ${cat === c ? 'border-primary bg-primary-soft text-primary' : 'border-border'}`}>{c}</button>)}</div>
+      <div className="chip-row !gap-1 border-b border-border" role="tablist">{cats.map((c) => <button key={c} role="tab" aria-selected={cat === c} onClick={() => setCat(c)} className={`min-h-11 border-b-2 px-3.5 font-semibold ${cat === c ? 'border-text text-text' : 'border-transparent text-muted'}`}>{c}</button>)}</div>
       {body}
     </div>
   )

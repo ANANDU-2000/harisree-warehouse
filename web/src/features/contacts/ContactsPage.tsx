@@ -1,6 +1,6 @@
 /** Port of contacts_page.dart (People hub: Suppliers / Brokers; Catalog hub links to /catalog). */
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { MoreVertical, Phone, Plus } from 'lucide-react'
+import { MoreVertical, Phone, Plus } from '@/ui/icons'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { useBusinessId, useSession } from '@/auth/session'

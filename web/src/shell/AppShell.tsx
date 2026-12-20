@@ -1,5 +1,5 @@
 import { clsx } from 'clsx'
-import { Bot, LogOut, MoreHorizontal, Plus } from 'lucide-react'
+import { Bot, LogOut, MoreHorizontal, Plus } from '@/ui/icons'
 import { useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import { useAlertWatcher } from '@/realtime/useAlertWatcher'

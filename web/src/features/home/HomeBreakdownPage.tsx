@@ -1,5 +1,5 @@
 /** Port of home/presentation/home_breakdown_list_page.dart (/home/breakdown-more?tab=category|subcategory|supplier|items). */
-import { ArrowLeft, Search, X } from 'lucide-react'
+import { ArrowLeft, Search, X } from '@/ui/icons'
 import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { useBusinessId } from '@/auth/session'

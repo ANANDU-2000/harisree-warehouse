@@ -83,7 +83,7 @@ export default function OpeningSetupPage() {
   return (
     <div data-testid="opening-setup-page">
       <PageHeader title="Opening stock setup" subtitle={`${Number(summary.completed_count ?? 0)} of ${Number(summary.total_count ?? 0)} set · ${Number(summary.pending_count ?? 0)} pending`} />
-      <div className="mb-2 flex flex-wrap gap-2">{FILTERS.map(([k, l]) => <Chip key={k} selected={filter === k} onClick={() => { setFilter(k); setPage(1) }}>{l}</Chip>)}</div>
+      <div className="mb-2 chip-row">{FILTERS.map(([k, l]) => <Chip key={k} selected={filter === k} onClick={() => { setFilter(k); setPage(1) }}>{l}</Chip>)}</div>
       <div className="mb-3"><Input label="Search opening items" value={text} onChange={(e) => setText(e.target.value)} placeholder="Search items" /></div>
       {sel.length > 0 && <div className="mb-3 flex items-center gap-2"><Chip>{sel.length} selected</Chip><Button small onClick={openBulk}>Set opening qty</Button><Button small variant="ghost" onClick={() => setSel([])}>Cancel selection</Button></div>}
       {res.isLoading ? <SkeletonList rows={6} /> : res.isError ? <ErrorState message="Could not load opening stock" onRetry={() => void res.refetch()} />

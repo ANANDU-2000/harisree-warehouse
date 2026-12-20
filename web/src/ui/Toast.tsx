@@ -1,5 +1,5 @@
 import { clsx } from 'clsx'
-import { AlertCircle, CheckCircle2, Info } from 'lucide-react'
+import { AlertCircle, CheckCircle2, Info } from '@/ui/icons'
 import { create } from 'zustand'
 import { feedback } from '@/lib/feedback'
 

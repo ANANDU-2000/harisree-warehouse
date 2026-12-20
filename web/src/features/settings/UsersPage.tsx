@@ -1,6 +1,6 @@
 /** Port of user_management_page.dart: list, filter, add, bulk actions. */
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Plus } from 'lucide-react'
+import { Plus } from '@/ui/icons'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { useBusinessId } from '@/auth/session'
@@ -76,7 +76,7 @@ export default function UsersPage() {
         <Button small variant="secondary" onClick={() => { setSelect((x) => !x); setPicked([]) }}>{select ? 'Exit selection' : 'Select users'}</Button>
         <Button small icon={<Plus className="size-4" />} onClick={() => setAdding(true)}>Add user</Button>
       </>} />
-      <div className="mb-2 flex flex-wrap gap-2">{['all', 'owner', 'admin', 'manager', 'staff'].map((r) => <Chip key={r} selected={role === r} onClick={() => setRole(r)}>{r === 'all' ? 'All roles' : r[0]!.toUpperCase() + r.slice(1)}</Chip>)}</div>
+      <div className="mb-2 chip-row">{['all', 'owner', 'admin', 'manager', 'staff'].map((r) => <Chip key={r} selected={role === r} onClick={() => setRole(r)}>{r === 'all' ? 'All roles' : r[0]!.toUpperCase() + r.slice(1)}</Chip>)}</div>
       <div className="mb-3"><Input label="Search users" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name, email or phone" /></div>
       {select && picked.length > 0 && <div className="mb-3 flex flex-wrap gap-2">{(['activate', 'deactivate', 'block', 'delete'] as const).map((a) => <Button key={a} small variant={a === 'delete' ? 'danger' : 'secondary'} loading={bulk.isPending} onClick={() => void doBulk(a)}>{a[0]!.toUpperCase() + a.slice(1)}</Button>)}</div>}
       {users.isLoading ? <SkeletonList rows={6} /> : users.isError ? <ErrorState message="Could not load users" onRetry={() => void users.refetch()} />

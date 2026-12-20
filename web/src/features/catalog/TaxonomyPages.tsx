@@ -1,6 +1,6 @@
 /** Ports of catalog_taxonomy_hub_page, catalog_add_category/subcategory pages, catalog_category_detail_page, catalog_type_items_page, catalog_add_item_page. */
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Plus } from 'lucide-react'
+import { Plus } from '@/ui/icons'
 import { useMemo, useRef, useState } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router'
 import { api, bizPath } from '@/api/client'

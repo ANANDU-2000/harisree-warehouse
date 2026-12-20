@@ -8,7 +8,7 @@ import { clsx } from 'clsx'
 import {
   ArrowLeft, CheckCircle2, CircleCheck, ChevronDown, ClipboardCheck, ClipboardList, FileText, Hourglass, MoreVertical,
   NotebookPen, Package, Pencil, Play, Printer, Share2, ShieldCheck, ShoppingCart, Trash2, TriangleAlert, Truck, type LucideIcon,
-} from 'lucide-react'
+} from '@/ui/icons'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { ApiError } from '@/api/client'

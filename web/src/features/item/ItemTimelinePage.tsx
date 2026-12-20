@@ -1,6 +1,6 @@
 /** Port of catalog_item_timeline_page.dart (route /catalog/item/:itemId/timeline): purchases + stock audit events, newest first. */
 import { useQuery } from '@tanstack/react-query'
-import { ArrowLeft, Package, ShoppingCart } from 'lucide-react'
+import { ArrowLeft, Package, ShoppingCart } from '@/ui/icons'
 import { useNavigate, useParams } from 'react-router'
 import { api, bizPath } from '@/api/client'
 import { useBusinessId } from '@/auth/session'

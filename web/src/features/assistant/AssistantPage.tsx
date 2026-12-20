@@ -1,6 +1,6 @@
 /** Harisree Assistant: chat over the backend agent (POST /agent/chat, NDJSON). Writes are only proposed; the user taps Confirm. */
 import { useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, Bell, Bot, ChevronDown, Mic, Send, Sparkles, Square, Volume2 } from 'lucide-react'
+import { AlertTriangle, Bell, Bot, ChevronDown, Mic, Send, Sparkles, Square, Volume2 } from '@/ui/icons'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { api, apiStream, bizPath } from '@/api/client'

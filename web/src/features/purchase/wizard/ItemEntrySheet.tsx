@@ -3,7 +3,7 @@
  * Line money preview comes from POST /trade-purchases/preview-lines (server SSOT).
  */
 import { clsx } from 'clsx'
-import { ChevronDown, ChevronUp } from 'lucide-react'
+import { ChevronDown, ChevronUp } from '@/ui/icons'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useBusinessId } from '@/auth/session'
 import { Button, Input, Select, Sheet, formatMoney } from '@/ui'

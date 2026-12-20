@@ -1,4 +1,4 @@
-import { WifiOff } from 'lucide-react'
+import { WifiOff } from '@/ui/icons'
 
 /** widgets/auth_network_error_banner.dart: inline notice with Retry, not a toast. */
 export function AuthNetworkErrorBanner({ onRetry, title = 'Connection problem', detail }: { onRetry: () => void; title?: string; detail?: string }) {

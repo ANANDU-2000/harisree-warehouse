@@ -1,6 +1,6 @@
 /** Port of search_page.dart (/search owner, /staff/search staff): unified search with sections, recents and quick filters. */
 import { useQuery } from '@tanstack/react-query'
-import { Search, X } from 'lucide-react'
+import { Search, X } from '@/ui/icons'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { api, bizPath } from '@/api/client'
@@ -83,11 +83,11 @@ export default function SearchPage() {
           <>
             <div className="flex items-center"><h2 className="flex-1 text-lg font-extrabold">Recent</h2>
               <Button small variant="ghost" onClick={() => { localStorage.removeItem(recentKey(bid)); setRecents([]) }}>Clear</Button></div>
-            <div className="mt-2 mb-5 flex flex-wrap gap-2.5" data-testid="search-recents">{recents.map((r) => <Chip key={r} onClick={() => apply(r)}>{r}</Chip>)}</div>
+            <div className="mt-2 mb-5 chip-row.5" data-testid="search-recents">{recents.map((r) => <Chip key={r} onClick={() => apply(r)}>{r}</Chip>)}</div>
           </>
         )}
         <h2 className="mb-2.5 text-lg font-extrabold">Quick filters</h2>
-        <div className="flex flex-wrap gap-2">{filters.map(([l, to]) => <Chip key={l} onClick={() => nav(to)}>{l}</Chip>)}</div>
+        <div className="chip-row">{filters.map(([l, to]) => <Chip key={l} onClick={() => nav(to)}>{l}</Chip>)}</div>
         <p className="mt-5 text-center text-body">{staff ? 'Search items by name, item code, category, or subcategory. Use quick filters for missing labels and opening stock.' : 'Search catalog items (name, HSN, code, category, catalog type), recent purchase bills, suppliers, and brokers.'}</p>
       </div>
     )

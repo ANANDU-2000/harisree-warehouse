@@ -1,5 +1,5 @@
 import { clsx } from 'clsx'
-import { ArrowLeft } from 'lucide-react'
+import { ArrowLeft } from '@/ui/icons'
 import { useLocation, useNavigate } from 'react-router'
 import { ArtEmptyBox, ArtNoResults } from './Art'
 import { Illustration, type ArtKind } from './Illustrations'
@@ -16,8 +16,8 @@ export function Chip({ selected, onClick, children }: { selected?: boolean; onCl
       aria-pressed={selected}
       onClick={onClick}
       className={clsx(
-        'min-h-11 rounded-full border px-4 text-[15px] font-semibold whitespace-nowrap transition active:scale-[0.97]',
-        selected ? 'border-primary bg-primary text-white shadow-sm' : 'border-border-strong/60 bg-white/80 text-body hover:border-border-strong',
+        'min-h-9 rounded-lg px-3.5 text-sm font-semibold whitespace-nowrap transition active:scale-[0.96]',
+        selected ? 'bg-text text-white' : 'bg-surface2 text-text hover:bg-border',
       )}
     >
       {children}

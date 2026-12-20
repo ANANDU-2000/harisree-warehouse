@@ -5,7 +5,7 @@
 import { useQuickPurchase } from './QuickPurchase'
 import { useQuery } from '@tanstack/react-query'
 import { clsx } from 'clsx'
-import { Check, ClipboardCheck, Cpu, Info, Package, PackagePlus, ShoppingCart, SlidersHorizontal, Truck } from 'lucide-react'
+import { Check, ClipboardCheck, Cpu, Info, Package, PackagePlus, ShoppingCart, SlidersHorizontal, Truck } from '@/ui/icons'
 import { useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
 import { listSuppliers } from '@/features/purchase/wizardApi'

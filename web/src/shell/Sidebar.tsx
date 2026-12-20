@@ -1,5 +1,5 @@
 import { clsx } from 'clsx'
-import { LogOut, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
+import { LogOut, PanelLeftClose, PanelLeftOpen } from '@/ui/icons'
 import { useCallback, useEffect, useState } from 'react'
 import { NavLink, useLocation } from 'react-router'
 import { OWNER_MAIN, OWNER_MANAGE, STAFF_TABS, type NavItem } from './nav'

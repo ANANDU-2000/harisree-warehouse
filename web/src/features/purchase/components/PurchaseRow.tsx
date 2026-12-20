@@ -1,6 +1,6 @@
 /** Port of purchase_history_rows.dart (_PurchaseRow + status line + meta line + days chip). */
 import { clsx } from 'clsx'
-import { AlertCircle, AlertTriangle, Clock, Hourglass, MoreVertical, TimerOff } from 'lucide-react'
+import { AlertCircle, AlertTriangle, Clock, Hourglass, MoreVertical, TimerOff } from '@/ui/icons'
 import { useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from 'react'
 import { AGING_COLORS, agingBandFromDays, agingChipLabel, daysBetween, rowStripeColor, type AgingBand } from '../domain/deliveryAging'
 import { HISTORY_PAYMENT_CHIP_LABEL, showQuickDeliver, showQuickPaid } from '../domain/historyPipeline'

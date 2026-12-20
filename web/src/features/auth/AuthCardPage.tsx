@@ -1,4 +1,4 @@
-import { ArrowLeft, Eye as EyeIcon, EyeOff as EyeOffIcon } from 'lucide-react'
+import { ArrowLeft, Eye as EyeIcon, EyeOff as EyeOffIcon } from '@/ui/icons'
 import type { ReactNode } from 'react'
 import { useNavigate } from 'react-router'
 

@@ -49,7 +49,7 @@ export default function NotificationsPage() {
         <Button small variant="secondary" loading={markAll.isPending} onClick={() => markAll.mutate()}>Mark all read</Button>
         <Button small variant="ghost" onClick={async () => { if (await confirm({ title: 'Clear notifications?', message: 'Stock alerts generated from live warehouse data will still appear until the stock issue is fixed.', confirmLabel: 'Clear', danger: true })) clear.mutate() }}>Clear</Button>
       </>} />
-      <div className="mb-2 flex flex-wrap gap-2">{NOTIF_FILTERS.map(([k, l]) => <Chip key={k} selected={filter === k} onClick={() => setFilter(k)}>{l}</Chip>)}</div>
+      <div className="mb-2 chip-row">{NOTIF_FILTERS.map(([k, l]) => <Chip key={k} selected={filter === k} onClick={() => setFilter(k)}>{l}</Chip>)}</div>
       <div className="mb-3"><Input label="Search notifications" value={q} onChange={(e) => setQ(e.target.value)} /></div>
       {list.isLoading ? <SkeletonList rows={6} /> : list.isError ? <ErrorState message="Could not refresh server notifications" onRetry={() => void list.refetch()} />
         : rows.length === 0 ? <EmptyState art="bell" title={q.trim() ? 'No matches' : filter === 'all' ? 'No alerts yet' : 'No alerts here'} message={q.trim() ? 'Try a different search or clear the search box.' : 'Stock, purchase, and system activity will appear here.'} action={<Button onClick={() => nav(staff ? '/staff/deliveries' : '/purchase/new')}>{staff ? 'Receive shipment' : 'New purchase'}</Button>} />

@@ -1,6 +1,6 @@
 /** Port of staff_tasks_page.dart (/staff/tasks-board): list, accept/complete/reject, owner assigns. */
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ListPlus, RefreshCw } from 'lucide-react'
+import { ListPlus, RefreshCw } from '@/ui/icons'
 import { useState } from 'react'
 import { api, ApiError, bizPath } from '@/api/client'
 import { useBusinessId, useIsOwnerLike } from '@/auth/session'

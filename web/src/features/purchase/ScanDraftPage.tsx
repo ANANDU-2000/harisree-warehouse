@@ -1,7 +1,7 @@
 /** /purchase/scan-draft: bill photo -> AI draft lines -> user matches to catalog and edits -> opens the purchase wizard.
  *  AI never saves a purchase: the wizard review step and its Save button are still the user's. */
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { Camera, ImagePlus, Trash2 } from 'lucide-react'
+import { Camera, ImagePlus, Trash2 } from '@/ui/icons'
 import { useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { api, bizPath } from '@/api/client'

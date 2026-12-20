@@ -1,6 +1,6 @@
 /** /sales: bills to customers, newest first. */
 import { useQuery } from '@tanstack/react-query'
-import { Plus } from 'lucide-react'
+import { Plus } from '@/ui/icons'
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { api, bizPath } from '@/api/client'

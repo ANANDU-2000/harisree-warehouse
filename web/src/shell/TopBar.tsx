@@ -1,4 +1,4 @@
-import { Plus, Settings } from 'lucide-react'
+import { Plus, Settings } from '@/ui/icons'
 import { NavLink } from 'react-router'
 import { SyncChip } from '@/ui'
 import { BellLink, ICON_BTN } from './parts'

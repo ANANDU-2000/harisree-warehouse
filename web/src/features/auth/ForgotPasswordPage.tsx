@@ -1,5 +1,5 @@
 /** Ported from source/redesign-v2 flutter_app/lib/features/auth/presentation/forgot_password_page.dart. */
-import { CheckCircle2, Info } from 'lucide-react'
+import { CheckCircle2, Info } from '@/ui/icons'
 import { useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router'
 import { api } from '@/api/client'

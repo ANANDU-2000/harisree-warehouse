@@ -3,7 +3,7 @@
  * widgets/purchase_entry_summary_strip.dart, wizard/purchase_review_tally_step.dart and widgets/purchase_saved_sheet.dart.
  * All money shown here is from POST /preview-lines (or the saved purchase); nothing is recomputed.
  */
-import { Pencil, Plus, Trash2 } from 'lucide-react'
+import { Pencil, Plus, Trash2 } from '@/ui/icons'
 import { Button, Sheet, SuccessTick, confirm, formatDate, formatMoney } from '@/ui'
 import type { Row } from '../api'
 import { CM_FLAT_BAG, CM_FLAT_BOX, CM_FLAT_INVOICE, CM_FLAT_KG, CM_FLAT_TIN, CM_PERCENT, parseDec, type LineDraft, type PurchaseDraft } from '../domain/purchaseDraft'

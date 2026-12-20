@@ -9,7 +9,7 @@ import { useQuery } from '@tanstack/react-query'
 import { clsx } from 'clsx'
 import {
   Cloud, CloudOff, Package, PencilLine, Receipt, RefreshCw, Settings, ShoppingCart, Truck, TriangleAlert, 
-} from 'lucide-react'
+} from '@/ui/icons'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
 import { canSeeMoney, roleLabel } from '@/auth/permissions'
@@ -189,7 +189,7 @@ export default function HomePage() {
 function AlertChip({ label, selected, onClick }: { label: string; selected: boolean; onClick: () => void }) {
   return (
     <button type="button" onClick={onClick}
-      className={clsx('rounded-full border-2 px-4 py-2 text-base font-extrabold', selected ? 'border-primary-edge bg-primary text-white' : 'border-border bg-card text-text')}>{label}</button>
+      className={clsx('rounded-lg px-3.5 py-2 text-sm font-semibold', selected ? 'bg-text text-white' : 'bg-surface2 text-text')}>{label}</button>
   )
 }
 

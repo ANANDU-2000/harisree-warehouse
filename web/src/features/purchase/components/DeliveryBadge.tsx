@@ -1,5 +1,5 @@
 /** Port of widgets/purchase_delivery_badge.dart */
-import { Ban, CircleCheck, ClipboardCheck, Clock, MapPin, Package, Split, Truck, BadgeCheck, type LucideIcon } from 'lucide-react'
+import { Ban, CircleCheck, ClipboardCheck, Clock, MapPin, Package, Split, Truck, BadgeCheck, type LucideIcon } from '@/ui/icons'
 import { DELIVERY_STATUS_COLOR, DELIVERY_STATUS_LABEL, type DeliveryStatus } from '../domain/tradePurchase'
 
 export const DELIVERY_ICON: Record<DeliveryStatus, LucideIcon> = {

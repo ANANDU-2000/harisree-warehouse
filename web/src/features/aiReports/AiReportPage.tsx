@@ -1,6 +1,6 @@
 /** /reports/ai: last day / week / month in plain words. Figures come from the database; AI only writes the wording. */
 import { useQuery } from '@tanstack/react-query'
-import { Sparkles } from 'lucide-react'
+import { Sparkles } from '@/ui/icons'
 import { useNavigate, useSearchParams } from 'react-router'
 import { api, bizPath } from '@/api/client'
 import { useBusinessId } from '@/auth/session'

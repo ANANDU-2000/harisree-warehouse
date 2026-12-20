@@ -1,7 +1,7 @@
 /** Port of barcode_scan_page.dart (+ result panel, scan session): camera, USB/BT wedge, manual lookup. */
 import { useQuery } from '@tanstack/react-query'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ScanLine } from 'lucide-react'
+import { ScanLine } from '@/ui/icons'
 import { useNavigate, useSearchParams } from 'react-router'
 import { useBusinessId, useIsStaff, usePermission } from '@/auth/session'
 import { api, bizPath } from '@/api/client'
@@ -151,7 +151,7 @@ export default function ScanPage() {
         <div className="flex-1"><Input ref={inputRef} label="Barcode or item code" value={manual} onChange={(e) => setManual(e.target.value)} autoFocus autoComplete="off" /></div>
         <Button type="submit" loading={phase.kind === 'looking'}>Look up</Button>
       </form>
-      {phase.kind === 'idle' && recent.length > 0 && <div className="mb-3 flex flex-wrap gap-2" data-testid="scan-recent">{recent.map((r) => <Chip key={r.code} onClick={() => void run(r.code)}>{r.name || r.code}</Chip>)}</div>}
+      {phase.kind === 'idle' && recent.length > 0 && <div className="mb-3 chip-row" data-testid="scan-recent">{recent.map((r) => <Chip key={r.code} onClick={() => void run(r.code)}>{r.name || r.code}</Chip>)}</div>}
       {phase.kind === 'error' && <Card className="space-y-2 p-3.5" data-testid="scan-error"><p className="font-extrabold">Lookup failed</p><p className="text-body">{phase.message}</p><Button onClick={() => void run(phase.code)}>Retry</Button></Card>}
       {phase.kind === 'notfound' && (
         <Card className="space-y-2 p-3.5" data-testid="scan-notfound"><Illustration kind="scan" size={64} /><p className="font-extrabold">No item for {phase.code}</p><p className="text-body">Create an item with this barcode or assign it to an existing one.</p>

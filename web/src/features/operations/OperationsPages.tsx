@@ -1,6 +1,6 @@
 /** Ports of staff_checklist_page.dart, daily_usage_page.dart, owner_tasks_page.dart. */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Plus, Trash2 } from 'lucide-react'
+import { Plus, Trash2 } from '@/ui/icons'
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { ApiError, api, bizPath } from '@/api/client'

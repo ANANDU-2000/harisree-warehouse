@@ -1,7 +1,7 @@
 /** Shared home widgets: HomePeriodFilterRow + custom range, and home_warehouse_activity_row.dart (compact row, detail row, detail sheet). */
 import { useQuery } from '@tanstack/react-query'
 import { clsx } from 'clsx'
-import { CircleDashed, Hammer, Package, PackageOpen, ShoppingBag, ShoppingCart, TriangleAlert, Truck, type LucideIcon } from 'lucide-react'
+import { CircleDashed, Hammer, Package, PackageOpen, ShoppingBag, ShoppingCart, TriangleAlert, Truck, type LucideIcon } from '@/ui/icons'
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { canSeeMoney } from '@/auth/permissions'
@@ -49,7 +49,7 @@ export function PeriodFilterRow({ sticky = true }: { sticky?: boolean }) {
       <div role="group" aria-label="Period" className={clsx('chip-row bg-bg py-2', sticky && 'sticky top-14 z-10 md:top-0')}>
         {HOME_PERIODS.map(([k, label]) => (
           <button key={k} type="button" aria-pressed={period === k} onClick={() => (k === 'custom' ? setOpen(true) : set(k))}
-            className={clsx('h-10 rounded-full border-2 px-4 text-base font-bold', period === k ? 'border-primary-edge bg-primary text-white' : 'border-border bg-card text-text')}>
+            className={clsx('h-9 rounded-lg px-3.5 text-sm font-semibold active:scale-[0.96]', period === k ? 'bg-text text-white' : 'bg-surface2 text-text')}>
             {k === 'custom' && period === 'custom' && custom ? `${ymd(custom.start)} – ${ymd(custom.endInclusive)}` : label}
           </button>
         ))}

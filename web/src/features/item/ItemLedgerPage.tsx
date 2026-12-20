@@ -2,7 +2,7 @@
 import { purchaseLink } from '@/features/purchase/links'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { clsx } from 'clsx'
-import { ArrowLeft, FileText, Pencil, RefreshCw, Search } from 'lucide-react'
+import { ArrowLeft, FileText, Pencil, RefreshCw, Search } from '@/ui/icons'
 import { useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { api, ApiError, bizPath } from '@/api/client'

@@ -4,11 +4,11 @@ import type { ReactNode, SVGProps } from 'react'
  * Outline glyph set (2px round strokes, 24 grid). `filled` gives the solid active state used by the tab bar.
  * Drop-in for Lucide in nav and tools: same className API.
  */
-export type GlyphProps = { className?: string; filled?: boolean; strokeWidth?: number } & Omit<SVGProps<SVGSVGElement>, 'className'>
+export type GlyphProps = { className?: string; filled?: boolean; strokeWidth?: number; size?: number | string } & Omit<SVGProps<SVGSVGElement>, 'className'>
 export type Glyph = (p: GlyphProps) => ReactNode
 
-const g = (body: ReactNode): Glyph => ({ className, filled, strokeWidth = 2, ...rest }) => (
-  <svg viewBox="0 0 24 24" fill={filled ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth={filled ? Math.max(strokeWidth, 2.2) : strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={className} style={{ ['--glyph-cut' as string]: filled ? 'var(--color-card, #fff)' : 'currentColor' }} aria-hidden="true" focusable="false" {...rest}>{body}</svg>
+const g = (body: ReactNode): Glyph => ({ className, filled, strokeWidth = 2, size, ...rest }) => (
+  <svg width={size ?? (className && /(^| )(size|w|h)-/.test(className) ? undefined : 24)} height={size ?? (className && /(^| )(size|w|h)-/.test(className) ? undefined : 24)} viewBox="0 0 24 24" fill={filled ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth={filled ? Math.max(strokeWidth, 2.2) : strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={className} style={{ ['--glyph-cut' as string]: filled ? 'var(--color-card, #fff)' : 'currentColor' }} aria-hidden="true" focusable="false" {...rest}>{body}</svg>
 )
 
 export const GHome = g(<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-4.5v-6.5h-7V21H4a1 1 0 0 1-1-1z" />)
@@ -29,3 +29,22 @@ export const GTasks = g(<><rect x="5" y="4" width="14" height="17" rx="2" /><pat
 export const GPlus = g(<path d="M12 5v14M5 12h14" />)
 export const GSort = g(<path d="M8 20V4M4 8l4-4 4 4M16 4v16m-4-4 4 4 4-4" />)
 export const GFilter = g(<path d="M4 7h16M7 12h10M10 17h4" />)
+export const GChevronLeft = g(<path d="m15 5-7 7 7 7" />)
+export const GChevronRight = g(<path d="m9 5 7 7-7 7" />)
+export const GChevronDown = g(<path d="m5 9 7 7 7-7" />)
+export const GChevronUp = g(<path d="m5 15 7-7 7 7" />)
+export const GCheck = g(<path d="m4.5 12.5 5 5L20 7" />)
+export const GClose = g(<path d="M5 5l14 14M19 5 5 19" />)
+export const GDotsH = g(<><circle cx="5" cy="12" r="1.3" fill="currentColor" /><circle cx="12" cy="12" r="1.3" fill="currentColor" /><circle cx="19" cy="12" r="1.3" fill="currentColor" /></>)
+export const GDotsV = g(<><circle cx="12" cy="5" r="1.3" fill="currentColor" /><circle cx="12" cy="12" r="1.3" fill="currentColor" /><circle cx="12" cy="19" r="1.3" fill="currentColor" /></>)
+export const GTrash = g(<path d="M4 7h16M10 11v6m4-6v6M6 7l1 13h10l1-13M9 7V4h6v3" />)
+export const GPencil = g(<path d="M4 20h4L19.5 8.500a2.8 2.8 0 0 0-4-4L4 16zM14 6l4 4" />)
+export const GRefresh = g(<path d="M20 11a8 8 0 0 0-14-4L4 9M4 4v5h5M4 13a8 8 0 0 0 14 4l2-2M20 20v-5h-5" />)
+export const GInfo = g(<><circle cx="12" cy="12" r="9" /><path d="M12 11v6" /><circle cx="12" cy="7.5" r=".6" fill="currentColor" /></>)
+export const GAlert = g(<><circle cx="12" cy="12" r="9" /><path d="M12 7v6" /><circle cx="12" cy="16.5" r=".6" fill="currentColor" /></>)
+export const GWarn = g(<><path d="M12 3.5 2.5 20h19z" /><path d="M12 10v4.5" /><circle cx="12" cy="17.3" r=".6" fill="currentColor" /></>)
+export const GCheckCircle = g(<><circle cx="12" cy="12" r="9" /><path d="m8 12.5 3 3 5-6" /></>)
+export const GLogout = g(<path d="M9 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h4M16 8l4 4-4 4M20 12H9" />)
+export const GClock = g(<><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>)
+export const GCamera = g(<><path d="M4 8h3l1.5-2h7L17 8h3v11H4z" /><circle cx="12" cy="13" r="3.5" /></>)
+export const GBox = GStock

@@ -34,7 +34,7 @@ export function ReportsFilterSheet({ open, onClose, value, onApply, tab }: { ope
   return (
     <Sheet open={open} onClose={onClose} title="Report filters" footer={<div className="flex gap-2"><Button variant="secondary" block onClick={() => setF(EMPTY_FILTERS)}>Reset</Button><Button block onClick={apply}>Apply</Button></div>}>
       <div className="space-y-4" data-testid="report-filter-sheet">
-        <div><p className="mb-1 font-extrabold">Unit</p><div className="flex flex-wrap gap-2">{UNITS.map((u) => <Chip key={u} selected={f.unit === u} onClick={() => setF({ ...f, unit: u })}>{u === 'all' ? 'All' : u.toUpperCase()}</Chip>)}</div></div>
+        <div><p className="mb-1 font-extrabold">Unit</p><div className="chip-row">{UNITS.map((u) => <Chip key={u} selected={f.unit === u} onClick={() => setF({ ...f, unit: u })}>{u === 'all' ? 'All' : u.toUpperCase()}</Chip>)}</div></div>
         <Select label="Sort by" value={f.sort} onChange={(e) => setF({ ...f, sort: e.target.value })} options={SORTS.map(([v, l]) => ({ value: v, label: l }))} />
         <div className="grid grid-cols-2 gap-2"><Input label="Min purchase value" inputMode="decimal" value={f.min} onChange={(e) => setF({ ...f, min: e.target.value.replace(/[^\d.]/g, '') })} /><Input label="Max purchase value" inputMode="decimal" value={f.max} onChange={(e) => setF({ ...f, max: e.target.value.replace(/[^\d.]/g, '') })} /></div>
         <div><p className="mb-1 font-extrabold">Suppliers</p><div className="flex max-h-32 flex-wrap gap-2 overflow-auto">{arr(sups.data).map((x) => <Chip key={s(x.id)} selected={f.sup.includes(s(x.id))} onClick={() => setF({ ...f, sup: toggle(f.sup, s(x.id)) })}>{s(x.name)}</Chip>)}</div></div>

@@ -1,7 +1,7 @@
 /** Port of staff_home_page.dart + staff_home_dashboard_widgets.dart (/staff/home). */
 import { useAlertSound } from '@/lib/useAlertSound'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Bell, Boxes, ClipboardList, History, LayoutGrid, Layers, LogOut, PackageOpen, QrCode, Receipt, Search, Settings, Tag, Truck, TriangleAlert, Scale, type LucideIcon } from 'lucide-react'
+import { Bell, Boxes, ClipboardList, History, LayoutGrid, Layers, LogOut, PackageOpen, QrCode, Receipt, Search, Settings, Tag, Truck, TriangleAlert, Scale, type LucideIcon } from '@/ui/icons'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { api, bizPath } from '@/api/client'

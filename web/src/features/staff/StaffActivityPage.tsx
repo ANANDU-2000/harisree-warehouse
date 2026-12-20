@@ -1,6 +1,6 @@
 /** Port of staff_activity_page.dart (/staff/activity). */
 import { useQuery } from '@tanstack/react-query'
-import { History, ShoppingCart } from 'lucide-react'
+import { History, ShoppingCart } from '@/ui/icons'
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { api, bizPath } from '@/api/client'

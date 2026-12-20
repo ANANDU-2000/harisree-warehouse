@@ -2,7 +2,7 @@
 import { QuickPurchaseHost } from '@/features/stock/QuickPurchase'
 import { useQuery } from '@tanstack/react-query'
 import { clsx } from 'clsx'
-import { ChevronDown, ChevronUp, Search } from 'lucide-react'
+import { ChevronDown, ChevronUp, Search } from '@/ui/icons'
 import { useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { api, bizPath } from '@/api/client'

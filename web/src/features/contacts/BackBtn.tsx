@@ -1,4 +1,4 @@
-import { ArrowLeft } from 'lucide-react'
+import { ArrowLeft } from '@/ui/icons'
 import { useNavigate } from 'react-router'
 
 /** The one back control for every sub-page header: 44px icon button, accessible name "Back". */

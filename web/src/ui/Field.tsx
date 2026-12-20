@@ -1,5 +1,5 @@
 import { clsx } from 'clsx'
-import { AlertCircle } from 'lucide-react'
+import { AlertCircle } from '@/ui/icons'
 import { forwardRef, useId, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react'
 
 interface FieldShellProps {
