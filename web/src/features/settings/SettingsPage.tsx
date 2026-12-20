@@ -70,11 +70,11 @@ export default function SettingsPage() {
     case 'Notifications':
       body = (
         <Group title="Notifications">
-          <label className="flex min-h-14 items-center gap-3 border-b border-border px-3.5"><input type="checkbox" className="size-5" checked={optIn} onChange={(e) => { setOptIn(e.target.checked); localStorage.setItem('hx.notifOptIn', e.target.checked ? '1' : '0') }} /><span><span className="block font-semibold">Local notifications</span><span className="block text-body">Alert on this device for the kinds below</span></span></label>
-          {optIn && NOTIF_KINDS.map(([k, l]) => <label key={k} className="flex min-h-12 items-center gap-3 border-b border-border px-3.5 last:border-0"><input type="checkbox" className="size-5" checked={kinds.includes(k)} onChange={() => toggleKind(k)} /><span>{l}</span></label>)}
-          <label className="flex min-h-14 items-center gap-3 border-b border-border px-3.5"><input type="checkbox" className="size-5" data-testid="sound-toggle" defaultChecked={!isMuted()} onChange={(e) => setMuted(!e.target.checked)} /><span><span className="block font-semibold">Sounds</span><span className="text-body">Beep on scan, save and new alerts</span></span></label>
+          <label className="flex min-h-14 items-center gap-3 border-b border-border px-3.5"><input type="checkbox" className="size-5 shrink-0" checked={optIn} onChange={(e) => { setOptIn(e.target.checked); localStorage.setItem('hx.notifOptIn', e.target.checked ? '1' : '0') }} /><span><span className="block font-semibold">Local notifications</span><span className="block text-body">Alert on this device for the kinds below</span></span></label>
+          {optIn && NOTIF_KINDS.map(([k, l]) => <label key={k} className="flex min-h-12 items-center gap-3 border-b border-border px-3.5 last:border-0"><input type="checkbox" className="size-5 shrink-0" checked={kinds.includes(k)} onChange={() => toggleKind(k)} /><span>{l}</span></label>)}
+          <label className="flex min-h-14 items-center gap-3 border-b border-border px-3.5"><input type="checkbox" className="size-5 shrink-0" data-testid="sound-toggle" defaultChecked={!isMuted()} onChange={(e) => setMuted(!e.target.checked)} /><span><span className="block font-semibold">Sounds</span><span className="block text-body">Beep on scan, save and new alerts</span></span></label>
           <SoundExtras />
-          {pushSupported() && <label className="flex min-h-14 items-center gap-3 border-b border-border px-3.5"><input type="checkbox" className="size-5" data-testid="push-toggle" checked={pushOn} disabled={pushBusy} onChange={(e) => void togglePush(e.target.checked)} /><span><span className="block font-semibold">Phone alerts (push)</span><span className="text-body">Low stock and delivery alerts even when the app is closed</span></span></label>}
+          {pushSupported() && <label className="flex min-h-14 items-center gap-3 border-b border-border px-3.5"><input type="checkbox" className="size-5 shrink-0" data-testid="push-toggle" checked={pushOn} disabled={pushBusy} onChange={(e) => void togglePush(e.target.checked)} /><span><span className="block font-semibold">Phone alerts (push)</span><span className="block text-body">Low stock and delivery alerts even when the app is closed</span></span></label>}
           <Nav to="/notifications" title="Open notifications" />
         </Group>)
       break
@@ -112,9 +112,9 @@ export default function SettingsPage() {
         </Group>)
   }
   return (
-    <div data-testid="settings-page">
+    <div data-testid="settings-page" className="pb-24">
       <PageHeader title="Settings" back={<BackBtn to={`${home}/home`.replace('//', '/')} />} />
-      <div className="chip-row mb-3" role="tablist">{cats.map((c) => <button key={c} role="tab" aria-selected={cat === c} onClick={() => setCat(c)} className={`min-h-11 rounded-full border px-4 font-semibold ${cat === c ? 'border-primary bg-primary-soft text-primary' : 'border-border'}`}>{c}</button>)}</div>
+      <div className="mb-3 flex flex-wrap gap-2" role="tablist">{cats.map((c) => <button key={c} role="tab" aria-selected={cat === c} onClick={() => setCat(c)} className={`min-h-11 rounded-full border px-3.5 font-semibold ${cat === c ? 'border-primary bg-primary-soft text-primary' : 'border-border'}`}>{c}</button>)}</div>
       {body}
     </div>
   )
@@ -126,12 +126,12 @@ function SoundExtras() {
   const [lvl, setLvl] = useState<SoundLevel>(soundLevel())
   return (
     <>
-      <label className="flex min-h-14 items-center gap-3 border-b border-border px-3.5"><input type="checkbox" className="size-5" data-testid="vibrate-toggle" checked={vib} onChange={(e) => { setVib(e.target.checked); setVibrate(e.target.checked); if (e.target.checked) feedback('success') }} /><span><span className="block font-semibold">Vibration</span><span className="text-body">Short buzz on scan, save and alerts (phones)</span></span></label>
-      <div className="flex min-h-14 items-center gap-3 border-b border-border px-3.5" role="group" aria-label="Sound volume">
-        <span className="flex-1 font-semibold">Volume</span>
+      <label className="flex min-h-14 items-center gap-3 border-b border-border px-3.5"><input type="checkbox" className="size-5 shrink-0" data-testid="vibrate-toggle" checked={vib} onChange={(e) => { setVib(e.target.checked); setVibrate(e.target.checked); if (e.target.checked) feedback('success') }} /><span><span className="block font-semibold">Vibration</span><span className="block text-body">Short buzz on scan, save and alerts (phones)</span></span></label>
+      <div className="flex min-h-14 items-center gap-2 border-b border-border px-3.5" role="group" aria-label="Sound volume">
+        <span className="flex-1 font-semibold whitespace-nowrap">Volume</span>
         {(['low', 'medium', 'high'] as const).map((l) => (
           <button key={l} type="button" aria-pressed={lvl === l} onClick={() => { setLvl(l); setSoundLevel(l); feedback('success') }}
-            className={`min-h-11 rounded-full border px-3.5 text-sm font-semibold capitalize ${lvl === l ? 'border-primary bg-primary-soft text-primary' : 'border-border text-body'}`}>{l}</button>
+            className={`min-h-11 shrink-0 rounded-full border px-3 text-sm font-semibold capitalize ${lvl === l ? 'border-primary bg-primary-soft text-primary' : 'border-border text-body'}`}>{l}</button>
         ))}
       </div>
     </>

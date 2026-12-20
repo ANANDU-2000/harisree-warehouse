@@ -113,7 +113,7 @@ export function AppShell({ variant }: { variant: 'owner' | 'staff' }) {
           </nav>
         )}
         <Sheet open={more} onClose={() => setMore(false)} title="More">
-          <div className="flex flex-col gap-1" onClick={() => setMore(false)}>
+          <div className="flex flex-col gap-1 pb-[max(1rem,env(safe-area-inset-bottom))]" onClick={() => setMore(false)}>
             {overflow.map((i) => (
               <MoreLink key={i.to} item={i} badge={i.to === '/notifications' ? unread : 0} />
             ))}

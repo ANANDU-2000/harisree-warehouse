@@ -63,6 +63,7 @@ const PORTED: Record<string, ReactNode> = {
   '/broker/:brokerId': page(lazy(() => import('@/features/contacts/EntityDetail').then((m) => ({ default: m.BrokerDetailPage })))),
   '/settings': page(lazy(() => import('@/features/settings/SettingsPage'))),
   '/staff/settings': page(lazy(() => import('@/features/settings/SettingsPage'))),
+  '/settings/help': page(lazy(() => import('@/features/settings/HelpPage'))),
   '/settings/business': page(lazy(() => import('@/features/settings/BusinessProfilePage'))),
   '/settings/users': page(lazy(() => import('@/features/settings/UsersPage'))),
   '/settings/users/:userId': page(lazy(() => import('@/features/settings/UserProfilePage'))),

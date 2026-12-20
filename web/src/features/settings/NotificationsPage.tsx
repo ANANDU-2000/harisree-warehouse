@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router'
 import { api, bizPath } from '@/api/client'
 import { useBusinessId, useIsStaff } from '@/auth/session'
 import { friendlyApiError } from '@/lib/friendlyApiError'
+import { BackBtn } from '@/features/contacts/BackBtn'
 import { Button, Card, Chip, EmptyState, ErrorState, formatDateTime, Input, PageHeader, SkeletonList, confirm, toast } from '@/ui'
 
 type Obj = Record<string, unknown>
@@ -43,8 +44,8 @@ export default function NotificationsPage() {
     if (r) nav(r)
   }
   return (
-    <div data-testid="notifications-page">
-      <PageHeader title="Notifications" actions={<>
+    <div data-testid="notifications-page" className="pb-24">
+      <PageHeader title="Notifications" back={<BackBtn to={staff ? "/staff/home" : "/home"} />} actions={<>
         <Button small variant="secondary" loading={markAll.isPending} onClick={() => markAll.mutate()}>Mark all read</Button>
         <Button small variant="ghost" onClick={async () => { if (await confirm({ title: 'Clear notifications?', message: 'Stock alerts generated from live warehouse data will still appear until the stock issue is fixed.', confirmLabel: 'Clear', danger: true })) clear.mutate() }}>Clear</Button>
       </>} />
