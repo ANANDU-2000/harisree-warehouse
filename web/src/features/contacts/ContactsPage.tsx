@@ -59,14 +59,14 @@ export default function ContactsPage() {
   }
 
   return (
-    <div data-testid="contacts-page">
+    <div data-testid="contacts-page" className="pb-24">
       <PageHeader title="Contacts" actions={<Button icon={<Plus className="size-4" />} onClick={() => nav(tab === 'suppliers' ? '/contacts/supplier/new' : '/brokers/quick-create')}>{tab === 'suppliers' ? 'Add supplier' : 'Add broker'}</Button>} />
-      <div className="chip-row mb-3">
+      <div className="mb-3 flex flex-wrap gap-2">
         <Chip selected={tab === 'suppliers'} onClick={() => setSp({})}>Suppliers{sup.data ? ` (${sup.data.length})` : ''}</Chip>
         <Chip selected={tab === 'brokers'} onClick={() => setSp({ tab: 'brokers' })}>Brokers{bro.data ? ` (${bro.data.length})` : ''}</Chip>
         <Chip onClick={() => nav('/catalog')}>Catalog</Chip>
       </div>
-      <div className="mb-3"><Input label="Search contacts" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search (name, phone, type…) — 1+ characters" /></div>
+      <div className="mb-3"><Input label="Search contacts" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name, phone or place" /></div>
       {active.isLoading ? <SkeletonList rows={6} />
         : active.isError ? <ErrorState message="Could not load contacts." onRetry={() => void active.refetch()} />
         : list.length === 0 ? (q.trim()
