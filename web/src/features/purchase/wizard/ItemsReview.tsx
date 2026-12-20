@@ -48,12 +48,12 @@ export function SummaryStrip({ preview, loading }: { preview: Row | null; loadin
     ['CHARGES', preview && grand != null ? formatMoney(grand - sub) : '—'],
   ]
   return (
-    <div className="flex flex-wrap items-stretch gap-3 rounded-lg border border-border bg-card p-3" data-testid="wizard-summary" aria-busy={loading}>
+    <div className="flex flex-wrap items-stretch gap-3 rounded-2xl border border-white/70 bg-white/85 p-4 shadow-[0_10px_28px_-14px_rgba(16,40,30,.16)] backdrop-blur-xl" data-testid="wizard-summary" aria-busy={loading}>
       {tiles.map(([k, v]) => (
-        <div key={k} className="min-w-24 flex-1"><p className="text-xs font-bold text-muted">{k}</p><p className="font-bold text-text">{v}</p></div>
+        <div key={k} className="min-w-24 flex-1"><p className="text-[11px] font-semibold tracking-wide text-muted">{k}</p><p className="font-semibold text-text">{v}</p></div>
       ))}
       <div className="min-w-32 flex-1 text-right"><p className="text-xs font-bold text-muted">GRAND TOTAL</p>
-        <p className="text-xl font-extrabold text-primary" data-testid="wizard-grand-total">{grand != null ? formatMoney(grand) : '—'}</p></div>
+        <p className="text-2xl font-extrabold text-primary" data-testid="wizard-grand-total">{grand != null ? formatMoney(grand) : '—'}</p></div>
     </div>
   )
 }

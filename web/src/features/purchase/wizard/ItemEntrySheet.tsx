@@ -421,13 +421,13 @@ function ItemEntryForm({ open, catalog, initial, isEdit, supplierId, brokerId, p
         ))}
         <div className="grid grid-cols-2 gap-3">
           <Select label="Unit" required value={unit} error={err.unit ?? undefined} onChange={(e) => onUnitChange(e.target.value)} options={unitChoices.map((u) => ({ value: u, label: u }))} />
-          <Input label={qtyLabel} required inputMode="decimal" value={qty} error={err.qty ?? undefined} onChange={(e) => { setQty(e.target.value); setErr((x) => ({ ...x, qty: null })) }} />
+          <Input className="text-xl font-bold" label={qtyLabel} required inputMode="decimal" value={qty} error={err.qty ?? undefined} onChange={(e) => { setQty(e.target.value); setErr((x) => ({ ...x, qty: null })) }} />
         </div>
         {isBagU(unit) && k != null && k > 0 && (
-          <div role="group" aria-label="Quantity entry" className="flex gap-2">
+          <div role="group" aria-label="Quantity entry" className="flex gap-1 rounded-xl bg-surface2 p-1">
             {(['Bags', 'Kg'] as const).map((l) => (
               <button key={l} type="button" aria-pressed={(qtyMode === 'kg') === (l === 'Kg')} onClick={() => { setQtyMode(l === 'Bags' ? 'bags' : 'kg'); setErr((x) => ({ ...x, qty: null })) }}
-                className={clsx('h-11 flex-1 rounded-md border font-bold', (qtyMode === 'kg') === (l === 'Kg') ? 'border-primary bg-primary-soft text-primary' : 'border-border')}>{l}</button>
+                className={clsx('h-10 flex-1 rounded-lg text-sm font-semibold transition', (qtyMode === 'kg') === (l === 'Kg') ? 'bg-white text-primary shadow-sm' : 'text-body')}>{l}</button>
             ))}
           </div>
         )}
@@ -442,26 +442,26 @@ function ItemEntryForm({ open, catalog, initial, isEdit, supplierId, brokerId, p
           </p>
         )}
         {ratesPerKg && (
-          <div role="group" aria-label="Rate basis" className="flex gap-2">
+          <div role="group" aria-label="Rate basis" className="flex gap-1 self-start rounded-xl bg-surface2 p-1">
             {[true, false].map((perKg) => (
               <button key={String(perKg)} type="button" aria-pressed={rateFieldsPerKg === perKg} onClick={() => onRateBasis(perKg)}
-                className={clsx('h-10 rounded-full border px-4 font-bold', rateFieldsPerKg === perKg ? 'border-primary bg-primary-soft text-primary' : 'border-border')}>{perKg ? '₹/kg' : '₹/bag'}</button>
+                className={clsx('h-10 rounded-lg px-5 text-sm font-semibold transition', rateFieldsPerKg === perKg ? 'bg-white text-primary shadow-sm' : 'text-body')}>{perKg ? '₹/kg' : '₹/bag'}</button>
             ))}
           </div>
         )}
         <div className="grid grid-cols-2 gap-3">
-          <Input label={`Purchase Rate (₹/${dim})`} required inputMode="decimal" value={landing} error={err.landing ?? undefined} onChange={(e) => { setLanding(e.target.value); setErr((x) => ({ ...x, landing: null })) }} />
+          <Input className="text-xl font-bold" label={`Purchase Rate (₹/${dim})`} required inputMode="decimal" value={landing} error={err.landing ?? undefined} onChange={(e) => { setLanding(e.target.value); setErr((x) => ({ ...x, landing: null })) }} />
           <Input label={`Selling rate (optional) (₹/${dim})`} inputMode="decimal" value={selling} error={err.selling ?? undefined} onChange={(e) => { setSelling(e.target.value); setErr((x) => ({ ...x, selling: null })) }} />
         </div>
-        <div className="rounded-md bg-surface2 px-3 py-2 text-sm font-semibold text-text" data-testid="line-preview">
+        <div className="sticky bottom-0 z-10 -mx-4 -mb-4 border-t border-border/70 bg-white/95 px-4 py-3 text-[15px] font-semibold text-text backdrop-blur-xl" data-testid="line-preview">
           {lineTotal != null ? `Line total ${formatMoney(lineTotal)}${profit != null ? ` · Profit ${formatMoney(profit)}` : ''}` : 'Line total —'}
         </div>
-        <button type="button" className="flex items-center gap-2 font-bold text-primary" aria-expanded={more} onClick={() => setMore((m) => !m)}>
-          Advanced {more ? <ChevronUp className="size-4" /> : <ChevronDown className="size-4" />}
+        <button type="button" className="flex min-h-11 items-center gap-2 font-semibold text-primary" aria-expanded={more} onClick={() => setMore((m) => !m)}>
+          More charges {more ? <ChevronUp className="size-4" /> : <ChevronDown className="size-4" />}
         </button>
         {more && (
           <div className="flex flex-col gap-3">
-            <div role="group" aria-label="Tax mode" className="flex gap-2">
+            <div role="group" aria-label="Tax mode" className="flex gap-1 rounded-xl bg-surface2 p-1">
               {([['exclusive', 'Excl GST'], ['inclusive', 'Incl GST'], ['none', 'No GST']] as [TaxMode, string][]).map(([m, l]) => (
                 <button key={m} type="button" aria-pressed={taxMode === m}
                   onClick={() => {
@@ -470,7 +470,7 @@ function ItemEntryForm({ open, catalog, initial, isEdit, supplierId, brokerId, p
                     if (m === 'none') setTax('')
                     else if (!tax.trim()) { const rt = num(row?.tax_percent); if (rt != null && rt > 0) setTax(rt.toFixed(2)) }
                   }}
-                  className={clsx('h-10 flex-1 rounded-full border text-sm font-bold', taxMode === m ? 'border-primary bg-primary-soft text-primary' : 'border-border')}>{l}</button>
+                  className={clsx('h-10 flex-1 rounded-lg text-sm font-semibold transition', taxMode === m ? 'bg-white text-primary shadow-sm' : 'text-body')}>{l}</button>
               ))}
             </div>
             <div className="grid grid-cols-2 gap-3">

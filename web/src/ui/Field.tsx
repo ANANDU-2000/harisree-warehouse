@@ -15,7 +15,7 @@ function FieldShell({ label, error, hint, required, id, children }: FieldShellPr
   return (
     <div className="flex flex-col gap-1.5">
       <div className="group relative pt-2">
-        <label htmlFor={id} className="pointer-events-none absolute top-0 left-3 z-10 rounded bg-card px-1 text-xs font-semibold text-muted group-focus-within:text-primary">
+        <label htmlFor={id} className="pointer-events-none absolute top-0 left-3 z-10 max-w-[calc(100%-1.5rem)] truncate rounded bg-card px-1 text-xs font-semibold text-muted group-focus-within:text-primary">
           {label}
           {required && <span className="text-error"> *</span>}
         </label>

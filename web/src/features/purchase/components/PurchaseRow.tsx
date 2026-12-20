@@ -150,24 +150,24 @@ export function PurchaseRow({ p, selectMode, selected, highlighted, actions }: {
         onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); actions.onTap() } }}
         className={clsx(
           'flex min-h-16 cursor-pointer select-none items-start gap-2 py-[5px] pr-2.5 pl-2.5 outline-offset-[-2px] transition-transform',
-          highlighted ? 'bg-primary-soft' : selected ? 'bg-primary-soft2' : 'bg-card hover:bg-surface2',
+          highlighted ? 'bg-primary-soft' : selected ? 'bg-primary-soft2' : 'bg-white/85 hover:bg-white',
           open && '-translate-x-64',
         )}
-        style={stripe ? { borderLeft: `4px solid ${stripe}` } : undefined}
+        style={stripe ? { borderLeft: `3px solid ${stripe}` } : undefined}
       >
         {selectMode && (
           <input type="checkbox" checked={selected} readOnly tabIndex={-1} aria-hidden className="mt-1 size-5 accent-[var(--color-primary)]" />
         )}
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
-            <span className={clsx('min-w-0 flex-1 truncate text-base font-black uppercase leading-tight tracking-[0.2px] text-text', cancelled && 'line-through decoration-muted')}>
+            <span className={clsx('min-w-0 flex-1 truncate text-[15px] font-semibold uppercase leading-tight text-text', cancelled && 'line-through decoration-muted')}>
               {supp}
             </span>
-            <span className={clsx('shrink-0 text-right text-base font-extrabold leading-none tracking-[-0.35px] text-text tabular-nums', cancelled && 'line-through decoration-muted')}>
+            <span className={clsx('shrink-0 text-right text-base font-bold leading-none text-text tabular-nums', cancelled && 'line-through decoration-muted')}>
               {formatInr0(p.totalAmount)}
             </span>
           </div>
-          {headline && <p className="mt-0.5 truncate text-sm font-bold text-text">{headline}</p>}
+          {headline && <p className="mt-0.5 truncate text-sm font-medium text-text">{headline}</p>}
           <div className="mt-0.5 flex min-w-0 items-center text-sm">
             {pack && <><span className="truncate font-bold text-primary">{pack}</span><Dot /></>}
             {p.humanId && <span className="truncate font-extrabold text-body">{p.humanId}</span>}

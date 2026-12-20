@@ -441,7 +441,7 @@ function Wizard({ purchaseId }: { purchaseId: string | null }) {
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 pb-28" data-testid="purchase-wizard">
       <header className="flex flex-wrap items-center gap-3">
         <button type="button" aria-label="Back" disabled={saving} onClick={onBack} className="grid size-11 place-items-center rounded-full hover:bg-surface2"><ArrowLeft className="size-5" /></button>
-        <h1 className="min-w-0 flex-1 text-xl font-bold leading-tight text-text tablet:text-[1.375rem]">{title}</h1>
+        <h1 className="min-w-[8rem] flex-1 text-xl font-bold leading-tight text-text tablet:text-[1.375rem]">{title}</h1>
         {!isEdit && (
           <>
             {chipText && <span className="rounded-full bg-surface2 px-3 py-1 text-sm font-semibold text-body" data-testid="draft-chip">{chipText}</span>}
@@ -477,7 +477,10 @@ function Wizard({ purchaseId }: { purchaseId: string | null }) {
 
       {phone ? (
         <>
-          {step === 0 && <>{party}<TermsStep onChanged={() => setInlineError(null)} /></>}
+          {step === 0 && <>
+            <div className="rounded-2xl border border-white/70 bg-white/85 p-4 shadow-[0_10px_28px_-14px_rgba(16,40,30,.14)] backdrop-blur-xl">{party}</div>
+            <div className="rounded-2xl border border-white/70 bg-white/85 p-4 shadow-[0_10px_28px_-14px_rgba(16,40,30,.14)] backdrop-blur-xl"><TermsStep onChanged={() => setInlineError(null)} /></div>
+          </>}
           {step === 1 && <>{items}<SummaryStrip preview={preview.data} loading={preview.loading} /></>}
           {step === 2 && <ReviewStep preview={preview.data} showProfit={!isStaff} onEditLine={(i) => openItemSheet(i)} />}
         </>
@@ -491,7 +494,7 @@ function Wizard({ purchaseId }: { purchaseId: string | null }) {
 
       {inlineError && <p role="alert" className="rounded-md bg-error-bg px-3 py-2 font-semibold text-error" data-testid="wizard-error">{inlineError}</p>}
 
-      <footer className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-card/95 p-3 backdrop-blur md:static md:border-0 md:bg-transparent md:p-0">
+      <footer className="fixed inset-x-0 bottom-0 z-20 border-t border-white/60 bg-white/85 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-xl md:static md:border-0 md:bg-transparent md:p-0">
         <div className="mx-auto flex max-w-5xl flex-col gap-3">
           {!phone && <SummaryStrip preview={preview.data} loading={preview.loading} />}
           <div className="flex gap-2">
