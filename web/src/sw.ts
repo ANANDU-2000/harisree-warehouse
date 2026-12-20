@@ -8,7 +8,7 @@ interface PushEv extends Event { data: { json(): unknown } | null; waitUntil(p: 
 interface ClickEv extends Event { notification: { close(): void; data?: { url?: string } }; waitUntil(p: Promise<unknown>): void }
 interface WinClient { url: string; focus(): Promise<unknown>; navigate?(url: string): Promise<unknown> }
 interface Sw {
-  __WB_MANIFEST: { url: string; revision: string | null }[]
+  __WB_MANIFEST?: { url: string; revision: string | null }[]
   registration: { showNotification(title: string, o?: Record<string, unknown>): Promise<void> }
   clients: { matchAll(o: { type: 'window'; includeUncontrolled: boolean }): Promise<WinClient[]>; openWindow(url: string): Promise<unknown> }
   skipWaiting(): Promise<void>
@@ -19,7 +19,7 @@ const sw = self as unknown as Sw
 void sw.skipWaiting()
 clientsClaim()
 cleanupOutdatedCaches()
-const manifest = (self as unknown as Sw).__WB_MANIFEST
+const manifest = (self as unknown as Sw).__WB_MANIFEST ?? [] // undefined in dev
 precacheAndRoute(manifest)
 // SPA navigation fallback; API and health stay network-only.
 // In `npm run dev` nothing is precached, so there is no shell to fall back to.
