@@ -55,6 +55,8 @@ test('business profile validates, settings hub and notifications load', async ({
   await page.goto('/settings')
   await page.getByRole('tab', { name: 'Business' }).click()
   await expect(page.getByText('Users & roles')).toBeVisible()
+  const back = page.getByRole('button', { name: 'Back to settings' })
+  if (await back.isVisible()) await back.click()
   await page.getByRole('tab', { name: 'Notifications' }).click()
   await page.getByLabel('Local notifications').check()
   await expect(page.getByLabel('Low stock alerts')).toBeChecked()

@@ -141,7 +141,7 @@ export default function HomePage() {
 
           {/* alert chips */}
           {(low > 0 || pending > 0 || openingN > 0 || out > 0) && (
-            <div className="flex flex-wrap gap-2" data-testid="home-alert-chips">
+            <div className="chip-row" data-testid="home-alert-chips">
               {low > 0 && <AlertChip selected label={`Below reorder · ${low}`} onClick={() => void navigate('/stock/low-stock')} />}
               {pending > 0 && <AlertChip selected={low <= 0} label={`Pending delivery · ${pending}`} onClick={() => void navigate('/purchase?filter=pending_delivery')} />}
               {openingN > 0 && <AlertChip selected={low <= 0 && pending <= 0} label={`Opening stock · ${openingN}`} onClick={() => void navigate('/stock/opening-setup')} />}

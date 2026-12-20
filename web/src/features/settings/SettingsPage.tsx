@@ -1,6 +1,7 @@
 /** Port of settings_page.dart (/settings owner, /staff/settings staff): category hub. */
 import { useQueryClient } from '@tanstack/react-query'
-import { ChevronRight } from '@/ui/icons'
+import { ArrowLeft, ChevronRight, Bell, Package, Receipt, Settings as Cog, Users, HelpCircle, BarChart3 } from '@/ui/icons'
+import { useBreakpoint } from '@/ui/useBreakpoint'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { useIsStaff, useSession } from '@/auth/session'
@@ -35,7 +36,9 @@ export default function SettingsPage() {
   const nav = useNavigate()
   const qc = useQueryClient()
   const cats = settingsCategoriesFor(staffRole, isOwnerOrAdmin)
-  const [cat, setCat] = useState<Cat>('Account')
+  const [picked, setCat] = useState<Cat | null>(null)
+  const wide = useBreakpoint() !== 'phone'
+  const cat: Cat | null = picked ?? (wide ? 'Account' : null)
   const [kinds, setKinds] = useState<string[]>(loadKinds)
   const [pushOn, setPushOn] = useState(false)
   const [pushBusy, setPushBusy] = useState(false)
@@ -50,7 +53,7 @@ export default function SettingsPage() {
   const toggleKind = (k: string) => setKinds((cur) => { const n = cur.includes(k) ? cur.filter((x) => x !== k) : [...cur, k]; localStorage.setItem(KEY, JSON.stringify(n)); return n })
   const home = staffRole ? '/staff' : ''
 
-  let body: ReactNode
+  let body: ReactNode = null
   switch (cat) {
     case 'Account':
       body = (
@@ -111,11 +114,42 @@ export default function SettingsPage() {
           <button className="flex min-h-14 w-full items-center px-3.5 text-left" onClick={() => { void qc.invalidateQueries(); toast.info('Refreshing numbers...') }}><span><span className="block font-semibold">Refresh all stats</span><span className="block text-body">Reloads home, reports, contacts KPIs, and purchases from the server.</span></span></button>
         </Group>)
   }
+  const META: Record<Cat, [typeof Users, string]> = {
+    Account: [Users, 'Sign in, session and sign out'], Business: [Receipt, 'Business profile and users'], Notifications: [Bell, 'Alerts, sound and phone push'],
+    Workspace: [Package, 'Purchases, stock, contacts and catalog'], Data: [BarChart3, 'Reorder levels, codes and backup'], System: [Cog, 'API keys, owner centre, staff tasks'], Troubleshooting: [HelpCircle, 'Refresh and fix numbers'],
+  }
+  const list = (
+    <div role="tablist" aria-label="Settings sections" className="overflow-hidden rounded-xl border border-border bg-card">
+      {cats.map((c) => {
+        const [Ico, sub] = META[c]
+        return (
+          <button key={c} role="tab" type="button" aria-selected={cat === c} onClick={() => setCat(c)}
+            className={`flex min-h-16 w-full items-center gap-3 border-b border-border px-3.5 text-left last:border-0 active:bg-surface2 ${cat === c && wide ? 'bg-surface2' : ''}`}>
+            <span className="grid size-10 shrink-0 place-items-center rounded-full bg-surface2 text-text"><Ico className="size-5" /></span>
+            <span className="min-w-0 flex-1"><span className="block font-semibold text-text">{c}</span><span className="block truncate text-sm text-muted">{sub}</span></span>
+            <ChevronRight className="size-5 shrink-0 text-muted" />
+          </button>
+        )
+      })}
+    </div>
+  )
+  const initial = (business?.name ?? '?').trim().charAt(0).toUpperCase()
+  const profileCard = (
+    <div className="mb-4 flex items-center gap-3">
+      <span className="story-ring"><span className="grid size-16 place-items-center rounded-full border-[3px] border-card bg-surface2 text-2xl font-bold text-text">{initial}</span></span>
+      <div className="min-w-0"><p className="truncate text-lg font-bold text-text">{business?.name ?? 'No business selected'}</p><p className="truncate text-sm text-muted">{[role, profile?.email].filter(Boolean).join(' · ')}</p></div>
+    </div>
+  )
+  const inDetail = !!picked || (wide && !!cat)
   return (
     <div data-testid="settings-page" className="pb-24">
-      <PageHeader title="Settings" back={<BackBtn to={`${home}/home`.replace('//', '/')} />} />
-      <div className="chip-row !gap-1 border-b border-border" role="tablist">{cats.map((c) => <button key={c} role="tab" aria-selected={cat === c} onClick={() => setCat(c)} className={`min-h-11 border-b-2 px-3.5 font-semibold ${cat === c ? 'border-text text-text' : 'border-transparent text-muted'}`}>{c}</button>)}</div>
-      {body}
+      <PageHeader title={picked && !wide ? picked : 'Settings'} back={picked && !wide ? <button type="button" aria-label="Back to settings" onClick={() => setCat(null)} className="grid size-11 place-items-center rounded-full active:bg-surface2"><ArrowLeft className="size-6" /></button> : <BackBtn to={`${home}/home`.replace('//', '/')} />} />
+      {wide ? (
+        <div className="grid grid-cols-[300px_1fr] items-start gap-6">
+          <div>{profileCard}{list}</div>
+          <div>{body}</div>
+        </div>
+      ) : inDetail ? body : <>{profileCard}{list}</>}
     </div>
   )
 }
