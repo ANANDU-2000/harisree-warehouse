@@ -73,9 +73,9 @@ export function CategoryDetailPage() {
   if (cats.isLoading || types.isLoading) return <SkeletonList rows={5} />
   if (cats.isError) return <ErrorState message="Could not load subcategories" onRetry={() => void cats.refetch()} />
   return (
-    <div data-testid="category-detail-page">
+    <div data-testid="category-detail-page" className="pb-32">
       <PageHeader title={s(cat?.name) || 'Category'} back={<BackBtn to="/catalog/taxonomy" />} actions={<Button small icon={<Plus className="size-4" />} onClick={() => nav(`/catalog/category/${categoryId}/new-subcategory`)}>Add subcategory</Button>} />
-      {catItems.length > 0 && <section className="mb-4"><h2 className="mb-1 font-extrabold">Items (newest snapshot)</h2>{catItems.map((i) => <Link key={s(i.id)} to={`/catalog/item/${s(i.id)}`} className="block py-1.5">{s(i.name)}</Link>)}</section>}
+      {catItems.length > 0 && <section className="mb-4"><h2 className="mb-2 font-extrabold">Items (newest snapshot)</h2><div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface">{catItems.map((i) => <Link key={s(i.id)} to={`/catalog/item/${s(i.id)}`} className="block truncate px-3.5 py-3 font-semibold">{s(i.name)}</Link>)}</div></section>}
       <div className="mb-3"><Input label="Filter types" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter types" /></div>
       {ts.length === 0 ? <EmptyState title={q.trim() ? 'No matches' : 'No subcategories yet'} message={q.trim() ? 'Try another spelling or clear the filter.' : 'Add a subcategory (type) to organize items under this category.'} action={q.trim() ? <Button onClick={() => setQ('')}>Clear filter</Button> : <Button onClick={() => nav(`/catalog/category/${categoryId}/new-subcategory`)}>Add subcategory</Button>} />
         : <ul className="space-y-2" data-testid="category-types">{ts.map((t) => <li key={s(t.id)}><Link to={`/catalog/category/${categoryId}/type/${s(t.id)}`}><Card className="flex justify-between p-3.5"><span className="font-extrabold">{s(t.name)}</span><span className="text-body">{countFor(s(t.id))} items</span></Card></Link></li>)}</ul>}
@@ -103,7 +103,7 @@ export function TypeItemsPage() {
   const remove = async (ids: string[]) => { if (await confirm({ title: ids.length > 1 ? `Delete ${ids.length} items?` : 'Delete item?', message: 'This cannot be undone.', confirmLabel: 'Delete', danger: true })) del.mutate(ids) }
   const moveTypes = typesForCategory(types.data ?? [], moveCat)
   return (
-    <div data-testid="type-items-page">
+    <div data-testid="type-items-page" className="pb-32">
       <PageHeader title={s(type?.name) || 'Subcategory'} back={<BackBtn to={`/catalog/category/${categoryId}`} />} actions={<>
         <Button small variant="secondary" onClick={() => { setSelecting((x) => !x); setSel([]) }}>{selecting ? 'Cancel' : 'Select multiple'}</Button>
         <Button small icon={<Plus className="size-4" />} onClick={() => nav(`/catalog/category/${categoryId}/type/${typeId}/add-item`)}>Add item</Button>
