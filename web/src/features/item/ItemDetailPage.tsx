@@ -39,7 +39,7 @@ function Section({ title, action, children, testid }: { title: string; action?: 
   )
 }
 const Pill = ({ children }: { children: ReactNode }) => <span className="inline-flex items-center rounded-full bg-surface2 px-2.5 py-1 text-xs font-medium text-body">{children}</span>
-const LinkBtn = ({ onClick, children }: { onClick: () => void; children: ReactNode }) => <button type="button" onClick={onClick} className="min-h-11 rounded-md px-2 text-sm font-semibold text-primary hover:bg-primary-soft">{children}</button>
+const LinkBtn = ({ onClick, children }: { onClick: () => void; children: ReactNode }) => <button type="button" onClick={onClick} className="min-h-11 rounded-md px-2 text-sm font-semibold text-link hover:bg-primary-soft">{children}</button>
 function Seg<T extends string>({ label, value, options, onPick }: { label: string; value: T; options: T[]; onPick: (v: T) => void }) {
   return (
     <label className="inline-flex items-center gap-1 rounded-lg border border-border bg-card px-2 py-1 text-sm">

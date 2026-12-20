@@ -32,6 +32,7 @@
   --color-error: #b42318;
   --color-error-bg: #fdecea;
   --color-info: #245f94;
+  --color-link: #3874ca;
   --color-info-bg: #e3effa;
   --color-scanner: #0e1714;
   --radius-sm: 10px;
@@ -80,3 +81,6 @@ body { overflow-wrap: anywhere; }
 .chip-row::-webkit-scrollbar { display: none; }
 .chip-row > * { flex-shrink: 0; white-space: nowrap; }
 @media (min-width: 600px) { .chip-row { flex-wrap: wrap; overflow: visible; margin-inline: 0; padding-inline: 0; } }
+
+/* One icon weight everywhere (reference: thin outline icons). */
+svg.lucide { stroke-width: 1.75; }
