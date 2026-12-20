@@ -86,7 +86,7 @@ export function AppShell({ variant }: { variant: 'owner' | 'staff' }) {
           </button>
         )}
         {/* The assistant button stays off dense lists and forms; it is also in the More menu. */}
-        {variant === 'owner' && !fullScreen && /^\/(home|search|settings|contacts|notifications)/.test(loc) && (
+        {variant === 'owner' && !fullScreen && /^\/(home|search|settings|contacts|notifications)$/.test(loc) && (
           <button type="button" aria-label="Harisree Assistant" onClick={() => nav('/assistant')}
             className="fixed right-4 bottom-[calc(8rem+env(safe-area-inset-bottom))] z-20 grid size-11 place-items-center rounded-full border border-border bg-card text-primary shadow-lg">
             <Bot className="size-5" strokeWidth={1.75} />
