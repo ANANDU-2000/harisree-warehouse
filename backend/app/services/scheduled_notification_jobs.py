@@ -209,3 +209,51 @@ async def run_daily_summary(db: AsyncSession, *, today: date | None = None) -> i
     if inserted:
         await db.commit()
     return inserted
+
+
+async def run_periodic_ai_report(db: AsyncSession, period: str, *, today: date | None = None) -> int:
+    """Owner-only weekly / monthly report as a notification (the full text is on /reports/ai).
+
+    Deduped per business per period, so a restart or a second worker never sends it twice.
+    """
+    from zoneinfo import ZoneInfo
+
+    from app.models import Membership
+    from app.services import ai_reports
+
+    today = today or datetime.now(ZoneInfo("Asia/Kolkata")).date()
+    d_from, _d_to, _label = ai_reports.period_range(period, today)
+    kind = f"{period}ly_report"
+    biz_ids = [r[0] for r in (await db.execute(select(Business.id))).all()]
+    inserted = 0
+    for business_id in biz_ids:
+        try:
+            mem = (
+                await db.execute(
+                    select(Membership).where(Membership.business_id == business_id, Membership.role.in_(("owner", "admin")))
+                )
+            ).scalars().first()
+            report = await ai_reports.build_report(db, business_id, period, today, mem)
+            if report["facts"]["purchases"]["deals"] == 0 and not report["facts"]["low_stock"]["count"]:
+                continue
+            inserted += await emit_notification(
+                db,
+                business_id=business_id,
+                kind=kind,
+                title=report["headline"],
+                body=report["summary"],
+                priority=PRIORITY_MEDIUM,
+                category=CATEGORY_PURCHASE,
+                dedupe_key=f"{kind}:{business_id}:{d_from.isoformat()}",
+                action_route=f"/reports/ai?period={period}",
+                owner_only=True,
+                payload={"ai_written": report["ai_written"]},
+            )
+        except Exception as e:  # noqa: BLE001 - one business must not stop the others
+            import logging
+
+            logging.getLogger(__name__).warning("%s report failed for %s: %s", period, business_id, e)
+            await db.rollback()
+    if inserted:
+        await db.commit()
+    return inserted

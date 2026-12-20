@@ -39,6 +39,9 @@ def _strip(obj: Any) -> Any:
 
 Handler = Callable[["ToolContext", dict[str, Any]], Awaitable[Any]]
 Summarizer = Callable[[dict[str, Any]], str]
+# Runs at PROPOSE time: validates and resolves loose input (item names, supplier names) into exact ids
+# and returns the normalised args. Those are what the user sees in the confirm card and what runs on confirm.
+Preparer = Callable[["ToolContext", dict[str, Any]], Awaitable[dict[str, Any]]]
 
 CONFIRM_TTL_SECONDS = 300
 
@@ -71,6 +74,8 @@ class Tool:
     writes: bool = False
     permission: str | None = None  # permission key required (owner always passes)
     summarize: Summarizer | None = None
+    optional: dict[str, type] = field(default_factory=dict)  # accepted but not required
+    prepare: Preparer | None = None
 
 
 @dataclass
@@ -116,6 +121,7 @@ class ToolRegistry:
                 "description": t.description,
                 "writes": t.writes,
                 "params": {k: v.__name__ for k, v in t.params.items()},
+                "optional": {k: v.__name__ for k, v in t.optional.items()},
             }
             for t in self._tools.values()
             if self._allowed(t, ctx)
@@ -137,15 +143,20 @@ class ToolRegistry:
 
     @staticmethod
     def _check_args(tool: Tool, args: dict[str, Any]) -> None:
+        def ok(typ: type, val: Any) -> bool:
+            if typ is float and isinstance(val, int) and not isinstance(val, bool):
+                return True
+            return isinstance(val, typ) and not (typ in (int, float) and isinstance(val, bool))
+
         for key, typ in tool.params.items():
             if key not in args:
                 raise ToolError("missing_argument", key)
-            val = args[key]
-            if typ is float and isinstance(val, int) and not isinstance(val, bool):
-                continue
-            if not isinstance(val, typ) or (typ in (int, float) and isinstance(val, bool)):
+            if not ok(typ, args[key]):
                 raise ToolError("bad_argument", key)
-        extra = set(args) - set(tool.params)
+        for key, typ in tool.optional.items():
+            if key in args and args[key] is not None and not ok(typ, args[key]):
+                raise ToolError("bad_argument", key)
+        extra = set(args) - set(tool.params) - set(tool.optional)
         if extra:
             raise ToolError("unexpected_argument", sorted(extra)[0])
 
@@ -165,6 +176,8 @@ class ToolRegistry:
         if not tool.writes:
             raise ToolError("not_a_write", name)
         self._check_args(tool, args)
+        if tool.prepare is not None:
+            args = await tool.prepare(ctx, args)  # may raise ToolError with a message the agent can act on
         token = secrets.token_urlsafe(16)
         pending = _Pending(
             tool=name,

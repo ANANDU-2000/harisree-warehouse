@@ -271,6 +271,23 @@ async def lifespan(app: FastAPI):
             except Exception as e:  # noqa: BLE001
                 logger.warning("daily_summary failed: %s", e, exc_info=True)
 
+        async def _periodic_report_tick(period: str) -> None:
+            from app.services.scheduled_notification_jobs import run_periodic_ai_report
+
+            try:
+                async with async_session_factory() as sess:
+                    n = await run_periodic_ai_report(sess, period)
+                    if n:
+                        logger.info("%s_report: %s notifications", period, n)
+            except Exception as e:  # noqa: BLE001
+                logger.warning("%s_report failed: %s", period, e, exc_info=True)
+
+        async def _weekly_report_tick() -> None:
+            await _periodic_report_tick("week")
+
+        async def _monthly_report_tick() -> None:
+            await _periodic_report_tick("month")
+
         async def _db_keepalive_tick() -> None:
             """Best-effort Postgres keepalive for hosted free-tier databases."""
             if is_sqlite_runtime():
@@ -339,6 +356,24 @@ async def lifespan(app: FastAPI):
             hour=2,
             minute=0,
             id="nightly_backup",
+            replace_existing=True,
+        )
+        scheduler.add_job(
+            _once(_weekly_report_tick, "weekly_ai_report"),
+            "cron",
+            day_of_week="mon",
+            hour=8,
+            minute=45,
+            id="weekly_ai_report",
+            replace_existing=True,
+        )
+        scheduler.add_job(
+            _once(_monthly_report_tick, "monthly_ai_report"),
+            "cron",
+            day=1,
+            hour=9,
+            minute=0,
+            id="monthly_ai_report",
             replace_existing=True,
         )
         scheduler.start()
@@ -822,8 +857,7 @@ app.include_router(agent_tools.router)
 app.include_router(mcp.router)
 app.include_router(catalog.router)
 app.include_router(contacts.router)
-if settings.s3_bucket:
-    app.include_router(media.router)
+app.include_router(media.router)  # /media/ocr only; needs no S3
 app.include_router(public_items.router)
 app.include_router(realtime.router)
 app.include_router(notifications.router)

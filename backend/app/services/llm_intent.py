@@ -39,7 +39,7 @@ def _parse_json_loose(text: str) -> dict[str, Any]:
 
 
 async def _gemini_json(prompt: str, settings: Settings, api_key: str) -> dict[str, Any] | None:
-    model = getattr(settings, "gemini_model", None) or "gemini-2.0-flash"
+    model = getattr(settings, "gemini_model", None) or "gemini-3.5-flash-lite"
     url = (
         f"https://generativelanguage.googleapis.com/v1beta/models/"
         f"{model}:generateContent?key={api_key}"
@@ -75,6 +75,7 @@ async def _openai_json(
     model = model or getattr(settings, "openai_model_parse", None) or "gpt-4o-mini"
     payload = {
         "model": model,
+        "max_tokens": 4000,
         "temperature": 0,
         "response_format": {"type": "json_object"},
         "messages": [
@@ -97,7 +98,7 @@ async def _openai_json(
 
 async def _groq_json(prompt: str, settings: Settings, api_key: str) -> dict[str, Any] | None:
     payload = {
-        "model": getattr(settings, "groq_model", None) or "llama-3.3-70b-versatile",
+        "model": getattr(settings, "groq_model", None) or "openai/gpt-oss-120b",
         "temperature": 0,
         "response_format": {"type": "json_object"},
         "messages": [

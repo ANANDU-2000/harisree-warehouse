@@ -1,10 +1,11 @@
-import { PackagePlus, QrCode, ReceiptText, ScanBarcode, SlidersHorizontal } from 'lucide-react'
+import { Camera, PackagePlus, QrCode, ReceiptText, ScanBarcode, SlidersHorizontal } from 'lucide-react'
 import { useNavigate } from 'react-router'
 import { Sheet } from '@/ui'
 
-/** shell_screen.dart _openQuickActions — same five actions, same order. */
+/** shell_screen.dart _openQuickActions — the Dart five actions plus the AI bill scan, same order. */
 const ACTIONS = [
   { label: 'Add purchase', to: '/purchase/new', icon: ReceiptText },
+  { label: 'Scan a bill (AI)', to: '/purchase/scan-draft', icon: Camera },
   { label: 'Add item', to: '/catalog/quick-add', icon: PackagePlus },
   { label: 'Scan barcode', to: '/barcode/scan', icon: ScanBarcode },
   { label: 'Print labels', to: '/barcode/bulk-print', icon: QrCode },

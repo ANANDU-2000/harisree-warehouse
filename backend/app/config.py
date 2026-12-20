@@ -179,8 +179,8 @@ class Settings(BaseSettings):
     enable_ai_extraction: bool = True
     # stub | openai | groq | gemini | openrouter — intent extraction uses matching key (env or platform_integration DB).
     ai_provider: str = "stub"
-    groq_model: str = "llama-3.3-70b-versatile"
-    gemini_model: str = "gemini-2.0-flash"
+    groq_model: str = "openai/gpt-oss-120b"
+    gemini_model: str = "gemini-3.5-flash-lite"
     groq_api_key: str | None = None
     google_ai_api_key: str | None = None
     openrouter_api_key: str | None = None

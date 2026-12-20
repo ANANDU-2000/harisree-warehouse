@@ -185,3 +185,45 @@ def test_daily_summary_reports_yesterday_once_and_is_owner_only():
     assert asyncio.run(run(today)) == 0  # same day: deduped
     rows = asyncio.run(mine())
     assert len(rows) == 1 and "1 purchase yesterday" in (rows[0].body or "")
+
+
+def test_weekly_ai_report_is_a_single_owner_notification_with_real_figures(monkeypatch):
+    from datetime import date
+
+    from sqlalchemy import select
+
+    from app.config import get_settings
+    from app.models import AppNotification
+    from app.services import ai_reports
+    from app.services.scheduled_notification_jobs import run_periodic_ai_report
+    from tests.test_trade_purchases import _catalog_item_id as tp_item, _line_body, _supplier_id
+
+    monkeypatch.setattr(get_settings(), "enable_ai", False)  # deterministic template wording
+    h, bid, _u = _register_and_business()
+    today = date.today()
+    start, _end, _ = ai_reports.period_range("week", today)
+    sid, iid = _supplier_id(h, bid), tp_item(h, bid)
+    r = client.post(
+        f"/v1/businesses/{bid}/trade-purchases",
+        headers=h,
+        json={"purchase_date": start.isoformat(), "supplier_id": sid, "lines": [_line_body(iid)]},
+    )
+    assert r.status_code == 201, r.text
+
+    async def run():
+        async with async_session_factory() as db:
+            return await run_periodic_ai_report(db, "week", today=today)
+
+    async def mine():
+        async with async_session_factory() as db:
+            rows = await db.execute(
+                select(AppNotification).where(
+                    AppNotification.business_id == uuid.UUID(bid), AppNotification.kind == "weekly_report"
+                )
+            )
+            return rows.scalars().all()
+
+    assert asyncio.run(run()) >= 1
+    assert asyncio.run(run()) == 0  # deduped for the same week
+    rows = asyncio.run(mine())
+    assert len(rows) == 1 and "1 purchase" in rows[0].title and rows[0].action_route == "/reports/ai?period=week"

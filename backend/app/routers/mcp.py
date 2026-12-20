@@ -38,9 +38,13 @@ def _rpc_err(rid: Any, code: int, message: str) -> dict[str, Any]:
     return {"jsonrpc": "2.0", "id": rid, "error": {"code": code, "message": message}}
 
 
-def _tool_schema(spec: dict[str, Any], tool_params: dict[str, type]) -> dict[str, Any]:
-    props = {k: {"type": _JSON_TYPES.get(t, "string")} for k, t in tool_params.items()}
-    return {"type": "object", "properties": props, "required": list(props), "additionalProperties": False}
+def _tool_schema(spec: dict[str, Any], tool: Any) -> dict[str, Any]:
+    def js(t: type) -> dict[str, Any]:
+        return {"type": "array", "items": {"type": "object"}} if t is list else {"type": _JSON_TYPES.get(t, "string")}
+
+    props = {k: js(t) for k, t in tool.params.items()}
+    props.update({k: js(t) for k, t in tool.optional.items()})
+    return {"type": "object", "properties": props, "required": list(tool.params), "additionalProperties": False}
 
 
 def _text(payload: Any, *, error: bool = False) -> dict[str, Any]:
@@ -75,7 +79,7 @@ async def _handle(msg: dict[str, Any], ctx: ToolContext) -> dict[str, Any] | Non
         for spec in REGISTRY.describe(ctx):
             tool = REGISTRY._tools[spec["name"]]
             desc = spec["description"] + (" (proposes a change; the user approves it in the app)" if spec["writes"] else "")
-            tools.append({"name": spec["name"], "description": desc, "inputSchema": _tool_schema(spec, tool.params)})
+            tools.append({"name": spec["name"], "description": desc, "inputSchema": _tool_schema(spec, tool)})
         return _rpc_ok(rid, {"tools": tools})
     if method == "tools/call":
         name = params.get("name")

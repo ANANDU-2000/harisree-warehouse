@@ -1,7 +1,8 @@
+import { useAlertWatcher } from '@/realtime/useAlertWatcher'
 import { useRealtime } from '@/realtime/useRealtime'
 import { useQuery } from '@tanstack/react-query'
 import { clsx } from 'clsx'
-import { Bell, LogOut, MoreHorizontal, Plus } from 'lucide-react'
+import { Bell, Bot, LogOut, MoreHorizontal, Plus } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import { api, bizPath } from '@/api/client'
@@ -67,6 +68,7 @@ function RailLink({ item, labels, badge = 0 }: { item: NavItem; labels: boolean;
 
 export function AppShell({ variant }: { variant: 'owner' | 'staff' }) {
   useRealtime()
+  useAlertWatcher()
   const unread = useUnread()
   const bp = useBreakpoint()
   const loc = useLocation().pathname
@@ -112,7 +114,17 @@ export function AppShell({ variant }: { variant: 'owner' | 'staff' }) {
         <main key={loc} className={clsx('page-in', fullScreen ? 'flex-1 px-4 pt-4 pb-4' : 'flex-1 px-4 pt-4 pb-24')}>
           <Outlet />
         </main>
-        {variant === 'owner' && !fullScreen && !/^\/(catalog(\/item\/|$)|purchase\/detail\/)/.test(loc) && (
+        {variant === 'owner' && !fullScreen && !/^\/(assistant|purchase\/scan-draft|catalog(\/item\/|$)|purchase\/detail\/)/.test(loc) && (
+          <button
+            type="button"
+            aria-label="Harisree Assistant"
+            onClick={() => nav('/assistant')}
+            className="fixed right-4 bottom-[9.25rem] z-20 grid size-14 place-items-center rounded-full border border-border bg-card text-primary shadow-lg"
+          >
+            <Bot className="size-6" />
+          </button>
+        )}
+        {variant === 'owner' && !fullScreen && !/^\/(assistant|purchase\/scan-draft|catalog(\/item\/|$)|purchase\/detail\/)/.test(loc) && (
           <button
             type="button"
             aria-label="New purchase"

@@ -19,6 +19,7 @@ from app.models import AgentPendingAction, CatalogItem, Membership, User
 from app.routers import search as search_router
 from app.services.permissions import effective_permissions
 from app.middleware.rate_limit import SlidingWindowLimiter
+from app.services import agent_actions as A
 from app.services.tool_registry import CONFIRM_TTL_SECONDS, Tool, ToolContext, ToolError, ToolRegistry
 
 router = APIRouter(prefix="/v1/businesses/{business_id}/agent", tags=["agent"])
@@ -173,12 +174,14 @@ def build_registry() -> ToolRegistry:
     reg.register(
         Tool(
             "record_physical_count",
-            "Record a physical count for an item (observation only; system stock unchanged)",
+            "Record a physical count for an item (observation only; system stock unchanged). "
+            "item_id is the item's id from search_items OR its exact name.",
             {"item_id": str, "counted_qty": float},
             _record_count,
             writes=True,
             permission="stock_edit",
-            summarize=lambda a: f"Record a count of {a['counted_qty']} for item {a['item_id']}",
+            summarize=A.summarize_count,
+            prepare=A.prepare_count,
         )
     )
     reg.register(
@@ -202,6 +205,52 @@ def build_registry() -> ToolRegistry:
             {"date_from": str, "date_to": str},
             _purchase_summary,
             permission="reports_access",
+        )
+    )
+    reg.register(
+        Tool(
+            "low_stock",
+            "Items at or below their reorder level, worst first (count, how many are out of stock, item list)",
+            {},
+            A.run_low_stock,
+            optional={"limit": int},
+        )
+    )
+    reg.register(
+        Tool(
+            "recent_purchases",
+            "Most recent purchases: number, date, supplier, status, delivery status, amount",
+            {},
+            A.run_recent_purchases,
+            optional={"limit": int},
+        )
+    )
+    reg.register(
+        Tool(
+            "create_item",
+            "Create a catalog item. unit is one of kg, box, piece, bag, tin. Bag items need kg_per_bag "
+            "(or the weight in the name, e.g. SUGAR 50KG). category is required: ask the user if unknown.",
+            {"name": str, "unit": str},
+            A.run_create_item,
+            writes=True,
+            optional={"category": str, "kg_per_bag": float},
+            summarize=A.summarize_item,
+            prepare=A.prepare_item,
+        )
+    )
+    reg.register(
+        Tool(
+            "create_purchase",
+            "Save a purchase from a supplier. lines is a list of {item, qty, rate, unit}; item is an exact item name "
+            "or id, rate is the price per unit (omit only if the user wants the item's last known rate), unit is optional. "
+            "purchase_date is YYYY-MM-DD and defaults to today. Never guess a rate or quantity: ask the user.",
+            {"supplier": str, "lines": list},
+            A.run_create_purchase,
+            writes=True,
+            permission="purchase_create",
+            optional={"purchase_date": str, "invoice_number": str},
+            summarize=A.summarize_purchase,
+            prepare=A.prepare_purchase,
         )
     )
     return reg
@@ -334,7 +383,7 @@ class ChatIn(BaseModel):
 
 
 async def get_planner(db: AsyncSession, business_id: uuid.UUID):
-    """Planner from the first configured provider (Gemini, then Groq); None when no key is set."""
+    """Planner that tries Gemini, then Groq, then OpenRouter; None when no key is set."""
     from app.config import get_settings
     from app.services import llm_intent
     from app.services.agent_loop import build_json_planner
@@ -342,21 +391,41 @@ async def get_planner(db: AsyncSession, business_id: uuid.UUID):
 
     settings = get_settings()
     keys = await resolve_provider_keys(settings, db, business_id)
+    chain = []
     if keys.get("gemini"):
-        key = keys["gemini"]
-
-        async def call(prompt: str):
-            return await llm_intent._gemini_json(prompt, settings, key)
-
-        return build_json_planner(call)
+        k = keys["gemini"]
+        chain.append(lambda prompt, k=k: llm_intent._gemini_json(prompt, settings, k))
     if keys.get("groq"):
-        key = keys["groq"]
+        k = keys["groq"]
+        chain.append(lambda prompt, k=k: llm_intent._groq_json(prompt, settings, k))
+    if keys.get("openrouter"):
+        k = keys["openrouter"]
+        chain.append(
+            lambda prompt, k=k: llm_intent._openai_json(
+                prompt,
+                settings,
+                k,
+                base_url="https://openrouter.ai/api/v1",
+                model=getattr(settings, "openrouter_model", None) or "openai/gpt-4.1-mini",
+            )
+        )
+    if not chain:
+        return None
 
-        async def call(prompt: str):
-            return await llm_intent._groq_json(prompt, settings, key)
+    async def call(prompt: str):
+        last: Exception | None = None
+        for fn in chain:
+            try:
+                out = await fn(prompt)
+                if out is not None:
+                    return out
+            except Exception as e:  # noqa: BLE001 - try the next provider
+                last = e
+        if last:
+            raise last
+        return None
 
-        return build_json_planner(call)
-    return None
+    return build_json_planner(call)
 
 
 class CallIn(BaseModel):
@@ -375,6 +444,64 @@ async def list_tools(
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
     return REGISTRY.describe(_ctx(business_id, m, db, user))
+
+
+ALERT_KINDS = ("low_stock", "stock_mismatch", "stock_variance", "payment_due_soon", "supplier_delayed", "delivery_idle")
+_ALERT_CACHE: dict[str, tuple[float, dict[str, Any]]] = {}
+_ALERT_TTL_S = 15.0
+
+
+@router.get("/alerts")
+async def live_alerts(
+    business_id: uuid.UUID,
+    m: Annotated[Membership, Depends(require_membership)],
+    user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """What the chat shows as live alerts: items at or under reorder level right now, plus this user's
+    unread stock / payment / delivery alerts. Polled by the Assistant page; the low-stock part is cached
+    for a few seconds per business so many open chats cost one query.
+    """
+    from time import monotonic
+
+    from app.models import AppNotification
+
+    key = str(business_id)
+    hit = _ALERT_CACHE.get(key)
+    if hit and monotonic() - hit[0] < _ALERT_TTL_S:
+        low = hit[1]
+    else:
+        low = await A.low_stock_snapshot(db, business_id, limit=10)
+        _ALERT_CACHE[key] = (monotonic(), low)
+    rows = (
+        await db.execute(
+            select(AppNotification)
+            .where(
+                AppNotification.business_id == business_id,
+                AppNotification.user_id == m.user_id,
+                AppNotification.read_at.is_(None),
+                AppNotification.kind.in_(ALERT_KINDS),
+            )
+            .order_by(AppNotification.created_at.desc())
+            .limit(10)
+        )
+    ).scalars().all()
+    return {
+        "low_stock": low,
+        "notifications": [
+            {
+                "id": str(n.id),
+                "kind": n.kind,
+                "title": n.title,
+                "body": n.body,
+                "priority": n.priority,
+                "created_at": n.created_at.isoformat() if n.created_at else None,
+                "action_route": n.action_route,
+                "related_item_id": str(n.related_item_id) if n.related_item_id else None,
+            }
+            for n in rows
+        ],
+    }
 
 
 @router.post("/tools/{name}/call")
@@ -446,12 +573,30 @@ async def chat(
 
 
 def get_voice_clients():
-    """(stt, tts) from SARVAM_API_KEY, or None when voice is not configured."""
-    from app.config import get_settings
-    from app.services.voice_turn import SarvamStt, SarvamTts
+    """(stt, tts), or None when no speech provider is configured.
 
-    key = get_settings().sarvam_api_key
-    return (SarvamStt(key), SarvamTts(key)) if key else None
+    SARVAM_API_KEY wins when set. Otherwise the AI keys already in use: Gemini then Groq Whisper
+    for speech in, Gemini for speech out (needs the Gemini key).
+    """
+    from app.config import get_settings
+    from app.services.voice_turn import (
+        FailoverStt,
+        GeminiStt,
+        GeminiTts,
+        GroqStt,
+        SarvamStt,
+        SarvamTts,
+    )
+
+    cfg = get_settings()
+    if cfg.sarvam_api_key:
+        return SarvamStt(cfg.sarvam_api_key), SarvamTts(cfg.sarvam_api_key)
+    if not cfg.google_ai_api_key:
+        return None
+    stt_chain = [GeminiStt(cfg.google_ai_api_key)]
+    if cfg.groq_api_key:
+        stt_chain.append(GroqStt(cfg.groq_api_key))
+    return FailoverStt(stt_chain), GeminiTts(cfg.google_ai_api_key)
 
 
 @router.post("/voice")
@@ -461,6 +606,7 @@ async def voice(
     m: Annotated[Membership, Depends(require_membership)],
     user: Annotated[User, Depends(get_current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
+    lang: str = "ml",
 ):
     """Push-to-talk: recording in, NDJSON out (transcript, tool, text, confirm, audio, done).
 
@@ -471,7 +617,7 @@ async def voice(
     from fastapi.responses import StreamingResponse
 
     from app.services.agent_loop import run_agent
-    from app.services.voice_turn import MAX_AUDIO_BYTES, run_voice_turn
+    from app.services.voice_turn import MAX_AUDIO_BYTES, normalize_language, run_voice_turn
 
     _enforce_cap(_VOICE_LIMITER, user)
     data = await audio.read(MAX_AUDIO_BYTES + 1)
@@ -490,7 +636,7 @@ async def voice(
         def agent_for(text: str):
             return run_agent(REGISTRY, ctx, planner, text)
 
-        async for ev in run_voice_turn(clients[0], clients[1], data, audio.content_type or "audio/wav", agent_for):
+        async for ev in run_voice_turn(clients[0], clients[1], data, audio.content_type or "audio/wav", agent_for, normalize_language(lang)):
             yield json.dumps(ev, ensure_ascii=False) + NL
 
     return StreamingResponse(events(), media_type="application/x-ndjson", headers={"Cache-Control": "no-store"})
