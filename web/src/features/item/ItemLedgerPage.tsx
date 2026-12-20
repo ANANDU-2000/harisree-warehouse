@@ -32,7 +32,7 @@ function Party({ label, name, phone }: { label: string; name: string | null; pho
   return (
     <div className="mt-2">
       <p className="text-xs font-bold uppercase text-muted">{label}</p>
-      <div className="flex items-center gap-2"><span className="flex-1 text-sm font-semibold text-text">{n || '—'}</span>{p && <a href={`tel:${p}`} aria-label="Call" className="rounded-md px-2 py-1 text-sm font-semibold text-primary">{p}</a>}</div>
+      <div className="flex items-center gap-2"><span className="flex-1 text-sm font-semibold text-text">{n || '—'}</span>{p && <a href={`tel:${p}`} aria-label="Call" className="grid min-h-11 place-items-center rounded-md px-3 text-sm font-semibold text-primary">{p}</a>}</div>
     </div>
   )
 }

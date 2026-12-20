@@ -221,7 +221,7 @@ function PipelineCard({ pipeline, showMoney, go }: { pipeline: Record<string, un
   if (!rows.length && !(showMoney && b.pendingAmount >= 0.01)) return null
   return (
     <Card testId="home-pipeline">
-      <button type="button" className="flex items-center gap-2 text-left" onClick={() => go('/purchase?filter=pending_delivery')}>
+      <button type="button" className="flex min-h-11 items-center gap-2 text-left" onClick={() => go('/purchase?filter=pending_delivery')}>
         <Truck className="size-5 text-warning" /><span className="text-lg font-extrabold text-text">Delivery pipeline</span>
       </button>
       <p className="text-sm text-muted">Not yet in system stock until staff verify and commit</p>
@@ -299,7 +299,7 @@ function ActivityFeed({ bid, period, bundled, go }: { bid: string; period: HomeP
     <Card testId="home-activity">
       <div className="flex items-center justify-between gap-2">
         <div><p className="text-lg font-extrabold text-text">{activityTitle(period)}</p>{rows.length > 0 && <p className="text-sm text-muted">{`${rows.length} events in period`}</p>}</div>
-        <button type="button" className="font-bold text-primary" onClick={() => go('/home/activity')}>View all</button>
+        <button type="button" className="min-h-11 px-2 font-bold text-primary" onClick={() => go('/home/activity')}>View all</button>
       </div>
       {q.isError && !q.data ? (
         <div className="py-3 text-center"><p className="font-bold text-text">Activity unavailable</p><p className="text-sm text-muted">Check your connection, then retry.</p>
@@ -311,7 +311,7 @@ function ActivityFeed({ bid, period, bundled, go }: { bid: string; period: HomeP
       ) : (
         <div className="divide-y divide-border">{visible.map((a, i) => <ActivityCompactRow key={`${a.routeId ?? ''}-${a.at.getTime()}-${i}`} item={a} onTap={() => setSheet(a)} />)}</div>
       )}
-      {!expanded && rows.length > cap && <button type="button" className="self-start font-bold text-primary" onClick={() => setExpanded(true)}>{`Show ${rows.length - cap} more`}</button>}
+      {!expanded && rows.length > cap && <button type="button" className="min-h-11 self-start font-bold text-primary" onClick={() => setExpanded(true)}>{`Show ${rows.length - cap} more`}</button>}
       <ActivityDetailSheet item={sheet} onClose={() => setSheet(null)} />
     </Card>
   )

@@ -52,8 +52,8 @@ function Seg<T extends string>({ label, value, options, onPick }: { label: strin
 }
 const Retry = ({ title, onRetry }: { title: string; onRetry: () => void }) => <ErrorState message={`${title}. Check your connection, then retry.`} onRetry={onRetry} />
 const Chips = <T extends string>({ items, value, onPick }: { items: T[]; value: T; onPick: (v: T) => void }) => (
-  <div className="mb-2 flex flex-wrap gap-2">
-    {items.map((f) => <button key={f} type="button" aria-pressed={value === f} onClick={() => onPick(f)} className={clsx('rounded-full border px-3 py-1 text-sm font-semibold', value === f ? 'border-primary bg-primary-soft text-primary' : 'border-border text-body')}>{f}</button>)}
+  <div className="chip-row mb-2">
+    {items.map((f) => <button key={f} type="button" aria-pressed={value === f} onClick={() => onPick(f)} className={clsx('min-h-11 rounded-full border px-3.5 text-sm font-semibold', value === f ? 'border-primary bg-primary-soft text-primary' : 'border-border text-body')}>{f}</button>)}
   </div>
 )
 
