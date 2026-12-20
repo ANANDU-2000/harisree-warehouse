@@ -1,31 +1,31 @@
 @import "tailwindcss";
-@import "@fontsource/plus-jakarta-sans/400.css";
-@import "@fontsource/plus-jakarta-sans/600.css";
-@import "@fontsource/plus-jakarta-sans/700.css";
-@import "@fontsource/plus-jakarta-sans/800.css";
+@import "@fontsource/inter/400.css";
+@import "@fontsource/inter/600.css";
+@import "@fontsource/inter/700.css";
+@import "@fontsource/inter/800.css";
 
 /* Tokens from source/redesign-v2 flutter_app/lib/core/theme/hexa_tokens_v2.dart (light). */
 @theme {
-  --font-sans: "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-sans: "Inter", system-ui, sans-serif;
   --color-bg: #f5f8f6;
   --color-card: #ffffff;
   --color-surface2: #eef3f0;
-  --color-border: #dde5e0;
+  --color-border: #e3eae5;
   --color-border-strong: #c5d1ca;
-  --color-text: #13201c;
+  --color-text: #17231f;
   --color-body: #4b5b55;
   --color-muted: #5f6e68;
   --color-disabled: #a9b6af;
-  --color-primary: #0b7a5e;
-  --color-primary-edge: #075a45;
-  --color-primary-pressed: #09694f;
+  --color-primary: #087f63;
+  --color-primary-edge: #06604b;
+  --color-primary-pressed: #076d55;
   --color-primary-soft: #eaf6f1;
   --color-primary-soft2: #cfebdd;
   --color-fresh: #3cbe81;
   --color-accent: #f2b33d;
   --color-accent-soft: #fff6dc;
   --color-accent-ink: #7a4e06;
-  --color-success: #0b7a5e;
+  --color-success: #087f63;
   --color-success-bg: #e3f5ec;
   --color-warning: #8f5f08;
   --color-warning-bg: #fff1cc;
@@ -45,7 +45,7 @@
 }
 
 html { -webkit-text-size-adjust: 100%; }
-body { @apply bg-bg text-text font-sans antialiased; font-size: 16px; }
+body { @apply bg-bg text-text font-sans antialiased; font-size: 16px; font-variant-numeric: tabular-nums; }
 :focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
 
 @keyframes fade {

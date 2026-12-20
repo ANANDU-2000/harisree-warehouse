@@ -1,6 +1,6 @@
 import { clsx } from 'clsx'
 import { X } from 'lucide-react'
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useBreakpoint } from './useBreakpoint'
 
 /**
@@ -32,12 +32,30 @@ export function Sheet({
     if (!open && d.open) d.close()
   }, [open])
   const phone = bp === 'phone'
+  // Keyboard: lift the sheet above it, cap its height to the visible area (visualViewport), keep the focused field in view.
+  const [kb, setKb] = useState({ lift: 0, h: 0 })
+  useEffect(() => {
+    const vv = window.visualViewport
+    const el = ref.current
+    if (!open || !phone || !vv || !el) return
+    const sync = () => setKb({ lift: Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop)), h: Math.round(vv.height) })
+    sync()
+    vv.addEventListener('resize', sync)
+    vv.addEventListener('scroll', sync)
+    const onFocus = (e: FocusEvent) => {
+      const t = e.target as HTMLElement | null
+      if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) setTimeout(() => t.scrollIntoView({ block: 'center', behavior: 'smooth' }), 250)
+    }
+    el.addEventListener('focusin', onFocus)
+    return () => { vv.removeEventListener('resize', sync); vv.removeEventListener('scroll', sync); el.removeEventListener('focusin', onFocus); setKb({ lift: 0, h: 0 }) }
+  }, [open, phone])
   return (
     <dialog
       ref={ref}
       onClose={onClose}
       onClick={(e) => e.target === ref.current && onClose()}
       aria-label={title}
+      style={phone && kb.lift > 0 ? { bottom: kb.lift } : undefined}
       className={clsx(
         'max-h-none max-w-none bg-card p-0 text-text backdrop:bg-black/40 backdrop:backdrop-blur-[2px]',
         phone
@@ -46,7 +64,7 @@ export function Sheet({
       )}
     >
       {open && (
-        <div className={clsx('flex flex-col', phone ? 'max-h-[88dvh]' : 'max-h-[min(86dvh,820px)]')}>
+        <div className={clsx('flex flex-col', phone ? 'max-h-[88dvh]' : 'max-h-[min(86dvh,820px)]')} style={phone && kb.h > 0 ? { maxHeight: Math.min(kb.h * 0.94, window.innerHeight * 0.88) } : undefined}>
           {phone && <div className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-border-strong" aria-hidden />}
           <div className="flex items-center gap-2 px-4 pt-2 pb-2">
             <h2 className="flex-1 text-lg font-bold">{title}</h2>
