@@ -124,7 +124,7 @@ export function TermsStep({ onChanged, compact }: { onChanged: () => void; compa
   return (
     <section className="flex flex-col gap-4" aria-label="Terms">
       {!compact && <h2 className="text-lg font-extrabold text-text">Terms &amp; charges</h2>}
-      {!d.supplierId ? <p className="text-sm text-muted">Select a supplier on the Party step first. You can still edit payment days and charges below.</p>
+      {!d.supplierId ? <p className="text-sm text-muted">Pick a supplier to fill these in. You can still edit them.</p>
         : d.supplierName ? <p className="text-sm text-muted">{`Defaults from ${d.supplierName}`}</p> : null}
       <div className="grid gap-4 sm:grid-cols-2">
         <Input label="Payment days" inputMode="numeric" value={payText} hint={due ?? undefined}

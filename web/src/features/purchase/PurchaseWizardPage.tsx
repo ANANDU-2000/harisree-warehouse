@@ -441,7 +441,7 @@ function Wizard({ purchaseId }: { purchaseId: string | null }) {
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 pb-28" data-testid="purchase-wizard">
       <header className="flex flex-wrap items-center gap-3">
         <button type="button" aria-label="Back" disabled={saving} onClick={onBack} className="grid size-11 place-items-center rounded-full hover:bg-surface2"><ArrowLeft className="size-5" /></button>
-        <h1 className="min-w-0 flex-1 truncate text-[1.375rem] font-bold text-text">{title}</h1>
+        <h1 className="min-w-0 flex-1 text-xl font-bold leading-tight text-text tablet:text-[1.375rem]">{title}</h1>
         {!isEdit && (
           <>
             {chipText && <span className="rounded-full bg-surface2 px-3 py-1 text-sm font-semibold text-body" data-testid="draft-chip">{chipText}</span>}
@@ -449,6 +449,15 @@ function Wizard({ purchaseId }: { purchaseId: string | null }) {
           </>
         )}
       </header>
+
+      {phone && !isEdit && (
+        <nav aria-label="Progress" className="-mt-1" data-testid="wizard-progress">
+          <div className="flex gap-1.5" aria-hidden>
+            {[0, 1, 2].map((i) => <span key={i} className={'h-1.5 flex-1 rounded-full ' + (i <= step ? 'bg-primary' : 'bg-border')} />)}
+          </div>
+          <p className="mt-1.5 text-sm font-semibold text-muted">{'Step ' + (step + 1) + ' of 3 · ' + ['Supplier and terms', 'Items', 'Review'][step]}</p>
+        </nav>
+      )}
 
       {notice && (
         <div className="flex flex-wrap items-center gap-2 rounded-lg bg-info-bg p-3" data-testid="saved-draft-notice">
