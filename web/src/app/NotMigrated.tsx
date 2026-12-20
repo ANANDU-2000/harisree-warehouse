@@ -1,18 +1,19 @@
-import { useLocation } from 'react-router'
-import { Card, PageHeader } from '@/ui'
+import { Construction } from 'lucide-react'
+import { useNavigate } from 'react-router'
+import { Button, Card, PageHeader } from '@/ui'
 import type { RouteSpec } from './routeTable'
 
-/** Shown for every route not ported yet, so a missing screen is visible, never silently absent. */
+/** Shown for routes that are not built yet. Users get a plain message; the developer detail stays in the data attributes. */
 export function NotMigrated({ spec }: { spec: RouteSpec }) {
-  const loc = useLocation()
+  const nav = useNavigate()
   return (
     <div>
-      <PageHeader title="Not migrated yet" subtitle={loc.pathname} />
-      <Card className="flex flex-col gap-2" data-testid="not-migrated">
-        <p className="text-body">
-          This screen is scheduled for <strong>Phase {spec.phase}</strong>.
-        </p>
-        <p className="text-sm break-all text-muted">Port from: {spec.source}</p>
+      <PageHeader title="Coming soon" />
+      <Card className="flex flex-col items-center gap-3 p-6 text-center" data-testid="not-migrated" data-source={spec.source} data-phase={spec.phase}>
+        <Construction className="size-10 text-muted" />
+        <p className="font-extrabold text-text">This page is not available yet</p>
+        <p className="text-body">It is being prepared. You can keep working from Home.</p>
+        <Button onClick={() => nav(-1)} variant="secondary">Go back</Button>
       </Card>
     </div>
   )

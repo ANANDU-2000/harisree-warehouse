@@ -93,8 +93,8 @@ export default function OpeningSetupPage() {
             const id = s(it.id); const unit = s(it.unit)
             return (
               <li key={id} data-testid="opening-row"><Card className="flex items-center gap-3 p-3">
-                <input type="checkbox" className="size-5" aria-label={`Select ${s(it.name)}`} checked={sel.includes(id)} onChange={() => setSel((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]))} />
-                <div className="min-w-0 flex-1"><Link to={`/catalog/item/${id}`} className="block font-extrabold">{s(it.name)}</Link>
+                <input type="checkbox" className="size-6 shrink-0" aria-label={`Select ${s(it.name)}`} checked={sel.includes(id)} onChange={() => setSel((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]))} />
+                <div className="min-w-0 flex-1"><Link to={`/catalog/item/${id}`} className="block min-h-11 py-2 font-extrabold">{s(it.name)}</Link>
                   <span className="block text-body">{it.opening_stock_qty == null ? 'Opening not set' : `Opening ${formatStockQtyForUnit(unit, Number(it.opening_stock_qty))} ${unit}`}{it.opening_stock_locked === true ? ' · locked' : ''} · {s(it.setup_status)}</span></div>
                 <Button small variant="secondary" onClick={() => setOne({ ...it, id })}>Set opening</Button>
               </Card></li>)

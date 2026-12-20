@@ -1,7 +1,7 @@
 /** Port of contacts_page.dart (People hub: Suppliers / Brokers; Catalog hub links to /catalog). */
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { MoreVertical, Phone, Plus } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { useBusinessId, useSession } from '@/auth/session'
 import { friendlyApiError } from '@/lib/friendlyApiError'
@@ -41,7 +41,11 @@ export default function ContactsPage() {
   const sup = useSuppliers()
   const bro = useBrokers()
   const active = tab === 'suppliers' ? sup : bro
-  const list = useMemo(() => (active.data ?? []).filter((c) => contactMatches(c, q.trim())), [active.data, q])
+  const matches = useMemo(() => (active.data ?? []).filter((c) => contactMatches(c, q.trim())), [active.data, q])
+  // Draw 40 rows at a time: 1,500 suppliers in one list is a 130,000px page that freezes phones.
+  const [shown, setShown] = useState(40)
+  useEffect(() => { setShown(40) }, [q, tab])
+  const list = useMemo(() => matches.slice(0, shown), [matches, shown])
 
   const del = useMutation({
     mutationFn: ({ kind, id }: { kind: 'supplier' | 'broker'; id: string }) => (kind === 'supplier' ? deleteSupplier(bid, id) : deleteBroker(bid, id)),
@@ -92,6 +96,12 @@ export default function ContactsPage() {
             })}
           </ul>
         )}
+      {matches.length > list.length && (
+        <div className="flex flex-col items-center gap-1 py-4" data-testid="contacts-more">
+          <Button variant="secondary" onClick={() => setShown((n) => n + 40)}>{`Show ${Math.min(40, matches.length - list.length)} more`}</Button>
+          <span className="text-sm text-muted">{`Showing ${list.length} of ${matches.length}. Use search to find one quickly.`}</span>
+        </div>
+      )}
       {editing && <EditSheet open kind={editing.kind} item={editing.item} onClose={() => setEditing(null)} />}
     </div>
   )

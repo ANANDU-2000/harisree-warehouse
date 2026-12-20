@@ -472,10 +472,10 @@ export default function ItemDetailPage() {
   const snap = Object.keys(stock).length ? snapshotFromStock(stock) : null
   const status = snap ? snapshotStatus(snap) : null
   const item: Obj = Object.keys(stock).length ? { ...stock, id: itemId } : { id: itemId, name }
-  const actions: { label: string; icon: ReactNode; run: () => void }[] = [
-    { label: 'Physical count', icon: <ClipboardCheck className="size-4" />, run: () => openUpdate({ item, mode: 'physical', allowSystem: !isStaff }) },
-    { label: 'System stock', icon: <Cpu className="size-4" />, run: () => openUpdate({ item, mode: 'system', allowSystem: !isStaff }) },
-    { label: 'Add qty', icon: <ShoppingCart className="size-4" />, run: () => useQuickPurchase.getState().open(item) },
+  const actions: { label: string; desk?: boolean; icon: ReactNode; run: () => void }[] = [
+    { label: 'Physical count', desk: true, icon: <ClipboardCheck className="size-4" />, run: () => openUpdate({ item, mode: 'physical', allowSystem: !isStaff }) },
+    { label: 'System stock', desk: true, icon: <Cpu className="size-4" />, run: () => openUpdate({ item, mode: 'system', allowSystem: !isStaff }) },
+    { label: 'Add qty', desk: true, icon: <ShoppingCart className="size-4" />, run: () => useQuickPurchase.getState().open(item) },
     { label: 'Ledger', icon: <ReceiptText className="size-4" />, run: () => void navigate(`/catalog/item/${itemId}/ledger`) },
     ...(!isStaff ? [{ label: 'Create purchase', icon: <Plus className="size-4" />, run: () => void navigate(purchaseLink([itemId])) }] : []),
     ...(isOwner ? [{ label: 'Print barcode', icon: <QrCode className="size-4" />, run: () => void navigate(`/barcode/print/${encodeURIComponent(itemId)}`) }] : []),
@@ -505,7 +505,7 @@ export default function ItemDetailPage() {
       <StockSummary bid={bid} itemId={itemId} stock={stock} onChanged={refresh} />
       {!isStaff && (
         <div className="flex flex-wrap gap-2" data-testid="item-quick-actions">
-          {actions.map((a) => <button key={a.label} type="button" onClick={a.run} className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-border bg-primary-soft px-3 text-sm font-semibold text-primary">{a.icon}{a.label}</button>)}
+          {actions.map((a) => <button key={a.label} type="button" onClick={a.run} className={clsx("min-h-11 items-center gap-1.5 rounded-full border border-border bg-primary-soft px-3.5 text-sm font-semibold text-primary", a.desk ? "hidden lg:inline-flex" : "inline-flex")}>{a.icon}{a.label}</button>)}
         </div>
       )}
       <div role="tablist" className="flex gap-1 border-b border-border">
@@ -530,7 +530,7 @@ export default function ItemDetailPage() {
           <Timeline itemId={itemId} activity={activity} loading={activityLoading} error={activityError} onRetry={() => void activityQ.refetch()} />
         </div>
       )}
-      <div className="fixed inset-x-0 bottom-0 z-10 flex gap-2 border-t border-border bg-card p-3 lg:hidden" data-testid="item-sticky-actions">
+      <div className="fixed inset-x-0 bottom-16 z-10 flex gap-2 border-t border-border bg-card p-3 tablet:bottom-0 lg:hidden" data-testid="item-sticky-actions">
         <Button block onClick={() => openUpdate({ item, mode: 'physical', allowSystem: !isStaff })}>Physical</Button>
         <Button block variant="secondary" onClick={() => openUpdate({ item, mode: 'system', allowSystem: !isStaff })}>System</Button>
         {!isStaff && <Button block variant="secondary" onClick={() => useQuickPurchase.getState().open(item)}>Add qty</Button>}

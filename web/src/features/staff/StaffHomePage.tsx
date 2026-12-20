@@ -162,7 +162,7 @@ export default function StaffHomePage() {
         : (
           <div className="grid grid-cols-4 gap-2" data-testid="staff-shift">
             {([['Scans', sum.scanned], ['Stock', sum.stockUpdates], ['Purchases', sum.purchases], ['Deliveries', pendingP]] as const).map(([l, v]) => (
-              <Card key={l} className="flex flex-col items-center p-2"><span className="text-lg font-black">{activity.isError || audits.isError ? '–' : v}</span><span className="text-body">{l}</span></Card>
+              <Card key={l} className="flex flex-col items-center p-2"><span className="text-lg font-black">{activity.isError || audits.isError ? "–" : v}</span><span className="text-[13px] text-body">{l}</span></Card>
             ))}
           </div>
         )}

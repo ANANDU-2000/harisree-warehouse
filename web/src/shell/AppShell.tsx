@@ -108,7 +108,7 @@ export function AppShell({ variant }: { variant: 'owner' | 'staff' }) {
         <main key={loc} className={clsx('page-in', fullScreen ? 'flex-1 px-4 pt-4 pb-4' : 'flex-1 px-4 pt-4 pb-24')}>
           <Outlet />
         </main>
-        {variant === 'owner' && !fullScreen && (
+        {variant === 'owner' && !fullScreen && !/^\/catalog(\/item\/|$)/.test(loc) && (
           <button
             type="button"
             aria-label="New purchase"

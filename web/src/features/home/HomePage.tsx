@@ -275,7 +275,7 @@ function QuickActions({ lowStock, go }: { lowStock: number; go: (r: string) => v
   return (
     <Card testId="home-tools">
       <p className="text-lg font-extrabold text-text">Tools</p>
-      <div className="grid grid-cols-2 gap-2 min-[360px]:grid-cols-4 lg:grid-cols-6">
+      <div className="grid grid-cols-3 gap-2 tablet:grid-cols-5 desktop:grid-cols-9">
         {actions.map(([label, icon, route, badge]) => (
           <button key={label} type="button" onClick={() => go(route)} className="relative flex min-h-20 flex-col items-center justify-center gap-1 rounded-lg bg-surface2 p-2 text-primary hover:bg-primary-soft">
             {icon}<span className="text-sm font-bold text-text">{label}</span>

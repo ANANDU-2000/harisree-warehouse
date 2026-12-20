@@ -87,7 +87,7 @@ test('activity tab lists stock history and filters the timeline', async ({ page 
 
 test('physical count from the item page updates the live stock', async ({ page }) => {
   await go(page, `/catalog/item/${ref.itemId}`)
-  await page.getByRole('button', { name: 'Physical count' }).click()
+  await page.getByRole('button', { name: /^Physical( count)?$/ }).click()
   const sheet = page.getByTestId('stock-update-sheet')
   await expect(sheet).toBeVisible()
   await sheet.getByLabel('Floor remaining (Physical)').fill('6')
