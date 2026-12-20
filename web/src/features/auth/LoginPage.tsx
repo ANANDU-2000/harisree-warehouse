@@ -4,7 +4,8 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { useSession } from '@/auth/session'
 import { tokenStore } from '@/auth/tokens'
-import { Button, Input, toast, useBreakpoint } from '@/ui'
+import { Button, Input, toast } from '@/ui'
+import { AuthShell } from './AuthCardPage'
 import { AuthNetworkErrorBanner } from './AuthNetworkErrorBanner'
 import { isNetworkError, loginErrorMessage } from './authErrors'
 
@@ -17,7 +18,6 @@ export default function LoginPage() {
   const expired = useSession((s) => s.expired)
   const restore = useSession((s) => s.restore)
   const signIn = useSession((s) => s.signIn)
-  const bp = useBreakpoint()
 
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -94,12 +94,8 @@ export default function LoginPage() {
     else setShowValidation(true)
   }
 
-  const mobile = bp === 'phone'
   const form = (
     <form onSubmit={onSubmit} noValidate className="flex flex-col" aria-label="Sign in">
-      {mobile && (
-        <img src="/scenes/welcome-login.svg" alt="Welcome" className="mx-auto mb-4 h-[200px] w-full object-contain" />
-      )}
       <h1 className="text-[28px] leading-tight font-bold text-text">Welcome back</h1>
       <p className="mt-1 mb-6 text-base text-body">Sign in to continue</p>
       {networkBanner && <AuthNetworkErrorBanner onRetry={retryAfterNetwork} />}
@@ -139,7 +135,7 @@ export default function LoginPage() {
           {inlineError}
         </p>
       )}
-      <div className={mobile ? 'h-6' : 'h-3'} />
+      <div className="h-5" />
       <Button type="submit" block loading={loading}>
         Sign In
       </Button>
@@ -153,48 +149,11 @@ export default function LoginPage() {
           Forgot password?
         </button>
       </div>
-      <p className={`mb-2 text-base ${mobile ? 'text-muted' : 'text-body'}`}>Contact your manager to reset password</p>
+      <p className={`mb-2 text-base text-muted`}>Contact your manager to reset password</p>
       {BUILD_SHA && <p className="mt-2 text-center text-base text-muted">Build {BUILD_SHA}</p>}
       <p className="mt-2 text-center text-base text-muted">© 2026</p>
     </form>
   )
 
-  if (mobile) {
-    return (
-      <main className="flex min-h-dvh items-center justify-center bg-bg px-5 py-6">
-        <div className="w-full max-w-[420px] p-6">{form}</div>
-      </main>
-    )
-  }
-  const card = (
-    <div className="flex min-h-dvh items-center justify-center px-4 py-6">
-      <div className="w-full max-w-[420px] rounded-2xl border border-border bg-card p-6 shadow-sm desktop:p-8">
-        {form}
-      </div>
-    </div>
-  )
-  if (bp !== 'desktop') return <main className="bg-bg">{card}</main>
-  return (
-    <main className="grid min-h-dvh grid-cols-2 bg-bg">
-      <LoginBrandPanel />
-      {card}
-    </main>
-  )
-}
-
-/** _LoginBrandPanel: mint ground, Hari scene, one-line promise (desktop only). */
-function LoginBrandPanel() {
-  return (
-    <section className="flex items-center justify-center bg-primary-soft p-8">
-      <div className="flex max-w-[480px] flex-col items-center text-center">
-        <img src="/scenes/welcome-login.svg" alt="" className="h-[260px]" />
-        <p className="mt-6 text-[28px] leading-tight font-bold text-text">
-          Know what you ordered.
-          <br />
-          Know what arrived.
-        </p>
-        <p className="mt-2 text-base text-body">Purchases, stock and deliveries for New Harisree Agency.</p>
-      </div>
-    </section>
-  )
+  return <AuthShell>{form}</AuthShell>
 }

@@ -8,8 +8,8 @@ const n = (v: unknown) => (typeof v === 'number' ? v : Number(v))
 
 function Shell({ title, testid, children }: { title: string; testid: string; children: React.ReactNode }) {
   return (
-    <section data-testid={testid} className="rounded-2xl border border-border bg-card p-3 shadow-sm">
-      <h2 className="px-1 pb-2 text-sm font-semibold uppercase tracking-wide text-muted">{title}</h2>
+    <section data-testid={testid} className="rounded-xl border border-border bg-card p-3">
+      <h2 className="px-1 pb-1 text-[13px] font-semibold text-muted">{title}</h2>
       {children}
     </section>
   )
@@ -24,10 +24,10 @@ function StockRows({ items }: { items: Row[] }) {
         return (
           <li key={s(i.id)} className="flex min-h-12 items-center gap-3 py-2">
             <span className="min-w-0 flex-1 truncate text-base font-medium text-text">{s(i.name)}</span>
-            <span className={`shrink-0 rounded-full px-2.5 py-1 text-sm font-semibold ${i.out || n(i.current_stock) <= 0 ? 'bg-error/10 text-error' : low ? 'bg-warning-bg text-warning' : 'bg-primary-soft text-primary'}`}>
+            <span className={`shrink-0 rounded-full px-2.5 py-1 text-sm font-semibold ${i.out || n(i.current_stock) <= 0 ? 'bg-error-bg text-error' : low ? 'bg-warning-bg text-warning' : 'bg-surface2 text-text'}`}>
               {formatQty(i.current_stock as number)} {s(i.unit)}
             </span>
-            <Link to={`/purchase/new?items=${s(i.id)}`} className="grid min-h-12 shrink-0 place-items-center px-1 text-sm font-semibold text-primary">Reorder</Link>
+            <Link to={`/purchase/new?items=${s(i.id)}`} className="grid min-h-12 shrink-0 place-items-center px-1 text-sm font-semibold text-link">Reorder</Link>
           </li>
         )
       })}
@@ -88,10 +88,10 @@ export function BusinessActionCard({ tool, data }: { tool: string; data: Row }) 
   if (tool === 'purchase_summary') {
     return (
       <Shell title={`Purchases ${formatDate(s(data.date_from))}${data.date_from !== data.date_to ? ` – ${formatDate(s(data.date_to))}` : ''}`} testid="data-card-summary">
-        <dl className="grid grid-cols-3 gap-2 text-center">
-          <div className="rounded-xl bg-surface2 p-2"><dt className="text-sm text-muted">Deals</dt><dd className="text-lg font-bold text-text">{s(data.deals)}</dd></div>
-          <div className="rounded-xl bg-surface2 p-2"><dt className="text-sm text-muted">Quantity</dt><dd className="text-lg font-bold text-text">{formatQty(data.total_qty as number)}</dd></div>
-          <div className="rounded-xl bg-surface2 p-2"><dt className="text-sm text-muted">Total</dt><dd className="text-lg font-bold text-text">{data.total_purchase != null ? formatMoney(data.total_purchase as number) : '—'}</dd></div>
+        <dl className="grid grid-cols-3 gap-2 divide-x divide-border text-center">
+          <div className="py-1"><dt className="text-sm text-muted">Deals</dt><dd className="text-lg font-bold text-text">{s(data.deals)}</dd></div>
+          <div className="py-1"><dt className="text-sm text-muted">Quantity</dt><dd className="text-lg font-bold text-text">{formatQty(data.total_qty as number)}</dd></div>
+          <div className="py-1"><dt className="text-sm text-muted">Total</dt><dd className="text-lg font-bold text-text">{data.total_purchase != null ? formatMoney(data.total_purchase as number) : '—'}</dd></div>
         </dl>
       </Shell>
     )

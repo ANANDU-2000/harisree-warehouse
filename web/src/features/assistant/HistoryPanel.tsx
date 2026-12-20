@@ -1,5 +1,5 @@
 /** Past conversations: a drawer that slides in from the left. Open one to continue it, delete one, or start a new chat. */
-import { MessageSquare, Plus, Trash2, X } from 'lucide-react'
+import { MessageSquare, Plus, Trash2, X } from '@/ui/icons'
 import { useEffect } from 'react'
 import type { ChatSummary } from './chatStore'
 
@@ -28,13 +28,13 @@ export function HistoryPanel(p: { open: boolean; items: ChatSummary[]; currentId
     .filter((x) => x.rows.length > 0)
   return (
     <div className="fixed inset-0 z-50 flex" data-testid="history-panel" role="dialog" aria-modal="true" aria-label="Chat history">
-      <div className="flex h-full w-[min(20rem,88vw)] flex-col bg-card shadow-xl">
+      <div className="flex h-full w-[min(20rem,88vw)] flex-col bg-card shadow-lg">
         <div className="flex items-center gap-2 border-b border-border p-3">
           <h2 className="flex-1 text-lg font-bold text-text">History</h2>
-          <button type="button" onClick={p.onClose} aria-label="Close history" data-testid="history-close" className="grid size-11 place-items-center rounded-full text-muted hover:bg-surface2"><X className="size-5" /></button>
+          <button type="button" onClick={p.onClose} aria-label="Close history" data-testid="history-close" className="grid size-11 place-items-center rounded-full text-muted hover:bg-surface2" autoFocus><X className="size-5" /></button>
         </div>
         <div className="p-3">
-          <button type="button" onClick={p.onNew} data-testid="history-new" className="flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-primary px-4 text-base font-semibold text-white">
+          <button type="button" onClick={p.onNew} data-testid="history-new" className="flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 text-base font-semibold text-white active:bg-primary-pressed">
             <Plus className="size-5" aria-hidden /> New chat
           </button>
         </div>
@@ -42,12 +42,12 @@ export function HistoryPanel(p: { open: boolean; items: ChatSummary[]; currentId
           {groups.length === 0 && <p className="px-1 pt-4 text-sm text-muted" data-testid="history-empty">No earlier chats yet. They are kept on this device for 30 days.</p>}
           {groups.map(({ g, rows }) => (
             <section key={g} aria-label={g} className="pb-3">
-              <h3 className="px-1 pb-1 pt-2 text-xs font-semibold uppercase tracking-wider text-muted">{g}</h3>
+              <h3 className="px-1 pb-1 pt-2 text-[13px] font-semibold text-muted">{g}</h3>
               <ul className="grid gap-1">
                 {rows.map((c) => (
-                  <li key={c.id} className={`flex items-center rounded-xl ${c.id === p.currentId ? 'bg-primary-soft' : 'hover:bg-surface2'}`}>
+                  <li key={c.id} className={`flex items-center rounded-xl ${c.id === p.currentId ? 'bg-surface2' : 'hover:bg-surface2'}`}>
                     <button type="button" onClick={() => p.onOpen(c.id)} data-testid="history-item" aria-current={c.id === p.currentId} className="flex min-h-14 min-w-0 flex-1 items-center gap-3 px-3 text-left">
-                      <MessageSquare className="size-4 shrink-0 text-primary" aria-hidden />
+                      <MessageSquare className="size-4 shrink-0 text-muted" aria-hidden />
                       <span className="min-w-0">
                         <span className="block truncate text-[15px] font-semibold text-text">{c.title}</span>
                         <span className="block truncate text-xs text-muted">{clock(c.at)}</span>
@@ -61,7 +61,7 @@ export function HistoryPanel(p: { open: boolean; items: ChatSummary[]; currentId
           ))}
         </div>
       </div>
-      <button type="button" aria-label="Close history" tabIndex={-1} onClick={p.onClose} className="h-full flex-1 bg-black/40" />
+      <button type="button" aria-label="Close history" tabIndex={-1} onClick={p.onClose} className="h-full flex-1 bg-text/40" />
     </div>
   )
 }

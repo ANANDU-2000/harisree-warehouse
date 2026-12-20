@@ -1,9 +1,8 @@
-import { Plus, Settings } from '@/ui/icons'
-import { NavLink } from 'react-router'
+import { Plus } from '@/ui/icons'
 import { SyncChip } from '@/ui'
-import { BellLink, ICON_BTN } from './parts'
+import { BellLink } from './parts'
 
-/** Desktop/tablet header: 56px, workspace identity on the left, status + bell + settings + primary action on the right. */
+/** Desktop/tablet header: 56px, workspace identity on the left, status + primary action + bell (Settings lives in the sidebar) on the right. */
 export function TopBar({ title, role, unread, onNew }: { title: string; role: string; unread: number; onNew?: () => void }) {
   return (
     <header className="sticky top-0 z-20 flex h-14 items-center gap-2 border-b border-white/60 bg-white/75 px-6 backdrop-blur-xl" data-testid="topbar">
@@ -19,7 +18,6 @@ export function TopBar({ title, role, unread, onNew }: { title: string; role: st
         </button>
       )}
       <BellLink count={unread} />
-      <NavLink to="/settings" aria-label="Settings" className={ICON_BTN}><Settings className="size-[18px]" strokeWidth={1.75} /></NavLink>
     </header>
   )
 }

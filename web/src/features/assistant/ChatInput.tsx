@@ -1,5 +1,5 @@
 /** The assistant's composer: attach menu, auto-growing text box, mic and send. While recording it becomes a live waveform with timer, Cancel and Stop. */
-import { Check, Mic, Send, X } from 'lucide-react'
+import { Check, Mic, Send, X } from '@/ui/icons'
 import { useEffect, useRef } from 'react'
 import { AttachmentMenu } from './AttachmentMenu'
 import { VoicePills, VoiceWaveform } from './VoiceStatus'
@@ -40,7 +40,7 @@ export function ChatInput(p: {
   if (card && p.recording) {
     // Phone voice mode (Meta AI style): full-screen dark, timer, animated pills, bottom dock.
     return (
-      <div role="dialog" aria-modal="true" aria-label="Voice input" data-testid="voice-mode" className="fixed inset-0 z-50 flex flex-col bg-black text-white">
+      <div role="dialog" aria-modal="true" aria-label="Voice input" data-testid="voice-mode" className="fixed inset-0 z-50 flex flex-col bg-scanner text-white">
         <div className="pt-[max(1.25rem,env(safe-area-inset-top))] text-center" data-testid="composer-recording" role="status" aria-live="polite">
           <p className="text-base font-semibold">Harisree AI</p>
           <p className="text-sm tabular-nums text-white/70" data-testid="composer-timer">{clock}</p>
@@ -51,10 +51,10 @@ export function ChatInput(p: {
           <p className="text-center text-xl font-medium leading-snug text-white/90">Listening… say what you bought or ask a question</p>
         </div>
         <div className="mx-auto mb-[max(1.5rem,env(safe-area-inset-bottom))] flex items-center gap-4 rounded-full bg-white/10 p-2.5">
-          <button type="button" onClick={p.onCancel} aria-label="Cancel recording" data-testid="mic-cancel" className="grid size-14 place-items-center rounded-full bg-red-600 text-white">
+          <button type="button" onClick={p.onCancel} aria-label="Cancel recording" data-testid="mic-cancel" className="grid size-14 place-items-center rounded-full bg-error text-white">
             <X className="size-6" />
           </button>
-          <button type="button" onClick={p.onStop} aria-label="Stop and send recording" aria-pressed data-testid="assistant-mic" className="grid size-14 place-items-center rounded-full bg-white text-black">
+          <button type="button" onClick={p.onStop} aria-label="Stop and send recording" aria-pressed data-testid="assistant-mic" className="grid size-14 place-items-center rounded-full bg-white text-text">
             <Check className="size-6" />
           </button>
         </div>
@@ -67,7 +67,7 @@ export function ChatInput(p: {
     return (
       <form
         data-testid="chat-composer"
-        className="rounded-3xl border border-border bg-card p-3 shadow-lg transition focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/25 motion-reduce:transition-none"
+        className="rounded-2xl bg-surface2 p-3 transition focus-within:bg-card focus-within:ring-2 focus-within:ring-primary/30 motion-reduce:transition-none"
         onSubmit={(e) => { e.preventDefault(); p.onSend() }}
       >
         <textarea
@@ -85,7 +85,7 @@ export function ChatInput(p: {
         <div className="flex items-center gap-1 pt-1">
           <AttachmentMenu disabled={false} onQuick={p.onQuick} />
           <span className="flex-1" />
-          <button type="button" onClick={p.onMic} aria-label="Start voice input" title="Start voice input" data-testid="assistant-mic" className="grid size-11 shrink-0 place-items-center rounded-full text-primary transition hover:bg-primary-soft">
+          <button type="button" onClick={p.onMic} aria-label="Start voice input" title="Start voice input" data-testid="assistant-mic" className="grid size-11 shrink-0 place-items-center rounded-full text-text transition hover:bg-border">
             <Mic className="size-5" />
           </button>
           {(p.value.trim() || p.busy) && (
@@ -94,7 +94,7 @@ export function ChatInput(p: {
               disabled={p.busy || !p.value.trim()}
               aria-label="Send"
               data-testid="assistant-send"
-              className="grid size-11 shrink-0 place-items-center rounded-full bg-primary text-white shadow-sm transition-opacity disabled:bg-surface2 disabled:text-primary disabled:opacity-60 disabled:ring-1 disabled:ring-border"
+              className="grid size-11 shrink-0 place-items-center rounded-full bg-primary text-white transition-opacity disabled:bg-border disabled:text-muted disabled:opacity-70"
             >
               <Send className="size-5" aria-hidden />
             </button>
@@ -107,7 +107,7 @@ export function ChatInput(p: {
   return (
     <form
       data-testid="chat-composer"
-      className="flex items-end gap-2 rounded-3xl border border-border bg-card p-2 shadow-md transition focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/25 motion-reduce:transition-none"
+      className="flex items-end gap-2 rounded-2xl bg-surface2 p-2 transition focus-within:bg-card focus-within:ring-2 focus-within:ring-primary/30 motion-reduce:transition-none"
       onSubmit={(e) => { e.preventDefault(); p.onSend() }}
     >
       <AttachmentMenu disabled={p.recording} onQuick={p.onQuick} />
@@ -134,16 +134,16 @@ export function ChatInput(p: {
       )}
       {p.recording ? (
         <>
-          <button type="button" onClick={p.onCancel} aria-label="Cancel recording" data-testid="mic-cancel" className="grid size-11 shrink-0 place-items-center rounded-full border border-border bg-card text-muted hover:bg-surface2">
+          <button type="button" onClick={p.onCancel} aria-label="Cancel recording" data-testid="mic-cancel" className="grid size-11 shrink-0 place-items-center rounded-full bg-card text-muted hover:bg-border">
             <X className="size-5" />
           </button>
-          <button type="button" onClick={p.onStop} aria-label="Stop and send recording" aria-pressed data-testid="assistant-mic" className="grid size-11 shrink-0 place-items-center rounded-full bg-primary text-white shadow-sm">
+          <button type="button" onClick={p.onStop} aria-label="Stop and send recording" aria-pressed data-testid="assistant-mic" className="grid size-11 shrink-0 place-items-center rounded-full bg-primary text-white">
             <Check className="size-5" />
           </button>
         </>
       ) : (
         <>
-          <button type="button" onClick={p.onMic} aria-label="Start voice input" title="Start voice input" data-testid="assistant-mic" className="grid size-11 shrink-0 place-items-center rounded-full text-primary transition hover:bg-primary-soft">
+          <button type="button" onClick={p.onMic} aria-label="Start voice input" title="Start voice input" data-testid="assistant-mic" className="grid size-11 shrink-0 place-items-center rounded-full text-text transition hover:bg-border">
             <Mic className="size-5" />
           </button>
           {(p.value.trim() || p.busy) && (
@@ -152,7 +152,7 @@ export function ChatInput(p: {
               disabled={p.busy || !p.value.trim()}
               aria-label="Send"
               data-testid="assistant-send"
-              className="grid size-11 shrink-0 place-items-center rounded-full bg-primary text-white shadow-sm transition-opacity disabled:bg-surface2 disabled:text-primary disabled:opacity-60 disabled:ring-1 disabled:ring-border"
+              className="grid size-11 shrink-0 place-items-center rounded-full bg-primary text-white transition-opacity disabled:bg-border disabled:text-muted disabled:opacity-70"
             >
               <Send className="size-5" aria-hidden />
             </button>

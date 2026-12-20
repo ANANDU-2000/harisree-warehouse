@@ -1,5 +1,5 @@
 /** The "+" menu of the composer. Only things that really work are enabled; the rest say so. */
-import { Camera, FileText, ImageUp, Plus, ShoppingCart, TriangleAlert, type LucideIcon } from 'lucide-react'
+import { Camera, FileText, ImageUp, Plus, ShoppingCart, TriangleAlert, type LucideIcon } from '@/ui/icons'
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 
@@ -17,6 +17,7 @@ export function AttachmentMenu({ disabled, onQuick }: { disabled?: boolean; onQu
     document.addEventListener('keydown', esc)
     return () => { document.removeEventListener('pointerdown', away); document.removeEventListener('keydown', esc) }
   }, [open])
+  useEffect(() => { if (disabled) setOpen(false) }, [disabled]) // never leave the menu open under a recording
 
   // The bill reader (/purchase/scan-draft) is the app's existing bill upload; it reads a photo and opens a purchase draft.
   const entries: Entry[] = [
@@ -36,7 +37,7 @@ export function AttachmentMenu({ disabled, onQuick }: { disabled?: boolean; onQu
         aria-haspopup="menu"
         aria-expanded={open}
         data-testid="attach-button"
-        className="grid size-11 shrink-0 place-items-center rounded-full border border-border bg-card text-muted transition hover:bg-surface2 hover:text-text disabled:opacity-50"
+        className="grid size-11 shrink-0 place-items-center rounded-full bg-surface2 text-text transition hover:bg-border disabled:opacity-50"
       >
         <Plus className={`size-5 transition-transform motion-reduce:transition-none ${open ? 'rotate-45' : ''}`} />
       </button>
@@ -51,7 +52,7 @@ export function AttachmentMenu({ disabled, onQuick }: { disabled?: boolean; onQu
               onClick={() => { setOpen(false); e.action?.() }}
               className="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 py-2 text-left hover:bg-surface2 disabled:opacity-50 disabled:hover:bg-transparent"
             >
-              <e.icon className="size-5 shrink-0 text-primary" aria-hidden />
+              <e.icon className="size-5 shrink-0 text-text" aria-hidden />
               <span className="min-w-0">
                 <span className="block truncate text-base font-semibold text-text">{e.label}</span>
                 <span className="block truncate text-sm text-muted">{e.hint}</span>

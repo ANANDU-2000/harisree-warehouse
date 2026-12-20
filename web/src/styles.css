@@ -16,15 +16,15 @@
   --color-body: #262626;
   --color-muted: #737373;
   --color-disabled: #a8a8a8;
-  --color-primary: #0077c8;
-  --color-primary-edge: #005fa3;
-  --color-primary-pressed: #005fa3;
-  --color-primary-soft: #eaf4fc;
-  --color-primary-soft2: #cfe6f8;
+  --color-primary: #0f5b46;
+  --color-primary-edge: #0a4533;
+  --color-primary-pressed: #0a4533;
+  --color-primary-soft: #e6f2ed;
+  --color-primary-soft2: #c4e0d4;
   --color-fresh: #3cbe81;
-  --color-accent: #f2b33d;
-  --color-accent-soft: #fff6dc;
-  --color-accent-ink: #7a4e06;
+  --color-accent: #c9a227;
+  --color-accent-soft: #fbf3d4;
+  --color-accent-ink: #6b5200;
   --color-success: #0a7d4b;
   --color-success-bg: #e3f5ec;
   --color-warning: #8f5f08;
@@ -32,7 +32,7 @@
   --color-error: #b42318;
   --color-error-bg: #fdecea;
   --color-info: #245f94;
-  --color-link: #00376b;
+  --color-link: #0a4533;
   --color-info-bg: #e3effa;
   --color-scanner: #0e1714;
   --radius-sm: 10px;
@@ -86,7 +86,7 @@ body { overflow-wrap: anywhere; }
 svg.lucide { stroke-width: 2; }
 
 /* Premium layer: story rings, press feedback, softer layered shadows. */
-.story-ring { display: inline-block; padding: 2.5px; border-radius: 9999px; background: linear-gradient(45deg, #feda75, #fa7e1e 30%, #d62976 60%, #962fbf 80%, #4f5bd5); }
+.story-ring { display: inline-block; padding: 2.5px; border-radius: 9999px; background: linear-gradient(45deg, #e8d27a, #c9a227 35%, #3f8f72 70%, #0f5b46); }
 .story-ring.seen { background: var(--color-border-strong); }
 @media (prefers-reduced-motion: no-preference) {
   button, a[href] { transition: transform .12s ease-out, background-color .15s, box-shadow .15s; }

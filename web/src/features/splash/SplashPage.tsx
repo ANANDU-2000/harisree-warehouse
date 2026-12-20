@@ -53,21 +53,19 @@ export default function SplashPage() {
   }
 
   return (
-    <main className="relative flex min-h-dvh items-center justify-center bg-bg px-6">
-      <div className="flex w-full max-w-[420px] animate-[fade_0.8s_ease-out] flex-col items-center text-center">
-        <img
-          src={error ? '/scenes/error.svg' : '/scenes/receiving-stock.svg'}
-          alt="Loading"
-          className="h-[200px] w-full object-contain"
-        />
-        <h1 className="mt-4 text-2xl font-bold text-text">{APP_NAME}</h1>
-        <p className="mt-1 text-base text-body">{error ? APP_TAGLINE : `${APP_TAGLINE} · loading your workspace`}</p>
+    <main className="relative flex min-h-dvh items-center justify-center overflow-hidden bg-primary px-6">
+      <img src="/brand/warehouse.webp" alt="" aria-hidden className="absolute inset-0 size-full object-cover" />
+      <div className="absolute inset-0 bg-gradient-to-t from-primary-pressed via-primary/85 to-primary/60" />
+      <div className="relative flex w-full max-w-[420px] animate-[fade_0.8s_ease-out] flex-col items-center text-center text-white">
+        <img src="/brand/logo.webp" alt="Loading" className="size-28 rounded-full ring-4 ring-accent" />
+        <h1 className="mt-5 text-2xl font-bold">{APP_NAME}</h1>
+        <p className="mt-1 text-base text-white/85">{error ? APP_TAGLINE : `${APP_TAGLINE} · loading your workspace`}</p>
         <div className="h-6" />
         {busy && (
           <span
             role="progressbar"
             aria-label="Loading"
-            className="size-6 animate-spin rounded-full border-[2.5px] border-primary border-t-transparent"
+            className="size-6 animate-spin rounded-full border-[2.5px] border-white border-t-transparent"
           />
         )}
         {error && (
@@ -77,20 +75,20 @@ export default function SplashPage() {
               <span className="text-base text-text">{error}</span>
             </div>
             <div className="h-4" />
-            <Button icon={<RefreshCw size={20} />} loading={busy} onClick={retry}>
+            <Button variant="secondary" icon={<RefreshCw size={20} />} loading={busy} onClick={retry}>
               Retry
             </Button>
             <button
               type="button"
               onClick={() => navigate('/login')}
-              className="mt-2 min-h-12 px-3 text-base font-extrabold text-primary"
+              className="mt-2 min-h-12 px-3 text-base font-extrabold text-white underline"
             >
               Use another account
             </button>
           </>
         )}
       </div>
-      <p className="absolute inset-x-0 bottom-[calc(24px+env(safe-area-inset-bottom))] text-center text-base text-muted">
+      <p className="absolute inset-x-0 bottom-[calc(24px+env(safe-area-inset-bottom))] text-center text-base text-white/75">
         {APP_NAME} v1.0
       </p>
     </main>

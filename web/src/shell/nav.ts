@@ -1,4 +1,5 @@
-import { GBell, GCatalog, GContacts, GHelp, GHome, GPurchases, GReceipt, GReports, GScan, GSearch, GSettings, GSparkle, GStock, GTasks, GTruck, type Glyph } from '@/ui/Glyph'
+import { GGear as GSettings } from '@/ui/icons'
+import { GBell, GCatalog, GContacts, GHelp, GHome, GPurchases, GReceipt, GReports, GScan, GSearch, GSparkle, GStock, GTasks, GTruck, type Glyph } from '@/ui/Glyph'
 
 export interface NavItem {
   label: string

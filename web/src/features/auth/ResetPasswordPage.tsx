@@ -25,8 +25,8 @@ export default function ResetPasswordPage() {
     return (
       <AuthCardPage title="Reset password">
         <div className="flex flex-col">
-          <img src="/scenes/error.svg" alt="Invalid link" className="h-40 w-full object-contain" />
-          <h2 className="mt-4 text-[28px] leading-tight font-bold text-text">Invalid link</h2>
+          <img src="/scenes/truck-3d.svg" alt="" className="h-32 w-full object-contain" />
+          <h2 className="mt-2 text-[28px] leading-tight font-bold text-text">Invalid link</h2>
           <p className="mt-2 text-base text-body">Open the reset link from your email, or request a new one.</p>
           <div className="h-4" />
           <Button block onClick={() => navigate('/forgot-password')}>
@@ -74,8 +74,8 @@ export default function ResetPasswordPage() {
   return (
     <AuthCardPage title="New password">
       <form onSubmit={onSubmit} noValidate className="flex flex-col" aria-label="Set a new password">
-        <img src="/scenes/welcome-login.svg" alt="New password" className="h-40 w-full object-contain" />
-        <h2 className="mt-4 text-[28px] leading-tight font-bold text-text">Set a new password</h2>
+        <img src="/scenes/rice-sacks-3d.svg" alt="" className="h-32 w-full object-contain" />
+        <h2 className="mt-2 text-[28px] leading-tight font-bold text-text">Set a new password</h2>
         <p className="mt-1 mb-3 text-base text-body">Use at least 8 characters.</p>
         {networkBanner && (
           <AuthNetworkErrorBanner

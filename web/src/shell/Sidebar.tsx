@@ -68,11 +68,11 @@ function Item({ item, expanded, badge = 0 }: { item: NavItem; expanded: boolean;
   )
 }
 
-export function Sidebar({ variant, expanded, onToggle, unread, onSignOut }: {
-  variant: 'owner' | 'staff'; expanded: boolean; onToggle: () => void; unread: number; onSignOut: () => void
+export function Sidebar({ variant, expanded, onToggle, onSignOut }: {
+  variant: 'owner' | 'staff'; expanded: boolean; onToggle: () => void; onSignOut: () => void
 }) {
   const main = variant === 'owner' ? OWNER_MAIN : STAFF_TABS
-  const manage = variant === 'owner' ? OWNER_MANAGE.filter((i) => i.to !== '/contacts') : []
+  const manage = variant === 'owner' ? OWNER_MANAGE.filter((i) => i.to !== '/contacts' && i.to !== '/notifications') : []
   const head = 'px-3 pt-4 pb-1 text-[11px] font-semibold tracking-wide text-muted uppercase'
   return (
     <aside className={clsx('sticky top-0 z-30 flex h-dvh shrink-0 flex-col border-r border-white/60 bg-white/80 py-3 backdrop-blur-xl transition-[width] duration-200 motion-reduce:transition-none', expanded ? 'w-56 px-3' : 'w-[68px] px-3')}
@@ -87,7 +87,7 @@ export function Sidebar({ variant, expanded, onToggle, unread, onSignOut }: {
         {manage.length > 0 && (
           <>
             {expanded ? <p className={head}>Manage</p> : <div className="mx-3 my-2 h-px bg-border" />}
-            {manage.map((t) => <Item key={t.to} item={t} expanded={expanded} badge={t.to === '/notifications' ? unread : 0} />)}
+            {manage.map((t) => <Item key={t.to} item={t} expanded={expanded} />)}
           </>
         )}
       </nav>

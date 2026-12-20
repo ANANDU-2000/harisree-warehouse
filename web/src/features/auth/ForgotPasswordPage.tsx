@@ -57,8 +57,7 @@ export default function ForgotPasswordPage() {
   return (
     <AuthCardPage title="Reset password">
       <form onSubmit={onSubmit} noValidate className="flex flex-col" aria-label="Forgot password">
-        <img src="/scenes/error.svg" alt="Forgot password" className="h-40 w-full object-contain" />
-        <h2 className="mt-4 text-[28px] leading-tight font-bold text-text">Forgot password?</h2>
+        <h2 className="text-[28px] leading-tight font-bold text-text">Forgot password?</h2>
         <p className="mt-1 text-base text-body">Enter your email. We record the request.</p>
         <div role="note" className="mt-3 flex items-start gap-3 rounded-lg bg-info-bg p-3">
           <Info className="shrink-0 text-info" aria-hidden />
