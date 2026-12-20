@@ -27,7 +27,7 @@ type Msg =
 const SUGGESTIONS = [
   'What is low on stock?',
   'Show recent purchases',
-  'Count of sugar is 12 kg',
+  'Add 20 pieces to AASHIRVAAD ATTA 1KG',
   'Which deliveries are pending?',
   'Total purchases this month',
 ]
@@ -52,6 +52,7 @@ const TOOL_LABEL: Record<string, string> = {
   create_purchase: 'Preparing the purchase',
   create_item: 'Preparing the item',
   record_physical_count: 'Preparing the count',
+  adjust_stock: 'Preparing the stock change',
 }
 
 export default function AssistantPage() {

@@ -117,6 +117,62 @@ def summarize_count(a: dict[str, Any]) -> str:
     return f"Record a count of {a['counted_qty']:g}{unit} for {name}{sys}. This is an observation; system stock is not changed."
 
 
+# ---------------------------------------------------------------- adjust stock (changes system stock)
+
+async def prepare_adjust(ctx: ToolContext, args: dict[str, Any]) -> dict[str, Any]:
+    delta = _num(args["change"], "change")
+    if delta == 0 or abs(delta) > 10_000_000:
+        raise ToolError("bad_argument", "change: give the quantity to add (positive) or remove (negative), not zero")
+    item = await resolve_item(ctx, str(args["item_id"]))
+    before = float(item.current_stock or 0)
+    after = round(before + delta, 3)
+    if after < 0:
+        raise ToolError("negative_stock", f"{item.name} has {before:g}; removing {abs(delta):g} would go below zero. Tell the user the current stock.")
+    default_reason = "Stock added via assistant" if delta > 0 else "Stock removed via assistant"
+    reason = re.sub(r"\s+", " ", str(args.get("reason") or "").strip())[:200] or default_reason
+    return {
+        "item_id": str(item.id),
+        "item_name": item.name,
+        "unit": item.stock_unit or item.default_unit or "",
+        "change": delta,
+        "before": before,
+        "after": after,
+        "version": int(item.stock_version or 0),
+        "reason": reason,
+    }
+
+
+def summarize_adjust(a: dict[str, Any]) -> str:
+    unit = f" {a['unit']}" if a.get("unit") else ""
+    verb = "Add" if a["change"] > 0 else "Remove"
+    prep = "to" if a["change"] > 0 else "from"
+    return f"{verb} {abs(a['change']):g}{unit} {prep} {a['item_name']}: system stock goes from {a['before']:g} to {a['after']:g}{unit}. This changes real stock."
+
+
+async def run_adjust_stock(ctx: ToolContext, args: dict[str, Any]) -> Any:
+    from app.routers.stock.stock_detail import update_physical_stock
+    from app.schemas.stock import StockPhysicalUpdateIn
+
+    body = StockPhysicalUpdateIn(
+        counted_qty=Decimal(str(args["after"])),
+        adjustment_type="correction",
+        reason=str(args["reason"])[:255],
+        notes="Changed by the assistant after the user confirmed",
+        last_seen_stock_version=int(args["version"]),
+        idempotency_key="agent:" + uuid.uuid4().hex,
+    )
+    try:
+        out = await update_physical_stock(
+            _bid(ctx), uuid.UUID(args["item_id"]), body, ctx.db, ctx.user, ctx.membership, force=False
+        )
+    except HTTPException as e:
+        d = e.detail
+        if e.status_code == 409:
+            raise ToolError("stock_changed", "Stock changed while you were confirming. Ask again to use the latest number.") from e
+        raise ToolError("stock_not_changed", d.get("message") if isinstance(d, dict) else str(d)) from e
+    return {"item": args["item_name"], "stock_after": float(out.movement.qty_after)}
+
+
 # ---------------------------------------------------------------- create item
 
 async def prepare_item(ctx: ToolContext, args: dict[str, Any]) -> dict[str, Any]:

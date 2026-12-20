@@ -173,6 +173,20 @@ def build_registry() -> ToolRegistry:
     )
     reg.register(
         Tool(
+            "adjust_stock",
+            "ADD or REMOVE stock of an item (changes the real system stock, unlike record_physical_count which only notes a shelf count). "
+            "change is the quantity to add (positive) or remove (negative); item_id is the item's id or exact name.",
+            {"item_id": str, "change": float},
+            A.run_adjust_stock,
+            writes=True,
+            permission="stock_edit",
+            optional={"reason": str},
+            summarize=A.summarize_adjust,
+            prepare=A.prepare_adjust,
+        )
+    )
+    reg.register(
+        Tool(
             "record_physical_count",
             "Record a physical count for an item (observation only; system stock unchanged). "
             "item_id is the item's id from search_items OR its exact name.",

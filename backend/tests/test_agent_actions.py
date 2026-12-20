@@ -86,3 +86,35 @@ def test_alerts_endpoint_shape_and_low_stock_tool():
     assert _call(h, bid, "recent_purchases", {}).status_code == 200
     other_h, _ = _owner_and_business()
     assert client.get(f"/v1/businesses/{bid}/agent/alerts", headers=other_h).status_code == 403
+
+
+def _stock_of(h, bid, item_id):
+    r = client.get(f"/v1/businesses/{bid}/stock/{item_id}", headers=h)
+    assert r.status_code == 200, r.text
+    return float(r.json()["current_stock"])
+
+
+def test_adjust_stock_adds_only_after_confirm_and_blocks_negative():
+    from tests.test_staff_financial_redaction import _catalog_item_id
+
+    h, bid = _owner_and_business()
+    item_id = _catalog_item_id(h, bid)[0]
+    base = f"/v1/businesses/{bid}/agent"
+    before = _stock_of(h, bid, item_id)
+    p = _call(h, bid, "adjust_stock", {"item_id": item_id, "change": 20})
+    assert p.status_code == 200, p.text
+    assert p.json()["status"] == "needs_confirm"
+    assert "changes real stock" in p.json()["summary"]
+    assert _stock_of(h, bid, item_id) == before  # nothing changed yet
+    c = client.post(f"{base}/confirm", headers=h, json={"confirm_token": p.json()["confirm_token"]})
+    assert c.status_code == 200, c.text
+    assert _stock_of(h, bid, item_id) == before + 20
+    # cannot remove more than is there
+    r = _call(h, bid, "adjust_stock", {"item_id": item_id, "change": -1000})
+    assert r.json().get("status") != "needs_confirm"
+    # a stale confirmation is refused rather than overwriting a newer number
+    p2 = _call(h, bid, "adjust_stock", {"item_id": item_id, "change": 1}).json()
+    p3 = _call(h, bid, "adjust_stock", {"item_id": item_id, "change": 2}).json()
+    assert client.post(f"{base}/confirm", headers=h, json={"confirm_token": p3["confirm_token"]}).status_code == 200
+    assert client.post(f"{base}/confirm", headers=h, json={"confirm_token": p2["confirm_token"]}).status_code in (400, 409, 422)
+    assert _stock_of(h, bid, item_id) == before + 22
