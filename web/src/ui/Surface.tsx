@@ -1,6 +1,7 @@
 import { clsx } from 'clsx'
 import { ArrowLeft } from 'lucide-react'
 import { useLocation, useNavigate } from 'react-router'
+import { ArtEmptyBox, ArtNoResults } from './Art'
 import { Illustration, type ArtKind } from './Illustrations'
 import type { HTMLAttributes, ReactNode } from 'react'
 
@@ -57,7 +58,7 @@ export function EmptyState({ title, message, action, art, scene }: { title: stri
   const src = scene ?? (art ? SCENES[art] : undefined)
   return (
     <div className="flex flex-col items-center gap-2 py-12 text-center">
-      {src ? <img src={src} alt="" className="mb-1 w-44 max-w-[60%]" loading="lazy" /> : art && <Illustration kind={art} />}
+      {src ? <img src={src} alt="" className="mb-1 w-44 max-w-[60%]" loading="lazy" /> : art ? <Illustration kind={art} /> : /^no (matches|results)/i.test(title) ? <ArtNoResults className="mb-1" /> : <ArtEmptyBox className="mb-1" />}
       <p className="text-lg font-semibold text-text">{title}</p>
       {message && <p className="max-w-sm text-body">{message}</p>}
       {action}
@@ -121,7 +122,7 @@ export function FieldPair({ children }: { children: ReactNode }) {
 /** Save bar: pinned above the phone bottom nav, at the viewport bottom on larger screens. */
 export function StickyActions({ children }: { children: ReactNode }) {
   return (
-    <div className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-10 -mx-4 flex gap-2 border-t border-border bg-card px-4 py-3 tablet:bottom-0 tablet:mx-0 tablet:rounded-xl tablet:border">
+    <div className="sticky bottom-[var(--nav-h,0px)] z-10 -mx-4 flex gap-2 border-t border-border bg-card px-4 py-3 tablet:bottom-0 tablet:mx-0 tablet:rounded-xl tablet:border">
       {children}
     </div>
   )

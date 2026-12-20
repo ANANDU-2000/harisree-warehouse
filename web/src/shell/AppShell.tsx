@@ -56,10 +56,13 @@ export function AppShell({ variant }: { variant: 'owner' | 'staff' }) {
     // Phone: bottom nav. Owner shows 5 tabs; staff shows 4 tabs + More (staff_shell_screen.dart).
     const bottom = variant === 'owner' ? tabs : tabs.slice(0, 4)
     const overflow = variant === 'owner' ? OWNER_MANAGE : tabs.slice(4)
+    // Reference pattern: top bar and tab bar only on root screens; pushed screens (details, forms) get the whole viewport and their own back header.
+    const roots = new Set<string>([...tabs.map((t) => t.to), ...overflow.map((t) => t.to), '/home', '/staff/home'])
+    const chrome = !fullScreen && roots.has(loc)
     return (
-      <div className="flex min-h-dvh flex-col">
+      <div className="flex min-h-dvh flex-col" style={{ ['--nav-h' as string]: chrome ? 'calc(4rem + env(safe-area-inset-bottom))' : 'env(safe-area-inset-bottom)' }}>
         <TopProgress />
-        <header className="sticky top-0 z-20 flex h-[52px] items-center gap-2 border-b border-border bg-card px-4">
+        {chrome && <header className="sticky top-0 z-20 flex h-[52px] items-center gap-2 border-b border-border bg-card px-4">
           <img src="/logo.webp" alt="" className="size-[30px] rounded-lg" />
           {atHome ? (
             <div className="min-w-0 flex-1 leading-tight">
@@ -74,10 +77,10 @@ export function AppShell({ variant }: { variant: 'owner' | 'staff' }) {
             </button>
           )}
           <BellLink count={unread} />
-        </header>
+        </header>}
         <OfflineBanner />
         <UpdateBanner />
-        <main key={loc} className={clsx('page-in flex-1 px-4', fullScreen ? 'pt-3 pb-4' : 'pt-3 pb-[calc(5rem+env(safe-area-inset-bottom))]')}>
+        <main key={loc} className={clsx('page-in flex-1 px-4', chrome ? 'pt-3 pb-[calc(5rem+env(safe-area-inset-bottom))]' : 'pt-2 pb-[calc(1.5rem+env(safe-area-inset-bottom))]')}>
           <Outlet />
         </main>
         {showFab && (
@@ -90,7 +93,7 @@ export function AppShell({ variant }: { variant: 'owner' | 'staff' }) {
             <Plus className="size-5" strokeWidth={2} />
           </button>
         )}
-        {!fullScreen && (
+        {chrome && (
           <nav className="fixed inset-x-0 bottom-0 z-20 flex h-[calc(4rem+env(safe-area-inset-bottom))] border-t border-border bg-card pb-[env(safe-area-inset-bottom)] backdrop-blur-xl">
             {bottom.map((t) => {
               const Icon = t.icon

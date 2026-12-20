@@ -116,7 +116,7 @@ export default function ScanDraftPage() {
       )}
 
       {rows && rows.length > 0 && (
-        <div className="fixed inset-x-0 bottom-16 z-10 border-t border-border bg-card px-4 py-3 md:static md:border-0 md:bg-transparent md:px-0">
+        <div className="fixed inset-x-0 bottom-[var(--nav-h,0px)] z-10 border-t border-border bg-card px-4 py-3 md:static md:border-0 md:bg-transparent md:px-0">
           <Button block disabled={usable.length === 0} onClick={next}>
             {usable.length ? `Continue with ${usable.length} item${usable.length === 1 ? '' : 's'}` : 'Match at least one item'}
           </Button>

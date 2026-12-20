@@ -93,3 +93,14 @@ svg.lucide { stroke-width: 1.75; }
   button:active:not(:disabled), a[href]:active { transform: scale(.97); }
 }
 .card-soft { box-shadow: 0 1px 2px rgba(16, 24, 20, .04), 0 10px 24px -14px rgba(16, 24, 20, .16); }
+
+/* Motion: page children rise in with a short stagger; numbers pop when they change. */
+@keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes pop { 0% { transform: scale(.82); opacity: .4; } 60% { transform: scale(1.08); } 100% { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: no-preference) {
+  main > * > *:nth-child(-n+8) { animation: rise .34s cubic-bezier(.2, .7, .2, 1) backwards; }
+  main > * > *:nth-child(2) { animation-delay: .04s; } main > * > *:nth-child(3) { animation-delay: .08s; }
+  main > * > *:nth-child(4) { animation-delay: .12s; } main > * > *:nth-child(5) { animation-delay: .16s; }
+  main > * > *:nth-child(6) { animation-delay: .2s; } main > * > *:nth-child(7) { animation-delay: .24s; } main > * > *:nth-child(8) { animation-delay: .28s; }
+  .pop-in { animation: pop .32s ease-out; }
+}

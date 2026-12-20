@@ -1,3 +1,4 @@
+import { BrandLoader } from '@/ui/BrandLoader'
 import { lazy, Suspense, type ComponentType, type LazyExoticComponent, type ReactNode } from 'react'
 import { createBrowserRouter, Navigate, type RouteObject } from 'react-router'
 import { AppShell } from '@/shell/AppShell'
@@ -13,7 +14,7 @@ import { ALIASES, ROUTES, type RouteSpec } from './routeTable'
  * When a screen is ported, add it here AND tick its row in AGENTS.md.
  */
 const page = (C: LazyExoticComponent<ComponentType>) => (
-  <Suspense fallback={null}>
+  <Suspense fallback={<div className="grid min-h-[50dvh] place-items-center"><BrandLoader /></div>}>
     <C />
   </Suspense>
 )

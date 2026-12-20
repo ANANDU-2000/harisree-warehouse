@@ -533,7 +533,7 @@ export default function ItemDetailPage() {
           <Timeline itemId={itemId} activity={activity} loading={activityLoading} error={activityError} onRetry={() => void activityQ.refetch()} />
         </div>
       )}
-      <div className="fixed inset-x-0 bottom-16 z-10 flex gap-2 border-t border-border bg-card p-3 tablet:bottom-0 lg:hidden" data-testid="item-sticky-actions">
+      <div className="fixed inset-x-0 bottom-[var(--nav-h,0px)] z-10 flex gap-2 border-t border-border bg-card p-3 tablet:bottom-0 lg:hidden" data-testid="item-sticky-actions">
         <Button block small className="whitespace-nowrap" onClick={() => openUpdate({ item, mode: "physical", allowSystem: !isStaff })}>Physical</Button>
         <Button block small variant="secondary" className="whitespace-nowrap" onClick={() => openUpdate({ item, mode: "system", allowSystem: !isStaff })}>System</Button>
         {!isStaff && <Button block small variant="secondary" className="whitespace-nowrap" onClick={() => useQuickPurchase.getState().open(item)}>Add qty</Button>}

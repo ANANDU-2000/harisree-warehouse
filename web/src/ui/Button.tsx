@@ -1,3 +1,4 @@
+import { SpinnerSvg } from './BrandLoader'
 import { clsx } from 'clsx'
 import type { ButtonHTMLAttributes, ReactNode } from 'react'
 
@@ -40,7 +41,7 @@ export function Button({ variant = 'primary', loading, icon, block, small, class
       )}
       {...rest}
     >
-      {loading ? <span className="size-[22px] animate-spin rounded-full border-[2.5px] border-current border-t-transparent" aria-hidden /> : icon}
+      {loading ? <SpinnerSvg className="size-[22px]" /> : icon}
       {loading ? <span className="sr-only">{children}</span> : children}
     </button>
   )

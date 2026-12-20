@@ -112,7 +112,7 @@ export default function SaleNewPage() {
         {mode !== 'credit' && <Input label="Amount received ₹" inputMode="decimal" value={paid} onChange={(e) => setPaid(num(e.target.value))} hint="Leave empty if nothing is paid yet" />}
       </Card>
 
-      <div className="fixed inset-x-0 bottom-[calc(4.25rem+env(safe-area-inset-bottom))] z-30 border-t border-border bg-bg p-3 md:static md:border-0 md:p-0">
+      <div className="fixed inset-x-0 bottom-[var(--nav-h,0px)] z-30 border-t border-border bg-bg p-3 md:static md:border-0 md:p-0">
         <div className="mx-auto flex max-w-3xl items-center gap-3">
           <div className="min-w-0 flex-1"><p className="text-xs text-muted">About (before tax)</p><p className="text-lg font-bold" data-testid="sale-estimate">{formatMoney(estimate - Number(discount || 0))}</p></div>
           <Button onClick={() => save.mutate()} disabled={!ready || save.isPending} className="min-h-12 flex-1" data-testid="sale-save">{save.isPending ? 'Saving…' : 'Save bill'}</Button>

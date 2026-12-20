@@ -53,7 +53,7 @@ export function MetricStrip({ item }: { item: Obj }) {
       {cells.map(([label, value, color, tip]) => (
         <div key={label} title={tip} className="rounded-lg border border-border bg-card px-1 py-2 text-center">
           <p className="text-xs font-bold text-muted">{label}</p>
-          <p className={clsx('truncate text-lg font-black', color)}>{value}</p>
+          <p key={value} className={clsx('pop-in truncate text-lg font-black', color)}>{value}</p>
         </div>
       ))}
     </div>
