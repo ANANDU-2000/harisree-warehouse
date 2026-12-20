@@ -30,10 +30,13 @@ async def run_agent(
     planner: Planner,
     user_text: str,
     *,
+    history: list[dict[str, str]] | None = None,
     max_steps: int = MAX_STEPS,
 ) -> AsyncIterator[dict[str, Any]]:
     tools = registry.describe(ctx)
-    messages: list[dict[str, Any]] = [{"role": "user", "content": user_text}]
+    # Earlier turns of this chat (text only), so "the 1KG one" or "yes, 20" can refer back to what was asked.
+    prior = [{"role": h["role"], "content": h["content"][:600]} for h in (history or [])[-8:]]
+    messages: list[dict[str, Any]] = [*prior, {"role": "user", "content": user_text}]
     for _ in range(max_steps):
         try:
             step = await planner(messages, tools)
@@ -65,7 +68,8 @@ async def run_agent(
             messages.append({"role": "tool", "name": name, "content": _clip(result)})
         except ToolError as e:
             # Unknown / forbidden / bad-argument: tell the model so it can recover.
-            messages.append({"role": "tool", "name": name, "content": "error: " + e.code})
+            detail = str(e)
+            messages.append({"role": "tool", "name": name, "content": "error: " + e.code + (f" - {detail}" if detail and detail != e.code else "")})
     yield {"type": "text", "text": "I could not finish that. Please ask in a simpler way."}
     yield {"type": "done"}
 
@@ -75,9 +79,9 @@ def build_json_planner(call_json: Callable[[str], Awaitable[dict[str, Any] | Non
 
     async def planner(messages: list[dict[str, Any]], tools: list[dict[str, Any]]) -> dict[str, Any]:
         prompt = (
-            "You are the assistant of a warehouse purchase app. Answer using the tools when data is needed. "
+            "You are Harisree Assistant, the helper inside the Harisree warehouse purchase app. Answer using the tools when data is needed. "
             "Reply with ONE JSON object only: either {\"tool\": name, \"args\": {...}} to use a tool, "
-            "or {\"text\": answer} when done. Never invent numbers. Keep answers short and plain.\n"
+            "or {\"text\": answer} when done. Reply in the language of the user's latest message: English message -> English reply; Malayalam message -> Malayalam reply (Malayalam script). Tool names and item names stay as they are. Earlier turns are in the conversation: when the user answers your question (for example picks one of the items you listed), combine it with what they asked before (quantity, action) and call the tool; do not forget the original request. Never invent numbers. Keep answers short and plain. All money is Indian rupees: write amounts with the ₹ sign, never $.\n"
             "Tools: " + json.dumps(tools) + "\nConversation: " + json.dumps(messages, ensure_ascii=False)
         )
         out = await call_json(prompt)

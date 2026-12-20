@@ -16,6 +16,7 @@ export default defineConfig({
       srcDir: 'src',
       filename: 'sw.ts',
       injectManifest: { globPatterns: ['**/*.{js,css,html,webp,svg,png,ico,woff2}'] },
+      devOptions: { enabled: true, type: 'module' },
       includeAssets: ['logo.webp'],
       manifest: {
         name: 'Harisree Warehouse',

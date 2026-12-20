@@ -46,6 +46,8 @@ class OcrResponse(BaseModel):
     auto_save_allowed: bool = False
     note: str = "OCR provider not configured. Set OCR_API_KEY and ENABLE_OCR."
     ai_meta: dict | None = None
+    supplier_name: str | None = None
+    bill_no: str | None = None
 
 
 @router.post("/ocr", response_model=OcrResponse)
@@ -59,6 +61,33 @@ async def ocr_image(
     del _m
     paste = (body.paste_text or "").strip()
     raw_text = paste
+
+    # A real photo goes to the vision model; AI only drafts lines, the user confirms them.
+    from app.services.bill_vision import decode_image, read_bill_image
+    from app.services.llm_failover import resolve_provider_keys
+
+    img = None if paste else decode_image(body.image_base64)
+    if img and settings.enable_ai and settings.enable_vision:
+        keys = await resolve_provider_keys(settings, db, business_id)
+        bill, vmeta = await read_bill_image(img[0], img[1], settings=settings, keys=keys)
+        lines = [OcrLineOut(**ln) for ln in bill["lines"]]
+        if lines:
+            note = f"Read from the photo by AI ({vmeta['provider_used']}). Check every line before saving."
+        elif vmeta.get("provider_used") is None and not (keys.get("gemini") or keys.get("openrouter")):
+            note = "Bill reading is not set up. Ask the owner to add an AI key."
+        else:
+            note = "Could not read any lines from this photo. Retake it closer and well lit, or type the items."
+        return OcrResponse(
+            confidence=float(bill["confidence"]),
+            items=lines,
+            missing_fields=[] if lines else ["item_name", "qty", "unit", "rate"],
+            requires_user_confirmation=True,
+            auto_save_allowed=False,
+            note=note,
+            ai_meta=vmeta,
+            supplier_name=bill["supplier_name"],
+            bill_no=bill["bill_no"],
+        )
     if not raw_text and body.image_base64:
         try:
             import base64

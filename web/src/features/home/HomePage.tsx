@@ -7,11 +7,12 @@
 import { useQuery } from '@tanstack/react-query'
 import { clsx } from 'clsx'
 import {
-  BarChart3, Cloud, CloudOff, History, Package, PencilLine, QrCode, RefreshCw, RefreshCcw, Settings, ShoppingCart, Truck, TriangleAlert, Users,
+  BarChart3, Bot, Cloud, CloudOff, History, Package, PencilLine, QrCode, Receipt, RefreshCw, RefreshCcw, Settings, ShoppingCart, Truck, TriangleAlert, Users,
 } from 'lucide-react'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
 import { canSeeMoney, roleLabel } from '@/auth/permissions'
+import { api, bizPath } from '@/api/client'
 import { useBusinessId, useSession } from '@/auth/session'
 import { localWipDraft } from '@/features/purchase/domain/purchaseDraft'
 import type { HomeActivityItem } from './activityFeed'
@@ -22,7 +23,7 @@ import { Button, Sheet, Skeleton, useBreakpoint } from '@/ui'
 import {
   homeInr, openingStockMissing, parseHomeOverview, periodLabel, pipelineBuckets,
   pipelinePending, refreshAgo, shortWarehouseName, unitsLine, unreadReorderRequests, useHomePeriod, warehouseCode,
-  type HomePeriod,
+  homeApiRange, type HomePeriod,
 } from './homeData'
 
 
@@ -132,6 +133,8 @@ export default function HomePage() {
       ) : (
         <>
           <ControlCenter dash={dash} period={period} showMoney={showMoney} />
+
+          {showMoney && period !== 'custom' && <SalesCard bid={bid} period={period} go={(r) => void navigate(r)} />}
 
           {/* alert chips */}
           {(low > 0 || pending > 0 || openingN > 0 || out > 0) && (
@@ -256,6 +259,30 @@ function ControlCenter({ dash, period, showMoney }: { dash: ReturnType<typeof pa
   )
 }
 
+/** New in React (no Dart widget): sales for the selected period, from GET /sales/summary (owner, admin, manager). */
+function SalesCard({ bid, period, go }: { bid: string; period: HomePeriod; go: (r: string) => void }) {
+  const range = homeApiRange(period, null)
+  const q = useQuery({
+    queryKey: ['home', bid, 'sales', range.from, range.to],
+    enabled: !!bid,
+    staleTime: 60_000,
+    retry: false,
+    queryFn: ({ signal }) => api<{ bills: number; total: number; due: number }>(bizPath(bid, '/sales/summary'), { query: { date_from: range.from, date_to: range.to }, signal }),
+  })
+  if (!q.data) return null // not allowed (staff) or not loaded: show nothing rather than an error
+  const s = q.data
+  return (
+    <button type="button" data-testid="home-sales" onClick={() => go('/sales')} className="flex min-h-16 w-full items-center gap-3 rounded-2xl border border-border bg-card px-4 py-3 text-left">
+      <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-primary-soft text-primary"><Receipt className="size-6" /></span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-sm text-muted">{`Sales (${periodLabel(period)})`}</span>
+        <span className="block truncate text-xl font-extrabold text-text">{homeInr(s.total)}</span>
+      </span>
+      <span className="shrink-0 text-right text-sm text-muted">{`${s.bills} bill${s.bills === 1 ? '' : 's'}`}<br />{s.due > 0 ? <b className="text-warning">{`${homeInr(s.due)} to collect`}</b> : 'All paid'}</span>
+    </button>
+  )
+}
+
 /** home_owner_quick_actions.dart */
 function QuickActions({ lowStock, go }: { lowStock: number; go: (r: string) => void }) {
   const actions: [string, ReactNode, string, number?][] = [
@@ -268,6 +295,8 @@ function QuickActions({ lowStock, go }: { lowStock: number; go: (r: string) => v
     ['Scan', <QrCode key="q" />, '/barcode/scan'],
     ['Reorder', <RefreshCcw key="o" />, '/stock/reorder'],
     ['Daily log', <History key="h" />, '/home/activity'],
+    ['Sales', <Receipt key="sa" />, '/sales'],
+    ['Assistant', <Bot key="ai" />, '/assistant'],
   ]
   return (
     <Card testId="home-tools">

@@ -1680,3 +1680,35 @@ async def _reports_item_bundle_body(
         "limit": limit,
         "offset": offset,
     }
+
+
+_AI_REPORT_CACHE: dict[tuple[str, str, str], tuple[float, dict[str, Any]]] = {}
+_AI_REPORT_TTL_S = 600.0
+
+
+@router.get("/ai-report")
+async def ai_report(
+    business_id: uuid.UUID,
+    m: Annotated[Membership, Depends(require_role("owner", "admin", "manager", "super_admin"))],
+    _perm: Annotated[None, Depends(require_permission("reports_access"))],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    period: str = Query("week", pattern="^(day|week|month)$"),
+) -> dict[str, Any]:
+    """Last complete day / week / month: figures from the database, wording by AI (template fallback).
+
+    Cached for 10 minutes per business and period so repeat opens never re-bill the model.
+    """
+    from zoneinfo import ZoneInfo
+
+    from app.services import ai_reports
+
+    today = datetime.now(ZoneInfo("Asia/Kolkata")).date()
+    key = (str(business_id), period, today.isoformat())
+    hit = _AI_REPORT_CACHE.get(key)
+    if hit and monotonic() - hit[0] < _AI_REPORT_TTL_S:
+        return hit[1]
+    out = await ai_reports.build_report(db, business_id, period, today, m)
+    for k in [k for k, v in _AI_REPORT_CACHE.items() if monotonic() - v[0] >= _AI_REPORT_TTL_S]:
+        _AI_REPORT_CACHE.pop(k, None)
+    _AI_REPORT_CACHE[key] = (monotonic(), out)
+    return out

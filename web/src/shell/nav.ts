@@ -1,5 +1,5 @@
 import {
-  BarChart3, Bell, Boxes, ClipboardList, FolderTree, HelpCircle, Home, LayoutGrid, Package, QrCode, ReceiptText, Search, Settings, Truck, Users,
+  BarChart3, Bell, Bot, Sparkles, Boxes, ClipboardList, FolderTree, HelpCircle, Home, LayoutGrid, Package, QrCode, Receipt, ReceiptText, Search, Settings, Truck, Users,
   type LucideIcon,
 } from 'lucide-react'
 
@@ -20,6 +20,9 @@ export const OWNER_TABS: NavItem[] = [
 
 /** owner_shell_nav.dart ownerShellSecondaryDestinations (caption "Manage"). */
 export const OWNER_MANAGE: NavItem[] = [
+  { label: 'Assistant', to: '/assistant', icon: Bot },
+  { label: 'AI report', to: '/reports/ai', icon: Sparkles },
+  { label: 'Sales', to: '/sales', icon: Receipt },
   { label: 'Catalog', to: '/catalog', icon: FolderTree },
   { label: 'Contacts', to: '/contacts', icon: Users },
   { label: 'Barcode tools', to: '/barcode/scan', icon: QrCode },

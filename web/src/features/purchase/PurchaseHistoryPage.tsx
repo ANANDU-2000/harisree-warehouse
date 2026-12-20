@@ -362,12 +362,12 @@ export default function PurchaseHistoryPage() {
         )}
         {(refreshing || (hist.isFetching && !hist.isFetchingNextPage && !hist.isPending)) && <p className="py-1 text-center text-sm text-muted">↻ Refreshing…</p>}
         {desktop ? (
-          <div className="flex min-h-[60dvh] items-stretch gap-0 border-t border-border">
-            <div className="min-w-0 flex-1 border-r border-border">
+          <div className="flex h-[calc(100dvh-16rem)] min-h-[28rem] items-stretch gap-0 border-t border-border">
+            <div className="min-w-0 flex-1 overflow-y-auto overscroll-contain border-r border-border" data-testid="history-list-pane">
               {metrics}
               {visible.length === 0 ? empty : list}
             </div>
-            <div className="min-w-0 flex-1">
+            <div className="min-w-0 flex-1 overflow-y-auto overscroll-contain px-4" data-testid="history-detail-pane">
               {selectedId && (
                 <Suspense fallback={<SkeletonList rows={4} />}>
                   <PurchaseDetailView purchaseId={selectedId} seed={seed} embedded />

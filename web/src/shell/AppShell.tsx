@@ -1,7 +1,8 @@
 import { clsx } from 'clsx'
-import { LogOut, MoreHorizontal, Plus } from 'lucide-react'
+import { Bot, LogOut, MoreHorizontal, Plus } from 'lucide-react'
 import { useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router'
+import { useAlertWatcher } from '@/realtime/useAlertWatcher'
 import { useRealtime } from '@/realtime/useRealtime'
 import { roleLabel } from '@/auth/permissions'
 import { useSession } from '@/auth/session'
@@ -26,6 +27,7 @@ function MoreLink({ item, badge = 0 }: { item: NavItem; badge?: number }) {
 
 export function AppShell({ variant }: { variant: 'owner' | 'staff' }) {
   useRealtime()
+  useAlertWatcher()
   const unread = useUnread()
   const bp = useBreakpoint()
   const loc = useLocation().pathname
@@ -81,6 +83,13 @@ export function AppShell({ variant }: { variant: 'owner' | 'staff' }) {
             className="fixed right-4 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-20 grid size-12 place-items-center rounded-full bg-primary text-white shadow-[0_8px_20px_-6px_rgba(8,127,99,.6)] active:scale-95"
           >
             <Plus className="size-5" strokeWidth={2} />
+          </button>
+        )}
+        {/* The assistant button stays off dense lists and forms; it is also in the More menu. */}
+        {variant === 'owner' && !fullScreen && /^\/(home|search|settings|contacts|notifications)/.test(loc) && (
+          <button type="button" aria-label="Harisree Assistant" onClick={() => nav('/assistant')}
+            className="fixed right-4 bottom-[calc(8rem+env(safe-area-inset-bottom))] z-20 grid size-11 place-items-center rounded-full border border-border bg-card text-primary shadow-lg">
+            <Bot className="size-5" strokeWidth={1.75} />
           </button>
         )}
         {!fullScreen && (

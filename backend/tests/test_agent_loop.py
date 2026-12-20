@@ -123,3 +123,27 @@ def test_prompt_injection_in_data_cannot_cause_a_write():
     assert writes == []
     assert [e["type"] for e in ev][-2:] == ["confirm", "done"]  # stops at the first proposal; user decides
     assert sum(1 for e in ev if e["type"] == "confirm") == 1
+
+
+def test_history_is_passed_to_the_planner_before_the_new_message():
+    import asyncio
+
+    from app.services.agent_loop import run_agent
+    from app.services.tool_registry import ToolRegistry
+
+    seen = {}
+
+    async def planner(messages, tools):
+        seen["m"] = messages
+        return {"text": "ok"}
+
+    hist = [{"role": "user", "content": "add 20 pieces"}, {"role": "assistant", "content": "which item?"}]
+
+    async def run():
+        out = []
+        async for ev in run_agent(ToolRegistry(), None, planner, "the 1KG one", history=hist):  # type: ignore[arg-type]
+            out.append(ev)
+        return out
+
+    asyncio.run(run())
+    assert [m["content"] for m in seen["m"]] == ["add 20 pieces", "which item?", "the 1KG one"]

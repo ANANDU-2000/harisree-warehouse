@@ -206,7 +206,11 @@ def test_chat_streams_events_and_never_writes_without_confirm(monkeypatch):
     assert c.status_code == 200, c.text
 
 
-def test_chat_without_ai_key_says_so_and_needs_membership():
+def test_chat_without_ai_key_says_so_and_needs_membership(monkeypatch):
+    from app.config import get_settings
+
+    for name in ("google_ai_api_key", "groq_api_key", "openai_api_key", "openrouter_api_key"):
+        monkeypatch.setattr(get_settings(), name, None)
     owner_h, bid = _owner_and_business()
     base = f"/v1/businesses/{bid}/agent"
     r = client.post(f"{base}/chat", headers=owner_h, json={"message": "hello"})
@@ -218,6 +222,11 @@ def test_chat_without_ai_key_says_so_and_needs_membership():
 
 def test_voice_endpoint_not_configured_and_with_fakes(monkeypatch):
     import json
+
+    from app.config import get_settings
+
+    for name in ("google_ai_api_key", "groq_api_key", "openai_api_key", "openrouter_api_key"):
+        monkeypatch.setattr(get_settings(), name, None)
 
     from app.routers import agent_tools
 

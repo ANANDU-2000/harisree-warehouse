@@ -148,3 +148,45 @@ export async function apiBlob(path: string, query?: ApiOptions['query'], retried
   if (!res.ok) throw new ApiError(res.status, null)
   return res.blob()
 }
+
+/** NDJSON stream (assistant chat and voice; body may be FormData). Same auth + one refresh retry as api(); yields one parsed object per line. */
+export async function* apiStream<T>(path: string, body: unknown, signal?: AbortSignal, retried = false): AsyncGenerator<T> {
+  const access = tokenStore.access()
+  let res: Response
+  try {
+    const isForm = typeof FormData !== 'undefined' && body instanceof FormData
+    res = await fetch(path, {
+      method: 'POST',
+      headers: { ...(isForm ? {} : { 'Content-Type': 'application/json' }), ...APP_HEADERS, ...(access ? { Authorization: `Bearer ${access}` } : {}) },
+      body: isForm ? (body as FormData) : JSON.stringify(body),
+      signal,
+    })
+  } catch (e) {
+    if (signal?.aborted) throw e
+    throw new ApiError(0, null)
+  }
+  if (res.status === 401 && !retried && (await refreshTokens()) === 'ok') {
+    yield* apiStream<T>(path, body, signal, true)
+    return
+  }
+  if (!res.ok || !res.body) {
+    const text = await res.text().catch(() => '')
+    const data = text ? safeJson(text) : null
+    throw new ApiError(res.status, data && typeof data === 'object' && 'detail' in data ? (data as { detail: unknown }).detail : data)
+  }
+  const reader = res.body.getReader()
+  const dec = new TextDecoder()
+  let buf = ''
+  for (;;) {
+    const { value, done } = await reader.read()
+    if (done) break
+    buf += dec.decode(value, { stream: true })
+    let i: number
+    while ((i = buf.indexOf('\n')) >= 0) {
+      const line = buf.slice(0, i).trim()
+      buf = buf.slice(i + 1)
+      if (line) yield safeJson(line) as T
+    }
+  }
+  if (buf.trim()) yield safeJson(buf.trim()) as T
+}
