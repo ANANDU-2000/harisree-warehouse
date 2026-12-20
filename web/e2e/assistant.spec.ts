@@ -233,7 +233,13 @@ test('the conversation is kept after a reload, and New chat clears it', async ({
   await expect(page.getByText('how much sugar')).toHaveCount(0)
 })
 
+async function clearServerChats() {
+  const base = `/v1/businesses/${s.businessId}/agent/chats`
+  for (const c of await call<{ id: string }[]>(base, { token: s.owner.access })) await call(`${base}/${c.id}`, { method: 'DELETE', token: s.owner.access })
+}
+
 test('History lists earlier chats; opening one restores it and a chat can be deleted', async ({ page }) => {
+  await clearServerChats()
   const reply = (text: string) => (r: import('@playwright/test').Route) =>
     r.fulfill({ status: 200, contentType: 'application/x-ndjson', body: [{ type: 'text', text }, { type: 'done' }].map((e) => JSON.stringify(e)).join('\n') + '\n' })
   await page.addInitScript((t) => { if (!localStorage.getItem('hx.refresh')) localStorage.setItem('hx.refresh', t) }, s.owner.refresh)
@@ -266,4 +272,31 @@ test('History lists earlier chats; opening one restores it and a chat can be del
   await page.getByTestId('history-close').click()
   await page.reload()
   await expect(page.getByText('Answer ONE')).toBeVisible()
+})
+
+test('chats are saved on the server: they come back on a device with no local copy, and delete removes them there', async ({ page }) => {
+  await clearServerChats()
+  await page.route('**/agent/chat', (r) =>
+    r.fulfill({ status: 200, contentType: 'application/x-ndjson', body: [{ type: 'text', text: 'Server copy reply' }, { type: 'done' }].map((e) => JSON.stringify(e)).join('\n') + '\n' }),
+  )
+  await page.addInitScript((t) => { localStorage.setItem('hx.refresh', t) }, s.owner.refresh)
+  await page.goto('/assistant')
+  const saved = page.waitForResponse((r) => r.url().includes('/agent/chats/') && r.request().method() === 'PUT' && r.ok())
+  await page.getByRole('textbox', { name: 'Message' }).fill('keep this on the server')
+  await page.getByRole('button', { name: /send/i }).click()
+  await saved
+  const list = await call<{ id: string; title: string }[]>(`/v1/businesses/${s.businessId}/agent/chats`, { token: s.owner.access })
+  expect(list.map((c) => c.title)).toContain('keep this on the server')
+
+  // another device: no local history at all
+  await page.evaluate(() => { Object.keys(localStorage).filter((k) => k.startsWith('harisree.assistant.chats')).forEach((k) => localStorage.removeItem(k)) })
+  await page.reload()
+  await expect(page.getByText('keep this on the server')).toHaveCount(0)
+  await page.getByTestId('assistant-history').click()
+  await page.getByTestId('history-item').filter({ hasText: 'keep this on the server' }).click()
+  await expect(page.getByText('Server copy reply')).toBeVisible()
+
+  await page.getByTestId('assistant-history').click()
+  await page.getByRole('button', { name: /Delete chat: keep this on the server/ }).click()
+  await expect.poll(async () => (await call<{ title: string }[]>(`/v1/businesses/${s.businessId}/agent/chats`, { token: s.owner.access })).length).toBe(0)
 })

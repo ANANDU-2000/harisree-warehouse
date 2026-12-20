@@ -13,7 +13,8 @@ import { Button, toast, useBreakpoint } from '@/ui'
 import { PurchaseCard, type Card } from './PurchaseCard'
 import { BusinessActionCard, FollowUps } from './BusinessActionCard'
 import { ChatInput } from './ChatInput'
-import { deleteChat, latestChatId, listChats, loadChat, newChatId, saveChat } from './chatStore'
+import { fetchChat, fetchChats, putChat, removeServerChat, type ServerChat } from './chatApi'
+import { deleteChat, latestChatId, listChats, loadChat, localChats, newChatId, saveChat, type ChatSummary } from './chatStore'
 import { HistoryPanel } from './HistoryPanel'
 import { SuggestedPrompts } from './SuggestedPrompts'
 import { ThinkingBubble, VoiceStatus, type VoiceState } from './VoiceStatus'
@@ -168,7 +169,39 @@ export default function AssistantPage() {
     } catch { /* no meter: the label still shows that it is listening */ }
   }
 
-  useEffect(() => { saveChat(userId, bid, convId, msgs as unknown as Record<string, unknown>[]) }, [msgs, userId, bid, convId])
+  // Chats are saved on this device at once and copied to the server a moment later; if the server is unreachable the device copy still works.
+  const [serverChats, setServerChats] = useState<ServerChat[]>([])
+  const pendingSync = useRef(new Map<string, { title: string; messages: Record<string, unknown>[] }>())
+  const syncTimer = useRef<number | null>(null)
+  const flushSync = () => {
+    if (syncTimer.current !== null) { window.clearTimeout(syncTimer.current); syncTimer.current = null }
+    for (const [id, body] of pendingSync.current) void putChat(bid, id, body).catch(() => undefined)
+    pendingSync.current.clear()
+  }
+  const viewing = useRef(convId)
+  useEffect(() => {
+    viewing.current = convId
+    const out = saveChat(userId, bid, convId, msgs as unknown as Record<string, unknown>[])
+    if (!out) return
+    pendingSync.current.set(convId, out)
+    if (syncTimer.current !== null) window.clearTimeout(syncTimer.current)
+    syncTimer.current = window.setTimeout(flushSync, 1000)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [msgs, userId, bid, convId])
+  useEffect(() => flushSync, []) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    let alive = true
+    void (async () => {
+      try {
+        const list = await fetchChats(bid)
+        if (!alive) return
+        setServerChats(list)
+        const have = new Set(list.map((c) => c.id))
+        for (const c of localChats(userId, bid)) if (!have.has(c.id)) void putChat(bid, c.id, { title: c.title, messages: c.messages }).catch(() => undefined) // upload chats made before the server copy existed
+      } catch { /* offline or not allowed: keep the device copy */ }
+    })()
+    return () => { alive = false }
+  }, [bid, userId])
   const resetView = () => {
     abortRef.current?.abort()
     stopSpeaking()
@@ -184,14 +217,32 @@ export default function AssistantPage() {
   const openChat = (id: string) => {
     if (id === convId) { setHistoryOpen(false); return }
     resetView()
-    const m = loadChat<Msg>(userId, bid, id)
-    nextId.current = m.reduce((n, x) => Math.max(n, x.id), 0) + 1
-    setMsgs(m)
+    const local = loadChat<Msg>(userId, bid, id)
+    nextId.current = local.reduce((n, x) => Math.max(n, x.id), 0) + 1
+    viewing.current = id
+    setMsgs(local)
     setConvId(id)
+    if (local.length === 0) {
+      void fetchChat(bid, id).then((full) => {
+        if (viewing.current !== id) return
+        const m = full.messages as unknown as Msg[]
+        nextId.current = m.reduce((n, x) => Math.max(n, x.id), 0) + 1
+        setMsgs(m)
+      }).catch(() => toast.error('Could not open that chat. Check your connection.'))
+    }
   }
   const removeChat = (id: string) => {
     deleteChat(userId, bid, id)
+    pendingSync.current.delete(id)
+    void removeServerChat(bid, id).catch(() => undefined)
+    setServerChats((x) => x.filter((c) => c.id !== id))
     if (id === convId) { setMsgs([]); setConvId(newChatId()) } else setMsgs((x) => [...x]) // re-render the list
+  }
+  /** Device chats plus server chats, newest first; a chat on both shows once. */
+  const historyItems = () => {
+    const byId = new Map<string, ChatSummary>(listChats(userId, bid).map((c) => [c.id, c]))
+    for (const c of serverChats) if (!byId.has(c.id)) byId.set(c.id, { id: c.id, title: c.title, at: Date.parse(c.updated_at), count: c.count })
+    return [...byId.values()].sort((x, y) => y.at - x.at)
   }
 
   /** The last few chat turns (text only) go with each message so the assistant remembers what it just asked. */
@@ -420,7 +471,7 @@ export default function AssistantPage() {
           )}
         </div>
       </header>
-      <HistoryPanel open={historyOpen} items={historyOpen ? listChats(userId, bid) : []} currentId={convId} onClose={() => setHistoryOpen(false)} onOpen={openChat} onDelete={removeChat} onNew={newChat} />
+      <HistoryPanel open={historyOpen} items={historyOpen ? historyItems() : []} currentId={convId} onClose={() => setHistoryOpen(false)} onOpen={openChat} onDelete={removeChat} onNew={newChat} />
 
       {alertData && (alertData.low_stock.count > 0 || alertData.notifications.length > 0) && (
         <section className="mb-2 rounded-lg border border-warning bg-warning-bg" data-testid="assistant-alerts" aria-label="Live alerts">
