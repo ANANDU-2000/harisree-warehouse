@@ -112,7 +112,7 @@ export default function SettingsPage() {
   return (
     <div data-testid="settings-page">
       <PageHeader title="Settings" back={<Button small variant="ghost" onClick={() => nav(`${home}/home`.replace('//', '/'))}>Back</Button>} />
-      <div className="mb-3 flex flex-wrap gap-2" role="tablist">{cats.map((c) => <button key={c} role="tab" aria-selected={cat === c} onClick={() => setCat(c)} className={`min-h-11 rounded-full border px-4 font-semibold ${cat === c ? 'border-primary bg-primary-soft text-primary' : 'border-border'}`}>{c}</button>)}</div>
+      <div className="chip-row mb-3" role="tablist">{cats.map((c) => <button key={c} role="tab" aria-selected={cat === c} onClick={() => setCat(c)} className={`min-h-11 rounded-full border px-4 font-semibold ${cat === c ? 'border-primary bg-primary-soft text-primary' : 'border-border'}`}>{c}</button>)}</div>
       {body}
     </div>
   )

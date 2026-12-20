@@ -46,7 +46,7 @@ export function PeriodFilterRow({ sticky = true }: { sticky?: boolean }) {
   const [open, setOpen] = useState(false)
   return (
     <>
-      <div role="group" aria-label="Period" className={clsx('-mx-1 flex flex-wrap gap-2 bg-bg px-1 py-2', sticky && 'sticky top-14 z-10 md:top-0')}>
+      <div role="group" aria-label="Period" className={clsx('chip-row bg-bg py-2', sticky && 'sticky top-14 z-10 md:top-0')}>
         {HOME_PERIODS.map(([k, label]) => (
           <button key={k} type="button" aria-pressed={period === k} onClick={() => (k === 'custom' ? setOpen(true) : set(k))}
             className={clsx('h-10 rounded-full border-2 px-4 text-base font-bold', period === k ? 'border-primary-edge bg-primary text-white' : 'border-border bg-card text-text')}>

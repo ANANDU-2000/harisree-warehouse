@@ -343,7 +343,7 @@ export default function PurchaseHistoryPage() {
         </div>
         {!desktop && metrics}
         <SyncPill error={hist.isError} />
-        <div className="flex flex-wrap gap-2 py-1" role="group" aria-label="Purchase filters">
+        <div className="chip-row py-1" role="group" aria-label="Purchase filters">
           <FilterChip selected={f.undeliveredSort} onClick={() => f.set({ undeliveredSort: !f.undeliveredSort })} icon={Truck}>Longest wait</FilterChip>
           {CHIPS.map(([k, Icon, label]) => (
             <FilterChip key={k} selected={f.secondary === null && f.primary === k} onClick={() => selectPrimary(k)} icon={Icon}>{label}</FilterChip>

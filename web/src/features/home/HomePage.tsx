@@ -79,9 +79,9 @@ export default function HomePage() {
     <div className="mx-auto flex w-full max-w-[1100px] flex-col gap-3" data-testid="home-page">
       {/* HomeCompactHeader */}
       <header className="flex items-center gap-3">
-        <div className="grid size-11 shrink-0 place-items-center rounded-full bg-primary text-lg font-black text-white">{title.trim()[0]?.toUpperCase() ?? 'H'}</div>
+        <div className="hidden size-11 shrink-0 place-items-center rounded-full bg-primary text-lg font-black text-white desktop:grid">{title.trim()[0]?.toUpperCase() ?? 'H'}</div>
         <div className="min-w-0 flex-1">
-          <h1 className="truncate text-xl font-extrabold text-text">{title}</h1>
+          <h1 className="sr-only truncate text-xl font-extrabold text-text desktop:not-sr-only">{title}</h1>
           <p className="text-sm font-bold text-muted">{`${warehouseCode(bid)} · ${role}`}</p>
         </div>
         {bp !== 'desktop' && (

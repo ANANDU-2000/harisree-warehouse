@@ -12,7 +12,7 @@ export function DeliveryBadge({ status, compact = false }: { status: DeliverySta
   const Icon = DELIVERY_ICON[status]
   return (
     <span
-      className={`inline-flex items-center rounded-md border font-extrabold leading-tight ${compact ? 'gap-1 px-[7px] py-1' : 'gap-[5px] px-[9px] py-1.5'}`}
+      className={`inline-flex items-center rounded-md border font-extrabold leading-tight ${compact ? 'gap-1 px-[7px] py-0.5 text-xs' : 'gap-[5px] px-[9px] py-1.5'}`}
       style={{ color: c, background: `${c}1f`, borderColor: `${c}59` }}
     >
       <Icon className={compact ? 'size-3' : 'size-3.5'} aria-hidden />

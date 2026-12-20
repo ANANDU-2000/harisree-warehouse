@@ -48,7 +48,7 @@ export function DaysChip({ p }: { p: TradePurchase }): ReactNode {
     }
     const wait = Math.max(0, daysBetween(p.purchaseDate, today))
     const band = agingBandFromDays(wait)
-    return <MetaChip label={agingChipLabel(wait, band).toUpperCase()} tone={AGING_COLORS[band]} icon={AGING_ICON[band]} big />
+    return <MetaChip label={agingChipLabel(wait, band).toUpperCase()} tone={AGING_COLORS[band]} icon={AGING_ICON[band]} />
   }
   if (!due) {
     if (st === 'overdue') return <MetaChip label="Overdue" tone="error" />
@@ -65,7 +65,7 @@ export function PaymentBadge({ p }: { p: TradePurchase }) {
   const st = statusOf(p)
   const c = PURCHASE_STATUS_COLOR[st]
   return (
-    <span className="inline-flex items-center rounded-full border px-2 py-[3px] text-base font-bold uppercase leading-tight tracking-[0.2px]"
+    <span className="inline-flex items-center rounded-full border px-2 py-[2px] text-xs font-bold uppercase leading-tight tracking-[0.2px]"
       style={{ color: c, background: `${c}1f`, borderColor: `${c}73` }}>
       {HISTORY_PAYMENT_CHIP_LABEL[st].toUpperCase()}
     </span>
@@ -167,13 +167,13 @@ export function PurchaseRow({ p, selectMode, selected, highlighted, actions }: {
               {formatInr0(p.totalAmount)}
             </span>
           </div>
-          {headline && <p className="mt-0.5 truncate text-base font-bold text-text">{headline}</p>}
-          <div className="mt-1 flex min-w-0 items-center text-base">
+          {headline && <p className="mt-0.5 truncate text-sm font-bold text-text">{headline}</p>}
+          <div className="mt-0.5 flex min-w-0 items-center text-sm">
             {pack && <><span className="truncate font-bold text-primary">{pack}</span><Dot /></>}
             {p.humanId && <span className="truncate font-extrabold text-body">{p.humanId}</span>}
             {broker && <><Dot /><span className="truncate font-extrabold text-body">{broker}</span></>}
           </div>
-          <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+          <div className="mt-1 flex flex-wrap items-center gap-1.5">
             <DaysChip p={p} />
             <PaymentBadge p={p} />
             <DeliveryBadge status={ds} compact />
@@ -201,7 +201,7 @@ const Dot = () => <span className="px-[5px] text-[#bdbdbd]" aria-hidden>•</spa
 function QuickBtn({ label, className, onClick }: { label: string; className: string; onClick: () => void }) {
   return (
     <button type="button" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); onClick() }}
-      className={clsx('ml-1.5 min-h-12 rounded-md px-2 py-1.5 text-base font-black tracking-[0.2px]', className)}>
+      className={clsx('ml-auto min-h-10 rounded-md px-2.5 py-1 text-xs font-black tracking-[0.2px]', className)}>
       {label}
     </button>
   )

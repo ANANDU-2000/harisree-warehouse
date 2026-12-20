@@ -13,7 +13,7 @@ export function Chip({ selected, onClick, children }: { selected?: boolean; onCl
       aria-pressed={selected}
       onClick={onClick}
       className={clsx(
-        'min-h-12 rounded-full border-2 px-4 text-base font-semibold whitespace-nowrap',
+        'min-h-11 rounded-full border-2 px-4 text-[15px] font-semibold whitespace-nowrap',
         selected ? 'border-primary bg-primary-soft text-primary' : 'border-border bg-card text-body hover:border-border-strong',
       )}
     >
