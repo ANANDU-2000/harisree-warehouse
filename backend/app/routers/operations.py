@@ -88,7 +88,11 @@ async def _ensure_default_templates(db: AsyncSession, business_id: uuid.UUID) ->
             )
         )
     # Persist seed even on GET paths (get_db does not auto-commit).
-    await db.commit()
+    # Two parallel first requests can both seed: the unique constraint rejects the loser, which is harmless.
+    try:
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
 
 
 async def _templates_for_business(

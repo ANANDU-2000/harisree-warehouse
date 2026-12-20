@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { useBusinessId } from '@/auth/session'
 import { friendlyApiError } from '@/lib/friendlyApiError'
-import { Button, Input, PageHeader, Sheet, Textarea, toast } from '@/ui'
+import { Button, FieldPair, Input, PageHeader, Sheet, Textarea, toast } from '@/ui'
 import { BackBtn } from './BackBtn'
 import { contactKeys, createBroker, createSupplier, updateBroker, updateSupplier, type Obj } from './contactsApi'
 
@@ -42,8 +42,10 @@ export function SupplierFields({ initial, onDone, submitLabel }: { initial?: Obj
   return (
     <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); const m = validateSupplierName(name); setErr(m); if (!m) save.mutate() }}>
       <Input label="Supplier Name *" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g., Suraj Rice Traders" error={err ?? undefined} />
-      <Input label="Phone" value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" />
-      <Input label="Place" value={place} onChange={(e) => setPlace(e.target.value)} />
+      <FieldPair>
+        <Input label="Phone" value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" />
+        <Input label="Place" value={place} onChange={(e) => setPlace(e.target.value)} />
+      </FieldPair>
       <Input label="GST number" value={gst} onChange={(e) => setGst(e.target.value)} />
       <Textarea label="Address" value={address} onChange={(e) => setAddress(e.target.value)} />
       <Button type="submit" block loading={save.isPending}>{submitLabel}</Button>
@@ -80,8 +82,10 @@ export function BrokerFields({ initial, onDone, submitLabel }: { initial?: Obj; 
       if (!n && !c) save.mutate()
     }}>
       <Input label="Broker Name *" value={name} onChange={(e) => setName(e.target.value)} error={nameErr ?? undefined} />
-      <Input label="Phone" value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" />
-      <Input label="Place" value={place} onChange={(e) => setPlace(e.target.value)} />
+      <FieldPair>
+        <Input label="Phone" value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" />
+        <Input label="Place" value={place} onChange={(e) => setPlace(e.target.value)} />
+      </FieldPair>
       <div className="flex gap-2" role="group" aria-label="Commission type">
         {(['percent', 'flat'] as const).map((t) => (
           <button type="button" key={t} aria-pressed={type === t} onClick={() => setType(t)} className={`min-h-11 flex-1 rounded-lg border px-3 font-semibold ${type === t ? 'border-primary bg-primary-soft text-primary' : 'border-border'}`}>{t === 'percent' ? '% of deal' : '₹ Fixed'}</button>
