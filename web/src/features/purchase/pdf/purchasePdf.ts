@@ -335,8 +335,11 @@ function printBlob(blob: Blob, filename: string): PdfActionResult {
   const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches
   if (touch) { downloadBlob(blob, filename); return { ok: true, message: 'PDF saved. Open it and tap Print.' } }
   const url = URL.createObjectURL(blob)
+  // Most reliable on a PC: the browser's own PDF viewer in a new tab (it has a Print button and Ctrl+P).
+  const tab = window.open(url, '_blank')
+  if (tab) { setTimeout(() => URL.revokeObjectURL(url), 600_000); return { ok: true, message: 'PDF opened in a new tab. Press Print there (Ctrl+P).' } }
   const frame = document.createElement('iframe')
-  // A 0x0 frame makes Chrome print a blank page or nothing: give it a real page size, keep it off screen.
+  // Pop-ups blocked: try printing from an off-screen frame. A 0x0 frame makes Chrome print a blank page or nothing: give it a real page size, keep it off screen.
   frame.style.cssText = 'position:fixed;left:-10000px;top:0;width:794px;height:1123px;border:0;opacity:0;pointer-events:none'
   frame.setAttribute('aria-hidden', 'true')
   const fallback = () => { if (!window.open(url, '_blank')) downloadBlob(blob, filename) }
