@@ -328,7 +328,7 @@ const METRIC_W = 'w-20 lg:w-24'
 function TableHeader({ wide }: { wide: boolean }) {
   const h = 'text-[11px] font-semibold tracking-wide text-muted uppercase'
   return (
-    <div className="flex items-stretch rounded-t-2xl border border-white/70 bg-white/60 backdrop-blur-xl">
+    <div className="flex items-stretch rounded-t-2xl border border-border bg-white/60 backdrop-blur-xl">
       <div className={clsx('flex-1 px-2 py-2', h)}>ITEM</div>
       <div className={clsx(METRIC_W, 'px-1 py-2 text-center', h)} title="System — ledger on-hand">In system</div>
       <div className={clsx(METRIC_W, 'px-1 py-2 text-center', h)} title="Purchase plan — truck coming, or what to order">Plan</div>
@@ -348,7 +348,7 @@ function StockRow({ item, wide, first, selected, onTap, onOrder }: { item: Obj; 
   const d = diffQty(item)
   return (
     <div data-testid="stock-row" onClick={onTap} aria-current={selected || undefined}
-      className={clsx('relative flex w-full cursor-pointer items-stretch border-b border-border/70 text-left transition-colors', first && 'border-t-0', selected ? 'bg-primary-soft' : 'bg-white/85 hover:bg-white active:bg-primary-soft',
+      className={clsx('relative flex w-full cursor-pointer items-stretch border-b border-border/70 text-left transition-colors', first && 'border-t-0', selected ? 'bg-primary-soft' : 'bg-card hover:bg-white active:bg-primary-soft',
         accent === 'error' && 'border-l-[3px] border-l-error', accent === 'warning' && 'border-l-[3px] border-l-warning', accent === 'success' && 'border-l-[3px] border-l-success',
         wide ? 'min-h-14' : 'min-h-[68px]')}>
       <button type="button" aria-label={`Open ${String(item.name ?? 'item')}`} className="pointer-events-none absolute inset-0 focus-visible:ring-2 focus-visible:ring-primary" />

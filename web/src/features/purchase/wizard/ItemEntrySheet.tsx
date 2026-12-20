@@ -453,7 +453,7 @@ function ItemEntryForm({ open, catalog, initial, isEdit, supplierId, brokerId, p
           <Input className="text-xl font-bold" label={`Purchase Rate (₹/${dim})`} required inputMode="decimal" value={landing} error={err.landing ?? undefined} onChange={(e) => { setLanding(e.target.value); setErr((x) => ({ ...x, landing: null })) }} />
           <Input label={`Selling rate (optional) (₹/${dim})`} inputMode="decimal" value={selling} error={err.selling ?? undefined} onChange={(e) => { setSelling(e.target.value); setErr((x) => ({ ...x, selling: null })) }} />
         </div>
-        <div className="sticky bottom-0 z-10 -mx-4 -mb-4 border-t border-border/70 bg-white/95 px-4 py-3 text-[15px] font-semibold text-text backdrop-blur-xl" data-testid="line-preview">
+        <div className="sticky bottom-0 z-10 -mx-4 -mb-4 border-t border-border/70 bg-card px-4 py-3 text-[15px] font-semibold text-text backdrop-blur-xl" data-testid="line-preview">
           {lineTotal != null ? `Line total ${formatMoney(lineTotal)}${profit != null ? ` · Profit ${formatMoney(profit)}` : ''}` : 'Line total —'}
         </div>
         <button type="button" className="flex min-h-11 items-center gap-2 font-semibold text-primary" aria-expanded={more} onClick={() => setMore((m) => !m)}>

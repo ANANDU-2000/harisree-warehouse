@@ -195,7 +195,7 @@ function AlertChip({ label, selected, onClick }: { label: string; selected: bool
 function Kpi({ label, value, sub, onClick, accent, secondary, icon, tint }: { label: string; value: string; sub: string; onClick: () => void; accent?: boolean; secondary?: boolean; icon?: ReactNode; tint?: string }) {
   return (
     <button type="button" onClick={onClick} data-testid={`kpi-${label}`}
-      className="flex min-h-[84px] flex-col rounded-xl border border-white/70 bg-white/85 p-2.5 text-left shadow-[0_1px_2px_rgba(16,40,30,.05),0_10px_24px_-14px_rgba(16,40,30,.16)] backdrop-blur-xl transition-transform active:scale-[0.98]">
+      className="flex min-h-[84px] flex-col rounded-xl border border-border bg-card p-2.5 text-left shadow-sm backdrop-blur-xl transition-transform active:scale-[0.98]">
       <span className="flex items-center gap-2">
         {icon && <span className={clsx('grid size-7 shrink-0 place-items-center rounded-full [&>svg]:size-4', tint)}>{icon}</span>}
         <span className="truncate text-[15px] font-semibold text-body">{label}</span>
@@ -207,7 +207,7 @@ function Kpi({ label, value, sub, onClick, accent, secondary, icon, tint }: { la
 }
 
 function Card({ children, testId }: { children: ReactNode; testId?: string }) {
-  return <section className="flex flex-col gap-2 rounded-xl border border-white/70 bg-white/85 p-3.5 shadow-[0_1px_2px_rgba(16,40,30,.05),0_8px_20px_-14px_rgba(16,40,30,.14)] backdrop-blur-xl" data-testid={testId}>{children}</section>
+  return <section className="flex flex-col gap-2 rounded-xl border border-border bg-card p-3.5 shadow-sm backdrop-blur-xl" data-testid={testId}>{children}</section>
 }
 
 /** home_delivery_pipeline_card.dart */
@@ -243,7 +243,7 @@ function ControlCenter({ dash, period, showMoney }: { dash: ReturnType<typeof pa
   if (dash.totalBoxes > 0.001) units.push(`${q(dash.totalBoxes)} boxes`)
   if (dash.totalTins > 0.001) units.push(`${q(dash.totalTins)} tins`)
   return (
-    <section data-testid="home-control-center" className="flex flex-col gap-1.5 rounded-2xl bg-gradient-to-br from-[#0a9373] via-[#087f63] to-[#055b46] p-4 text-white shadow-[0_12px_24px_-14px_rgba(8,127,99,.6)]">
+    <section data-testid="home-control-center" className="flex flex-col gap-1.5 rounded-2xl bg-primary p-4 text-white shadow-sm">
       <p className="text-sm font-semibold text-white/80">{`Purchases (${periodLabel(period)})`}</p>
       {showMoney && <p className="text-[28px] leading-tight font-bold tracking-tight" data-testid="home-total-purchase">{homeInr(dash.totalPurchase)}</p>}
       {units.length > 0 && <p className="font-semibold text-white/90" data-testid="home-units">{units.join(' · ')}</p>}

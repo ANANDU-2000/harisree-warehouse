@@ -49,9 +49,10 @@ test('add category with first subcategory, rename and delete', async ({ page }) 
   await page.getByRole('button', { name: 'Create', exact: true }).click()
   await expect.poll(async () => (await cats()).some((c) => c.name === `${tag} Spices`)).toBe(true)
   const made = (await cats()).find((c) => c.name === `${tag} Spices`)!
-  const idx = await call<{ category_id: string; name: string }[]>(`${b()}/category-types-index`, { token: s.owner.access })
-  const mine = idx.filter((t) => t.category_id === made.id)
-  expect(mine.map((t) => t.name)).toContain(`${tag} Chilli`)
+  const readMine = async () => (await call<{ category_id: string; name: string }[]>(`${b()}/category-types-index`, { token: s.owner.access })).filter((t) => t.category_id === made.id)
+  // the UI creates the category first and the subcategory in a second request
+  await expect.poll(async () => (await readMine()).map((t) => t.name)).toContain(`${tag} Chilli`)
+  const mine = await readMine()
 
   await page.getByLabel('Search categories').fill(tag)
   await expect(page.getByTestId('catalog-category').filter({ hasText: `${tag} Spices` })).toContainText(`${mine.length} subcategories`)

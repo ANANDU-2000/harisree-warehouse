@@ -14,7 +14,7 @@ export function TopBar({ title, role, unread, onNew }: { title: string; role: st
       <SyncChip />
       {onNew && (
         <button type="button" onClick={onNew} aria-label="New purchase"
-          className="mr-1 inline-flex h-9 items-center gap-1.5 rounded-[10px] bg-primary px-3 text-[14px] font-semibold text-white shadow-[0_4px_12px_-4px_rgba(8,127,99,.5)] active:scale-[0.98]">
+          className="mr-1 inline-flex h-9 items-center gap-1.5 rounded-[10px] bg-primary px-3 text-[14px] font-semibold text-white shadow-sm active:scale-[0.98]">
           <Plus className="size-4" strokeWidth={2} /> New purchase
         </button>
       )}

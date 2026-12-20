@@ -491,16 +491,18 @@ export default function ItemDetailPage() {
   ]
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-3 pb-24 lg:pb-6" data-testid="item-detail">
-      <header className="flex items-center gap-1">
-        <button type="button" aria-label="Back" className="grid size-10 place-items-center rounded-full hover:bg-surface2" onClick={() => void navigate(-1)}><ArrowLeft className="size-5" /></button>
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2"><h1 data-testid="item-detail-title" className="line-clamp-2 text-xl leading-tight font-extrabold break-words text-text">{name}</h1>
-            {status && <span data-testid="item-status-chip" className={clsx('shrink-0 rounded-full border border-current px-2 py-0.5 text-[11px] font-extrabold', TONE_TEXT[STATUS_TONE[status]])}>{STATUS_CHIP[status]}</span>}</div>
-          {categoryLabel && <p className="truncate text-sm text-muted">{categoryLabel}</p>}
+      <header className="flex flex-col gap-1">
+        <div className="flex items-center gap-1">
+          <button type="button" aria-label="Back" className="grid size-10 place-items-center rounded-full hover:bg-surface2" onClick={() => void navigate(-1)}><ArrowLeft className="size-5" strokeWidth={1.75} /></button>
+          <p className="min-w-0 flex-1 truncate text-sm text-muted">{categoryLabel ?? 'Item'}</p>
+          <LinkBtn onClick={() => void navigate(`/catalog/item/${itemId}/edit`)}>Edit</LinkBtn>
+          <button type="button" aria-label="Refresh" className="grid size-10 place-items-center rounded-full hover:bg-surface2" onClick={refresh}><RefreshCw className="size-5" strokeWidth={1.75} /></button>
+          <button type="button" aria-label="More" className="grid size-10 place-items-center rounded-full hover:bg-surface2" onClick={() => setMore(true)}><MoreVertical className="size-5" strokeWidth={1.75} /></button>
         </div>
-        <LinkBtn onClick={() => void navigate(`/catalog/item/${itemId}/edit`)}>Edit</LinkBtn>
-        <button type="button" aria-label="Refresh" className="grid size-10 place-items-center rounded-full hover:bg-surface2" onClick={refresh}><RefreshCw className="size-5" /></button>
-        <button type="button" aria-label="More" className="grid size-10 place-items-center rounded-full hover:bg-surface2" onClick={() => setMore(true)}><MoreVertical className="size-5" /></button>
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-1">
+          <h1 data-testid="item-detail-title" className="min-w-0 break-words text-lg leading-tight font-extrabold text-text tablet:text-xl">{name}</h1>
+          {status && <span data-testid="item-status-chip" className={clsx('shrink-0 rounded-full border border-current px-2 py-0.5 text-[11px] font-extrabold', TONE_TEXT[STATUS_TONE[status]])}>{STATUS_CHIP[status]}</span>}
+        </div>
       </header>
 
       <StockSummary bid={bid} itemId={itemId} stock={stock} onChanged={refresh} />

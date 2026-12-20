@@ -17,7 +17,7 @@ export function AuthCardPage({ title, children }: { title: string; children: Rea
         <h1 className="px-3 text-lg font-bold">{title}</h1>
       </header>
       <div className="flex justify-center px-4 pt-2 pb-6">
-        <div className="w-full max-w-[420px] rounded-lg border border-white/85 bg-white/95 p-4 shadow-[0_8px_24px_rgba(0,0,0,0.10)]">
+        <div className="w-full max-w-[420px] rounded-lg border border-border bg-card p-4 shadow-sm">
           {children}
         </div>
       </div>

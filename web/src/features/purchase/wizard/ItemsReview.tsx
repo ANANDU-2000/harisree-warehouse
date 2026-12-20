@@ -48,7 +48,7 @@ export function SummaryStrip({ preview, loading }: { preview: Row | null; loadin
     ['CHARGES', preview && grand != null ? formatMoney(grand - sub) : '—'],
   ]
   return (
-    <div className="flex flex-wrap items-stretch gap-3 rounded-2xl border border-white/70 bg-white/85 p-4 shadow-[0_10px_28px_-14px_rgba(16,40,30,.16)] backdrop-blur-xl" data-testid="wizard-summary" aria-busy={loading}>
+    <div className="flex flex-wrap items-stretch gap-3 rounded-2xl border border-border bg-card p-4 shadow-sm backdrop-blur-xl" data-testid="wizard-summary" aria-busy={loading}>
       {tiles.map(([k, v]) => (
         <div key={k} className="min-w-24 flex-1"><p className="text-[11px] font-semibold tracking-wide text-muted">{k}</p><p className="font-semibold text-text">{v}</p></div>
       ))}
@@ -88,7 +88,7 @@ export function ItemsList({ preview, onAdd, onEdit, justAdded, onDismissJustAdde
           {lines.map((l, i) => {
             const t = parseDec(previewLine(preview, i)?.line_total)
             return (
-              <li key={`${l.catalogItemId}-${i}`} className="flex items-center gap-2 rounded-xl border border-white/70 bg-white/85 p-3" data-testid="wizard-line">
+              <li key={`${l.catalogItemId}-${i}`} className="flex items-center gap-2 rounded-xl border border-border bg-card p-3" data-testid="wizard-line">
                 <button type="button" className="min-w-0 flex-1 text-left" onClick={() => onEdit(i)}>
                   <p className="line-clamp-2 break-words font-semibold text-text">{l.itemName}</p>
                   <p className="text-sm text-body">{`${qtyHuman(l)}  ·  ${pRate(l)}`}</p>

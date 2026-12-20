@@ -150,7 +150,7 @@ export function PurchaseRow({ p, selectMode, selected, highlighted, actions }: {
         onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); actions.onTap() } }}
         className={clsx(
           'flex min-h-16 cursor-pointer select-none items-start gap-2 py-[5px] pr-2.5 pl-2.5 outline-offset-[-2px] transition-transform',
-          highlighted ? 'bg-primary-soft' : selected ? 'bg-primary-soft2' : 'bg-white/85 hover:bg-white',
+          highlighted ? 'bg-primary-soft' : selected ? 'bg-primary-soft2' : 'bg-card hover:bg-white',
           open && '-translate-x-64',
         )}
         style={stripe ? { borderLeft: `3px solid ${stripe}` } : undefined}

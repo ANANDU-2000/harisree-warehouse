@@ -136,7 +136,7 @@ export default function ScanPage() {
           <div className="relative">
             <video ref={cam.videoRef} className="aspect-video w-full bg-black object-cover" muted playsInline data-testid="scan-video" />
             <div aria-hidden className="pointer-events-none absolute inset-0 grid place-items-center">
-              <div className="h-1/2 w-3/5 rounded-2xl border-2 border-white/80 shadow-[0_0_0_999px_rgba(0,0,0,0.35)]" />
+              <div className="h-1/2 w-3/5 rounded-2xl border-2 border-white/80 shadow-sm" />
             </div>
           </div>
         ) : (

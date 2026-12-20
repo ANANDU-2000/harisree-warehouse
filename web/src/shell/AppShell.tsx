@@ -80,20 +80,20 @@ export function AppShell({ variant }: { variant: 'owner' | 'staff' }) {
             type="button"
             aria-label="New purchase"
             onClick={() => setQuick(true)}
-            className="fixed right-4 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-20 grid size-12 place-items-center rounded-full bg-primary text-white shadow-[0_8px_20px_-6px_rgba(8,127,99,.6)] active:scale-95"
+            className="fixed right-4 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-20 grid size-12 place-items-center rounded-full bg-primary text-white shadow-sm active:scale-95"
           >
             <Plus className="size-5" strokeWidth={2} />
           </button>
         )}
         {/* The assistant button stays off dense lists and forms; it is also in the More menu. */}
-        {variant === 'owner' && !fullScreen && /^\/(home|search|settings|contacts|notifications)$/.test(loc) && (
+        {variant === 'owner' && !fullScreen && /^\/(home|search)$/.test(loc) && (
           <button type="button" aria-label="Harisree Assistant" onClick={() => nav('/assistant')}
             className="fixed right-4 bottom-[calc(8rem+env(safe-area-inset-bottom))] z-20 grid size-11 place-items-center rounded-full border border-border bg-card text-primary shadow-lg">
             <Bot className="size-5" strokeWidth={1.75} />
           </button>
         )}
         {!fullScreen && (
-          <nav className="fixed inset-x-0 bottom-0 z-20 flex h-[calc(4rem+env(safe-area-inset-bottom))] border-t border-white/60 bg-white/85 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl">
+          <nav className="fixed inset-x-0 bottom-0 z-20 flex h-[calc(4rem+env(safe-area-inset-bottom))] border-t border-white/60 bg-card pb-[env(safe-area-inset-bottom)] backdrop-blur-xl">
             {bottom.map((t) => {
               const Icon = t.icon
               const active = isActive(loc, t.to)

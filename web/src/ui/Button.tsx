@@ -7,10 +7,10 @@ import type { ButtonHTMLAttributes, ReactNode } from 'react'
  */
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger'
 const styles: Record<Variant, string> = {
-  primary: 'bg-primary text-white shadow-[0_6px_16px_-6px_rgba(8,127,99,.55)] active:bg-primary-pressed',
+  primary: 'bg-primary text-white shadow-sm active:bg-primary-pressed',
   secondary: 'bg-primary-soft text-primary active:bg-primary-soft2',
   ghost: 'text-primary hover:bg-primary-soft',
-  danger: 'bg-error text-white shadow-[0_6px_16px_-6px_rgba(180,35,24,.45)] active:brightness-90',
+  danger: 'bg-error text-white shadow-sm active:brightness-90',
 }
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {

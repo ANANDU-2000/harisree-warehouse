@@ -495,8 +495,8 @@ function Wizard({ purchaseId }: { purchaseId: string | null }) {
       {phone ? (
         <>
           {step === 0 && <>
-            <div className="rounded-2xl border border-white/70 bg-white/85 p-4 shadow-[0_10px_28px_-14px_rgba(16,40,30,.14)] backdrop-blur-xl">{party}</div>
-            <div className="rounded-2xl border border-white/70 bg-white/85 p-4 shadow-[0_10px_28px_-14px_rgba(16,40,30,.14)] backdrop-blur-xl"><TermsStep onChanged={() => setInlineError(null)} /></div>
+            <div className="rounded-2xl border border-border bg-card p-4 shadow-sm backdrop-blur-xl">{party}</div>
+            <div className="rounded-2xl border border-border bg-card p-4 shadow-sm backdrop-blur-xl"><TermsStep onChanged={() => setInlineError(null)} /></div>
           </>}
           {step === 1 && <>{items}<SummaryStrip preview={preview.data} loading={preview.loading} /></>}
           {step === 2 && <ReviewStep preview={preview.data} showProfit={!isStaff} onEditLine={(i) => openItemSheet(i)} />}
@@ -511,7 +511,7 @@ function Wizard({ purchaseId }: { purchaseId: string | null }) {
 
       {inlineError && <p role="alert" className="rounded-md bg-error-bg px-3 py-2 font-semibold text-error" data-testid="wizard-error">{inlineError}</p>}
 
-      <footer className="fixed inset-x-0 bottom-0 z-20 border-t border-white/60 bg-white/85 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-xl md:static md:border-0 md:bg-transparent md:p-0">
+      <footer className="fixed inset-x-0 bottom-0 z-20 border-t border-white/60 bg-card p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-xl md:static md:border-0 md:bg-transparent md:p-0">
         <div className="mx-auto flex max-w-5xl flex-col gap-3">
           {!phone && <SummaryStrip preview={preview.data} loading={preview.loading} />}
           <div className="flex gap-2">
