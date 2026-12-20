@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { api, bizPath } from '@/api/client'
 import { useBusinessId, useIsStaff } from '@/auth/session'
-import { Button, Card, Chip, EmptyState, ErrorState, PageHeader, SkeletonList } from '@/ui'
+import { Button, Card, Chip, EmptyState, ErrorState, SkeletonList } from '@/ui'
 
 type Obj = Record<string, unknown>
 export const SEARCH_MIN_CHARS = 2
@@ -140,7 +140,7 @@ export default function SearchPage() {
   }
   return (
     <div data-testid="search-page" key={loc.pathname}>
-      <PageHeader title="Search" />
+      <h1 className="sr-only">Search</h1>
       <div className="relative mb-3">
         <Search className="absolute top-1/2 left-3 size-5 -translate-y-1/2 text-muted" />
         <input ref={input} aria-label="Search" value={text} onChange={(e) => setText(e.target.value)} placeholder={staff ? 'Item name, code, category…' : 'Item, type, bill, supplier, broker, HSN…'} className="min-h-12 w-full rounded-lg border border-border bg-card pr-10 pl-10 text-base" />

@@ -1,12 +1,12 @@
 import { clsx } from 'clsx'
-import { Bot, LogOut, MoreHorizontal, Plus } from '@/ui/icons'
+import { LogOut, MoreHorizontal, Plus } from '@/ui/icons'
 import { useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import { useAlertWatcher } from '@/realtime/useAlertWatcher'
 import { useRealtime } from '@/realtime/useRealtime'
 import { roleLabel } from '@/auth/permissions'
 import { useSession } from '@/auth/session'
-import { OfflineBanner, UpdateBanner, Sheet, SyncChip, TopProgress, useBreakpoint } from '@/ui'
+import { OfflineBanner, UpdateBanner, Sheet, TopProgress, useBreakpoint } from '@/ui'
 import { OWNER_MANAGE, OWNER_TABS, STAFF_TABS, type NavItem } from './nav'
 import { BellLink, isActive, useUnread } from './parts'
 import { QuickActions } from './QuickActions'
@@ -61,24 +61,19 @@ export function AppShell({ variant }: { variant: 'owner' | 'staff' }) {
     // Reference pattern: top bar and tab bar only on root screens; pushed screens (details, forms) get the whole viewport and their own back header.
     const roots = new Set<string>([...tabs.map((t) => t.to), ...overflow.map((t) => t.to), '/home', '/staff/home'])
     const chrome = !fullScreen && roots.has(loc)
+    const rootLabel = [...tabs, ...overflow].find((t) => isActive(loc, t.to))?.label
     return (
       <div className="flex min-h-dvh flex-col" style={{ ['--nav-h' as string]: chrome ? 'calc(4rem + env(safe-area-inset-bottom))' : 'env(safe-area-inset-bottom)' }}>
         <TopProgress />
-        {chrome && <header className="sticky top-0 z-20 flex h-[52px] items-center gap-2 border-b border-border bg-card px-4">
-          <img src="/logo.webp" alt="" className="size-[30px] rounded-lg" />
-          {atHome ? (
-            <div className="min-w-0 flex-1 leading-tight">
-              <p className="truncate text-[14px] font-semibold">{title}</p>
-              <p className="text-[11px] text-muted">{role}</p>
-            </div>
-          ) : <div className="flex-1" />}
-          <SyncChip />
-          {variant === 'owner' && (
-            <button type="button" aria-label="Harisree Assistant" onClick={() => nav('/assistant')} className="grid size-10 place-items-center rounded-full text-primary hover:bg-surface2">
-              <Bot className="size-5" strokeWidth={1.75} />
-            </button>
-          )}
+        {chrome && <header className="sticky top-0 z-20 flex h-[52px] items-center gap-1 border-b border-border bg-card pr-2 pl-4">
+          <div className="min-w-0 flex-1 leading-tight">
+            <p className="truncate text-[20px] font-bold">{atHome ? title : (rootLabel ?? title)}</p>
+            {atHome && <p className="text-[11px] text-muted">{role}</p>}
+          </div>
           <BellLink count={unread} />
+          <button type="button" aria-label="Menu" onClick={() => setMore(true)} className="grid size-10 place-items-center rounded-full hover:bg-surface2">
+            <MoreHorizontal className="size-6" strokeWidth={2} />
+          </button>
         </header>}
         <OfflineBanner />
         <UpdateBanner />

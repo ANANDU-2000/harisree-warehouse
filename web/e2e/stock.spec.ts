@@ -51,7 +51,6 @@ test('list rows, counts, paging and cells match the live stock API', async ({ pa
     await page.getByTestId('stock-row').last().scrollIntoViewIfNeeded()
     await expect.poll(() => page.getByTestId('stock-row').count()).toBeGreaterThan(50)
   }
-  await page.getByRole('button', { name: 'Search', exact: true }).click()
   await page.getByLabel('Search stock').fill(tag.toLowerCase())
   await expect(page.getByTestId('stock-row')).toHaveCount(2)
   const row = page.getByTestId('stock-row').filter({ hasText: rice })
@@ -68,7 +67,6 @@ test('list rows, counts, paging and cells match the live stock API', async ({ pa
 
 test('search, unit filter, clear filters and status chip', async ({ page }) => {
   await open(page)
-  await page.getByRole('button', { name: 'Search', exact: true }).click()
   await page.getByLabel('Search stock').fill(`atta ${tag}`.toLowerCase())
   await expect(page.getByTestId('stock-row')).toHaveCount(1)
   await expect(page.getByTestId('stock-row')).toContainText(atta)
@@ -93,7 +91,6 @@ test('search, unit filter, clear filters and status chip', async ({ page }) => {
 
 test('row tap opens actions (phone/tablet) or the detail pane (desktop); activity tab shows the feed', async ({ page }) => {
   await open(page)
-  await page.getByRole('button', { name: 'Search', exact: true }).click()
   await page.getByLabel('Search stock').fill(tag.toLowerCase())
   await expect(page.getByTestId('stock-row')).toHaveCount(2)
   await page.getByTestId('stock-row').filter({ hasText: rice }).click()
@@ -131,7 +128,6 @@ test('owner exports stock CSV', async ({ page }) => {
 
 test('owner saves a physical count and a system update (with undo) through the sheets', async ({ page }) => {
   await open(page)
-  await page.getByRole('button', { name: 'Search', exact: true }).click()
   await page.getByLabel('Search stock').fill(atta.toLowerCase())
   await expect(page.getByTestId('stock-row')).toHaveCount(1)
   const find = async () => (await apiList(`&q=${encodeURIComponent(atta)}`)).items.find((x) => x.name === atta)!
@@ -170,7 +166,6 @@ test('owner saves a physical count and a system update (with undo) through the s
 
 test('a physical count saved offline is queued on the phone and syncs when the network returns', async ({ page, context }) => {
   await open(page)
-  await page.getByRole('button', { name: 'Search', exact: true }).click()
   await page.getByLabel('Search stock').fill(rice.toLowerCase())
   await expect(page.getByTestId('stock-row')).toHaveCount(1)
   const find = async () => (await apiList(`&q=${encodeURIComponent(rice)}`)).items.find((x) => x.name === rice)!

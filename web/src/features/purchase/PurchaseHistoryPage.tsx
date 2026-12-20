@@ -218,7 +218,7 @@ export default function PurchaseHistoryPage() {
         <>
           {!narrowHeader && <IconBtn label="Home" onClick={() => void navigate(isStaff ? '/staff/home' : '/home')}><Home /></IconBtn>}
           <div className="min-w-0 flex-1">
-            <h1 className="truncate text-[17px] font-bold text-text">Purchases</h1>
+            <h1 className="sr-only tablet:not-sr-only truncate text-[17px] font-bold text-text">Purchases</h1>
             <p className="truncate text-base font-medium text-body">{dMMM(range.from)} → {dMMM(range.to)}</p>
           </div>
           {!narrowHeader && <IconBtn label="Filter by period" onClick={() => setPeriodOpen(true)}><CalendarDays /></IconBtn>}

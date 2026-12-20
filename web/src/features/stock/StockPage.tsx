@@ -6,7 +6,7 @@
 import { QuickPurchaseHost } from '@/features/stock/QuickPurchase'
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { clsx } from 'clsx'
-import { ArrowDown, ArrowLeft, ArrowUp, Filter, Layers, MoreVertical, Package, RefreshCw, Search, SearchX, ShoppingCart, TriangleAlert, Truck, X } from '@/ui/icons'
+import { ArrowDown, ArrowLeft, ArrowUp, Filter, Layers, MoreVertical, Package, RefreshCw, Search, ShoppingCart, TriangleAlert, Truck, X } from '@/ui/icons'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { create } from 'zustand'
@@ -55,7 +55,7 @@ export default function StockPage({ staffMode }: { staffMode?: boolean }) {
   const [query, setQuery] = useState<StockListQuery>(() => initialStockQuery(useStockPeriod.getState().period, params.get('status')))
   const [op, setOp] = useState<StockOperationalFilters>(EMPTY_OP)
   const [delivery, setDelivery] = useState<DeliveryFilter>('all')
-  const [searchOpen, setSearchOpen] = useState(false)
+  const searchOpen = true
   const [text, setText] = useState('')
   const [sheet, setSheet] = useState<'period' | 'filters' | 'more' | null>(null)
   const [actionItem, setActionItem] = useState<Obj | null>(null)
@@ -197,14 +197,14 @@ export default function StockPage({ staffMode }: { staffMode?: boolean }) {
 
   const listTab = (
     <div className="flex flex-col gap-2">
-      <StatusChips deliveryPending={deliveryCounts.pending} deliverySel={delivery === 'pending'} onDelivery={() => setDelivery(delivery === 'pending' ? 'all' : 'pending')} selected={query.status} counts={counts} filtersActive={filterCount > 0 || hasScopedFilters(query, op)} error={scoped ? scopedTotal.isError : list.isError && !bundle} onRetry={() => void (scoped ? scopedTotal.refetch() : list.refetch())} onSelect={setStatus} />
       {searchOpen && (
         <label className="flex h-12 items-center gap-2 rounded-lg border-2 border-border bg-card px-3">
           <Search className="size-5 text-muted" />
-          <input autoFocus value={text} onChange={(e) => setText(e.target.value)} placeholder="Search item, code, barcode…" aria-label="Search stock" className="min-w-0 flex-1 bg-transparent text-base text-text outline-none" />
+          <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Search item, code, barcode…" aria-label="Search stock" className="min-w-0 flex-1 bg-transparent text-base text-text outline-none" />
           <button type="button" aria-label="Clear" onClick={() => setText('')}><X className="size-5 text-muted" /></button>
         </label>
       )}
+      <StatusChips deliveryPending={deliveryCounts.pending} deliverySel={delivery === 'pending'} onDelivery={() => setDelivery(delivery === 'pending' ? 'all' : 'pending')} selected={query.status} counts={counts} filtersActive={filterCount > 0 || hasScopedFilters(query, op)} error={scoped ? scopedTotal.isError : list.isError && !bundle} onRetry={() => void (scoped ? scopedTotal.refetch() : list.refetch())} onSelect={setStatus} />
       {list.isFetching && !list.isLoading && !list.isFetchingNextPage && <div className="h-0.5 animate-pulse bg-primary" aria-hidden />}
       {listBody}
     </div>
@@ -215,10 +215,9 @@ export default function StockPage({ staffMode }: { staffMode?: boolean }) {
       <header className="flex items-center gap-1">
         <button type="button" aria-label="Home" title="Home" onClick={() => void navigate(isStaff ? '/staff/home' : '/home')} className="hidden size-11 place-items-center rounded-full hover:bg-surface2 tablet:grid"><ArrowLeft className="size-6" /></button>
         {tab === 1 && <button type="button" aria-label="Back to stock" onClick={() => setTab(0)} className="grid size-10 place-items-center rounded-full hover:bg-surface2"><ArrowLeft className="size-6" /></button>}
-        <h1 className="flex-1 text-xl font-bold text-text tablet:flex-none">{tab === 1 ? 'Stock activity' : 'Stock'}</h1>
-        <div className="hidden flex-1 tablet:block" />
+        <h1 className="sr-only tablet:not-sr-only tablet:flex-none tablet:text-xl tablet:font-bold tablet:text-text">{tab === 1 ? 'Stock activity' : 'Stock'}</h1>
+        <div className="flex-1" />
         {tab === 0 && <IconBtn label="Filters" badge={filterCount > 0 ? String(filterCount) : null} onClick={() => setSheet('filters')}><Filter className="size-5" strokeWidth={1.75} /></IconBtn>}
-        {tab === 0 && <IconBtn label={searchOpen ? 'Hide search' : 'Search'} onClick={() => setSearchOpen((v) => !v)}>{searchOpen ? <SearchX className="size-5" strokeWidth={1.75} /> : <Search className="size-5" strokeWidth={1.75} />}</IconBtn>}
         <div className="relative">
           <IconBtn label="More" onClick={() => setSheet(sheet === 'more' ? null : 'more')}><MoreVertical className="size-5" strokeWidth={1.75} /></IconBtn>
           {sheet === 'more' && (
@@ -269,7 +268,7 @@ function CountChip({ label, count, icon, selected, onClick }: { label: string; c
   return (
     <button type="button" aria-pressed={selected} onClick={onClick}
       className={clsx('inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg px-3.5 text-sm font-semibold whitespace-nowrap active:scale-[0.96]', selected ? 'bg-text text-white' : 'bg-surface2 text-text')}>
-      {icon}{label}{count !== undefined && <b className="text-text">{count == null ? '—' : count}</b>}
+      {icon}{label}{count !== undefined && <b>{count == null ? '—' : count}</b>}
     </button>
   )
 }
@@ -294,8 +293,8 @@ function StatusChips({ selected, counts, filtersActive, error, onRetry, onSelect
       <CountChip label="All" icon={<Layers className="size-4" />} count={c(counts?.all, selected === 'all')} selected={selected === 'all'} onClick={() => onSelect('all')} />
       <CountChip label="Low" icon={<TriangleAlert className="size-4" />} count={c((counts?.low ?? 0) + (counts?.critical ?? 0), lowSel)} selected={lowSel} onClick={() => onSelect('shortage')} />
       <CountChip label="Out" icon={<ShoppingCart className="size-4" />} count={c(counts?.out, selected === 'out')} selected={selected === 'out'} onClick={() => onSelect('out')} />
-      {(deliveryPending > 0 || deliverySel) && <CountChip label="Pending truck" icon={<Truck className="size-4" />} count={deliveryPending} selected={deliverySel} onClick={onDelivery} />}
-      {((counts?.not_counted ?? 0) > 0 || selected === 'not_counted') && (
+      {deliverySel && <CountChip label="Pending truck" icon={<Truck className="size-4" />} count={deliveryPending} selected={deliverySel} onClick={onDelivery} />}
+      {selected === 'not_counted' && (
         <CountChip label="Not counted" icon={<Package className="size-4" />} count={c(counts?.not_counted, selected === 'not_counted')} selected={selected === 'not_counted'} onClick={() => onSelect('not_counted')} />
       )}
     </div>
@@ -383,7 +382,7 @@ function PlanMetric({ item, onOrder }: { item: Obj; onOrder?: (id: string, qty: 
 function Metric({ primary, sub, cls, testid, pill }: { primary: string; sub?: string; cls: string; testid: string; pill?: boolean }) {
   if (pill) return (
     <span className={clsx(METRIC_W, 'flex shrink-0 items-center justify-center px-1')} data-testid={testid}>
-      <span className={clsx('min-w-[52px] truncate rounded-full border border-border-strong bg-card px-3 py-1.5 text-center text-[17px] font-bold', cls)}>{primary}</span>
+      <span className={clsx('min-w-[52px] truncate px-1 py-1.5 text-center text-[19px] font-bold', cls)}>{primary}</span>
     </span>
   )
   return (

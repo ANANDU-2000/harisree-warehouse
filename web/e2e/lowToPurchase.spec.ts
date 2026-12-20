@@ -51,7 +51,6 @@ test('select several low items and create one purchase with all lines', async ({
 test('stock page Plan column shows the order hint and its pill opens a prefilled purchase', async ({ page }) => {
   await page.addInitScript((t) => localStorage.setItem('hx.refresh', t), s.owner.refresh)
   await page.goto('/stock')
-  await page.getByRole('button', { name: 'Search', exact: true }).click()
   await page.getByLabel('Search stock').fill(ref.itemName.toLowerCase())
   const row = page.getByTestId('stock-row').filter({ hasText: ref.itemName })
   await expect(row.getByTestId('stock-cell-plan')).toContainText('to order')
