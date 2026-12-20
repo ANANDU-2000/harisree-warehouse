@@ -38,7 +38,7 @@ test('month dashboard matches home-overview: KPIs, totals, units, chips', async 
   await expect(cc).toContainText('Purchases (Month)')
   await expect(page.getByTestId('home-total-purchase')).toHaveText('₹38,500')
   await expect(page.getByTestId('home-units')).toHaveText('14 bags · 700 KG')
-  await expect(cc).toContainText('1 suppliers')
+  await expect(cc).toContainText('1 supplier')
   await expect(cc).toContainText('2 bills total')
   await expect(page.getByTestId('home-status-bar')).toContainText('Live')
   await expect(page.getByTestId('home-activity')).toContainText('Recent activity (month)')
