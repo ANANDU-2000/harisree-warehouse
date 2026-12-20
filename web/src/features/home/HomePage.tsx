@@ -76,26 +76,22 @@ export default function HomePage() {
   const retry = () => { void overview.refetch(); void opening.refetch(); void reorders.refetch() }
 
   return (
-    <div className="mx-auto flex w-full max-w-[1100px] flex-col gap-3" data-testid="home-page">
+    <div className="mx-auto flex w-full max-w-[1100px] flex-col gap-2.5" data-testid="home-page">
       {/* HomeCompactHeader */}
-      <header className="flex items-center gap-3">
-        <div className="hidden size-11 shrink-0 place-items-center rounded-full bg-primary text-lg font-black text-white desktop:grid">{title.trim()[0]?.toUpperCase() ?? 'H'}</div>
-        <div className="min-w-0 flex-1">
-          <h1 className="sr-only truncate text-xl font-extrabold text-text desktop:not-sr-only">{title}</h1>
-          <p className="text-sm font-bold text-muted">{`${warehouseCode(bid)} · ${role}`}</p>
-        </div>
-        {bp !== 'desktop' && (
-          <button type="button" aria-label="Settings" onClick={() => void navigate('/settings')} className="grid size-11 place-items-center rounded-full hover:bg-surface2"><Settings className="size-6" /></button>
-        )}
-      </header>
+      <h1 className="sr-only">{title}</h1>
 
       {/* HomeLiveStatusBar */}
-      <div className="-mt-1 flex items-center gap-2 px-1" data-testid="home-status-bar">
-        <button type="button" className="flex min-h-11 flex-1 items-center gap-2 text-left" onClick={() => setStatusOpen(true)}>
+      <div className="flex items-center gap-2 px-1" data-testid="home-status-bar">
+        <button type="button" className="flex min-h-10 min-w-0 flex-1 items-center gap-2 text-left" onClick={() => setStatusOpen(true)}>
           {syncKind === 'offline' ? <CloudOff className="size-5 text-error" /> : <Cloud className={clsx('size-5', syncKind === 'live' ? 'text-success' : 'text-warning')} />}
-          <span className="font-bold text-text">{syncLabel}</span>
-          <span className="text-sm text-muted">{`· Updated ${refreshAgo(overview.dataUpdatedAt || null)}`}</span>
+          <span className="font-semibold text-text">{syncLabel}</span>
+          <span className="truncate text-sm text-muted">{`· Updated ${refreshAgo(overview.dataUpdatedAt || null)}`}</span>
         </button>
+        <span className="shrink-0 text-xs font-semibold tracking-wide text-muted">{`${warehouseCode(bid)} · ${role}`}</span>
+        {bp === 'phone' && (
+          <button type="button" aria-label="Settings" onClick={() => void navigate('/settings')} className="grid size-10 place-items-center rounded-full text-body hover:bg-surface2"><Settings className="size-5" strokeWidth={1.75} /></button>
+        )}
+
         {syncKind !== 'live' && <Button small variant="secondary" icon={<RefreshCw className="size-4" />} onClick={retry}>Retry</Button>}
       </div>
 
@@ -196,9 +192,9 @@ function AlertChip({ label, selected, onClick }: { label: string; selected: bool
 function Kpi({ label, value, sub, onClick, accent, secondary, icon, tint }: { label: string; value: string; sub: string; onClick: () => void; accent?: boolean; secondary?: boolean; icon?: ReactNode; tint?: string }) {
   return (
     <button type="button" onClick={onClick} data-testid={`kpi-${label}`}
-      className="flex min-h-[104px] flex-col rounded-2xl border border-white/70 bg-white/85 p-3 text-left shadow-[0_1px_2px_rgba(16,40,30,.05),0_10px_24px_-14px_rgba(16,40,30,.16)] backdrop-blur-xl transition-transform active:scale-[0.98]">
+      className="flex min-h-[84px] flex-col rounded-xl border border-white/70 bg-white/85 p-2.5 text-left shadow-[0_1px_2px_rgba(16,40,30,.05),0_10px_24px_-14px_rgba(16,40,30,.16)] backdrop-blur-xl transition-transform active:scale-[0.98]">
       <span className="flex items-center gap-2">
-        {icon && <span className={clsx('grid size-8 shrink-0 place-items-center rounded-full', tint)}>{icon}</span>}
+        {icon && <span className={clsx('grid size-7 shrink-0 place-items-center rounded-full [&>svg]:size-4', tint)}>{icon}</span>}
         <span className="truncate text-[15px] font-semibold text-body">{label}</span>
       </span>
       <span className={clsx('flex flex-1 items-center', secondary ? 'text-[17px] font-bold' : 'text-[22px] font-extrabold', accent ? 'text-error' : secondary ? 'text-body' : 'text-text')} data-testid="kpi-value">{value}</span>
@@ -208,7 +204,7 @@ function Kpi({ label, value, sub, onClick, accent, secondary, icon, tint }: { la
 }
 
 function Card({ children, testId }: { children: ReactNode; testId?: string }) {
-  return <section className="flex flex-col gap-2 rounded-2xl border border-border bg-card p-4 shadow-sm" data-testid={testId}>{children}</section>
+  return <section className="flex flex-col gap-2 rounded-xl border border-white/70 bg-white/85 p-3.5 shadow-[0_1px_2px_rgba(16,40,30,.05),0_8px_20px_-14px_rgba(16,40,30,.14)] backdrop-blur-xl" data-testid={testId}>{children}</section>
 }
 
 /** home_delivery_pipeline_card.dart */
@@ -244,9 +240,9 @@ function ControlCenter({ dash, period, showMoney }: { dash: ReturnType<typeof pa
   if (dash.totalBoxes > 0.001) units.push(`${q(dash.totalBoxes)} boxes`)
   if (dash.totalTins > 0.001) units.push(`${q(dash.totalTins)} tins`)
   return (
-    <section data-testid="home-control-center" className="flex flex-col gap-1.5 rounded-3xl bg-gradient-to-br from-[#0a9373] via-[#087f63] to-[#055b46] p-5 text-white shadow-[0_18px_36px_-18px_rgba(8,127,99,.7)]">
+    <section data-testid="home-control-center" className="flex flex-col gap-1.5 rounded-2xl bg-gradient-to-br from-[#0a9373] via-[#087f63] to-[#055b46] p-4 text-white shadow-[0_12px_24px_-14px_rgba(8,127,99,.6)]">
       <p className="text-sm font-semibold text-white/80">{`Purchases (${periodLabel(period)})`}</p>
-      {showMoney && <p className="text-[34px] leading-tight font-extrabold tracking-tight" data-testid="home-total-purchase">{homeInr(dash.totalPurchase)}</p>}
+      {showMoney && <p className="text-[28px] leading-tight font-bold tracking-tight" data-testid="home-total-purchase">{homeInr(dash.totalPurchase)}</p>}
       {units.length > 0 && <p className="font-semibold text-white/90" data-testid="home-units">{units.join(' · ')}</p>}
       <p className="text-sm text-white/80">{`${dash.purchaseCount} bills total${dash.supplierCount > 0 ? ` · ${dash.supplierCount} suppliers` : ''}${dash.brokerCount > 0 ? ` · ${dash.brokerCount} brokers` : ''}`}</p>
       <div className="mt-1 flex flex-wrap gap-2">
@@ -278,8 +274,8 @@ function QuickActions({ lowStock, go }: { lowStock: number; go: (r: string) => v
       <p className="text-lg font-bold text-text">Tools</p>
       <div className="grid grid-cols-4 gap-x-1 gap-y-3 tablet:grid-cols-5 desktop:grid-cols-9">
         {actions.map(([label, icon, route, badge]) => (
-          <button key={label} type="button" onClick={() => go(route)} className="relative flex min-h-20 flex-col items-center justify-start gap-1.5 rounded-xl p-1 text-primary active:bg-primary-soft">
-            <span className="grid size-12 place-items-center rounded-2xl bg-primary-soft [&>svg]:size-6">{icon}</span><span className="text-[13px] font-semibold text-text">{label}</span>
+          <button key={label} type="button" onClick={() => go(route)} className="relative flex min-h-[72px] flex-col items-center justify-start gap-1 rounded-xl p-1 text-primary active:bg-primary-soft">
+            <span className="grid size-10 place-items-center rounded-xl bg-primary-soft [&>svg]:size-5">{icon}</span><span className="text-[13px] font-semibold text-text">{label}</span>
             {badge ? <span className="absolute top-0 right-1 rounded-full bg-error px-1.5 text-xs font-bold text-white">{badge > 99 ? '99+' : badge}</span> : null}
           </button>
         ))}

@@ -219,14 +219,21 @@ export default function StockPage({ staffMode }: { staffMode?: boolean }) {
 
   return (
     <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-3" data-testid="stock-page">
-      <header className="flex items-center justify-end gap-1 tablet:justify-start">
+      <header className="flex items-center gap-1">
         <button type="button" aria-label="Home" title="Home" onClick={() => void navigate(isStaff ? '/staff/home' : '/home')} className="hidden size-11 place-items-center rounded-full hover:bg-surface2 tablet:grid"><ArrowLeft className="size-6" /></button>
-        <h1 className="sr-only flex-1 truncate text-xl font-extrabold text-text tablet:not-sr-only">{tab === 1 ? 'Stock activity' : 'Stock'}</h1>
-        <IconBtn label="Filter by period" badge={period !== 'allTime' ? PERIOD_BADGE[period] : null} onClick={() => setSheet('period')}><CalendarRange className="size-6" /></IconBtn>
-        {tab === 0 && <IconBtn label="Filters" badge={filterCount > 0 ? String(filterCount) : null} onClick={() => setSheet('filters')}><Filter className="size-6" /></IconBtn>}
-        {tab === 0 && <IconBtn label={searchOpen ? 'Hide search' : 'Search'} onClick={() => setSearchOpen((v) => !v)}>{searchOpen ? <SearchX className="size-6" /> : <Search className="size-6" />}</IconBtn>}
+        <h1 className="sr-only">{tab === 1 ? 'Stock activity' : 'Stock'}</h1>
+        <div role="tablist" className="flex flex-1 gap-1 tablet:flex-none">
+          {(['Stock', 'Activity'] as const).map((l, i) => (
+            <button key={l} role="tab" type="button" aria-selected={tab === i} onClick={() => setTab(i as 0 | 1)}
+              className={clsx('min-h-10 rounded-full px-4 text-[14px] font-semibold', tab === i ? 'bg-primary-soft text-primary' : 'text-body')}>{l}</button>
+          ))}
+        </div>
+        <div className="hidden flex-1 tablet:block" />
+        <IconBtn label="Filter by period" badge={period !== 'allTime' ? PERIOD_BADGE[period] : null} onClick={() => setSheet('period')}><CalendarRange className="size-5" strokeWidth={1.75} /></IconBtn>
+        {tab === 0 && <IconBtn label="Filters" badge={filterCount > 0 ? String(filterCount) : null} onClick={() => setSheet('filters')}><Filter className="size-5" strokeWidth={1.75} /></IconBtn>}
+        {tab === 0 && <IconBtn label={searchOpen ? 'Hide search' : 'Search'} onClick={() => setSearchOpen((v) => !v)}>{searchOpen ? <SearchX className="size-5" strokeWidth={1.75} /> : <Search className="size-5" strokeWidth={1.75} />}</IconBtn>}
         <div className="relative">
-          <IconBtn label="More" onClick={() => setSheet(sheet === 'more' ? null : 'more')}><MoreVertical className="size-6" /></IconBtn>
+          <IconBtn label="More" onClick={() => setSheet(sheet === 'more' ? null : 'more')}><MoreVertical className="size-5" strokeWidth={1.75} /></IconBtn>
           {sheet === 'more' && (
             <div role="menu" className="absolute top-full right-0 z-20 mt-1 flex min-w-56 flex-col rounded-lg border border-border bg-card p-1 shadow-lg">
               {([
@@ -240,12 +247,6 @@ export default function StockPage({ staffMode }: { staffMode?: boolean }) {
           )}
         </div>
       </header>
-      <div role="tablist" className="flex gap-1 border-b border-border">
-        {(['Stock', 'Activity'] as const).map((l, i) => (
-          <button key={l} role="tab" type="button" aria-selected={tab === i} onClick={() => setTab(i as 0 | 1)}
-            className={clsx('min-h-11 border-b-2 px-4 font-bold', tab === i ? 'border-primary text-primary' : 'border-transparent text-body')}>{l}</button>
-        ))}
-      </div>
       {tab === 0 ? (
         desktop ? (
           <div className="grid grid-cols-[5fr_4fr] items-start gap-4">
@@ -269,7 +270,7 @@ export default function StockPage({ staffMode }: { staffMode?: boolean }) {
 
 function IconBtn({ label, badge, onClick, children }: { label: string; badge?: string | null; onClick: () => void; children: React.ReactNode }) {
   return (
-    <button type="button" aria-label={label} title={label} onClick={onClick} className="relative grid size-11 place-items-center rounded-full text-text hover:bg-surface2">
+    <button type="button" aria-label={label} title={label} onClick={onClick} className="relative grid size-10 place-items-center rounded-full text-text hover:bg-surface2 tablet:size-9">
       {children}
       {badge && <span className="absolute -top-0.5 -right-0.5 rounded-full bg-primary px-1.5 text-xs font-bold text-white">{badge}</span>}
     </button>

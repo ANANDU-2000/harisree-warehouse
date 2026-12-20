@@ -37,3 +37,7 @@ export const STAFF_TABS: NavItem[] = [
   { label: 'Deliveries', to: '/staff/deliveries', icon: Truck },
   { label: 'Tasks', to: '/staff/tasks', icon: ClipboardList },
 ]
+
+/** Desktop sidebar "Main" group order (phone bottom bar keeps OWNER_TABS). */
+const pick = (to: string): NavItem => [...OWNER_TABS, ...OWNER_MANAGE].find((i) => i.to === to) as NavItem
+export const OWNER_MAIN: NavItem[] = ['/home', '/stock', '/purchase', '/reports', '/contacts', '/search'].map(pick)

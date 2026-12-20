@@ -34,7 +34,7 @@ function FieldShell({ label, error, hint, required, id, children }: FieldShellPr
 
 const control = (error?: string) =>
   clsx(
-    'min-h-[52px] w-full rounded-xl border bg-card px-4 text-base font-medium text-text placeholder:text-disabled focus:border-primary focus:ring-2 focus:ring-primary/25 focus:outline-none disabled:bg-surface2',
+    'min-h-[52px] w-full rounded-xl border bg-card px-4 tablet:min-h-12 text-base font-medium text-text placeholder:text-disabled focus:border-primary focus:ring-2 focus:ring-primary/25 focus:outline-none disabled:bg-surface2',
     error ? 'border-error ring-2 ring-error/20' : 'border-border-strong/70',
   )
 
