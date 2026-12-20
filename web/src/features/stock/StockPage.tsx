@@ -219,9 +219,9 @@ export default function StockPage({ staffMode }: { staffMode?: boolean }) {
 
   return (
     <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-3" data-testid="stock-page">
-      <header className="flex items-center gap-1">
-        <button type="button" aria-label="Home" title="Home" onClick={() => void navigate(isStaff ? '/staff/home' : '/home')} className="grid size-11 place-items-center rounded-full hover:bg-surface2"><ArrowLeft className="size-6" /></button>
-        <h1 className="flex-1 truncate text-xl font-extrabold text-text">{tab === 1 ? 'Stock activity' : 'Stock'}</h1>
+      <header className="flex items-center justify-end gap-1 tablet:justify-start">
+        <button type="button" aria-label="Home" title="Home" onClick={() => void navigate(isStaff ? '/staff/home' : '/home')} className="hidden size-11 place-items-center rounded-full hover:bg-surface2 tablet:grid"><ArrowLeft className="size-6" /></button>
+        <h1 className="sr-only flex-1 truncate text-xl font-extrabold text-text tablet:not-sr-only">{tab === 1 ? 'Stock activity' : 'Stock'}</h1>
         <IconBtn label="Filter by period" badge={period !== 'allTime' ? PERIOD_BADGE[period] : null} onClick={() => setSheet('period')}><CalendarRange className="size-6" /></IconBtn>
         {tab === 0 && <IconBtn label="Filters" badge={filterCount > 0 ? String(filterCount) : null} onClick={() => setSheet('filters')}><Filter className="size-6" /></IconBtn>}
         {tab === 0 && <IconBtn label={searchOpen ? 'Hide search' : 'Search'} onClick={() => setSearchOpen((v) => !v)}>{searchOpen ? <SearchX className="size-6" /> : <Search className="size-6" />}</IconBtn>}
@@ -314,6 +314,7 @@ function StatusChips({ selected, counts, filtersActive, error, onRetry, onSelect
 function Empty({ title, sub, action, onAction }: { title: string; sub: string; action: string; onAction: () => void }) {
   return (
     <div className="flex flex-col items-center gap-2 py-12 text-center" data-testid="stock-empty">
+      <img src="/scenes/empty-inventory.svg" alt="" className="mb-1 h-28 w-auto" />
       <p className="text-lg font-bold text-text">{title}</p>
       <p className="max-w-md text-body">{sub}</p>
       <Button variant="secondary" onClick={onAction}>{action}</Button>

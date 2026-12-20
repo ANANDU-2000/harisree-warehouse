@@ -1,6 +1,7 @@
 /** Port of barcode_scan_page.dart (+ result panel, scan session): camera, USB/BT wedge, manual lookup. */
 import { useQuery } from '@tanstack/react-query'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { ScanLine } from 'lucide-react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { useBusinessId, useIsStaff, usePermission } from '@/auth/session'
 import { api, bizPath } from '@/api/client'
@@ -131,7 +132,18 @@ export default function ScanPage() {
     <div data-testid="scan-page">
       <PageHeader title="Scan barcode" actions={<Button small variant="secondary" onClick={() => nav(staff ? '/staff/home' : '/barcode/scan-history')}>{staff ? 'Home' : 'History'}</Button>} />
       <Card className="mb-3 overflow-hidden p-0">
-        {cam.on ? <video ref={cam.videoRef} className="aspect-video w-full bg-black object-cover" muted playsInline data-testid="scan-video" /> : <div className="grid aspect-video place-items-center bg-surface2 text-body">Camera is off</div>}
+        {cam.on ? (
+          <div className="relative">
+            <video ref={cam.videoRef} className="aspect-video w-full bg-black object-cover" muted playsInline data-testid="scan-video" />
+            <div aria-hidden className="pointer-events-none absolute inset-0 grid place-items-center">
+              <div className="h-1/2 w-3/5 rounded-2xl border-2 border-white/80 shadow-[0_0_0_999px_rgba(0,0,0,0.35)]" />
+            </div>
+          </div>
+        ) : (
+          <button type="button" onClick={() => cam.setOn(true)} className="flex aspect-video w-full flex-col items-center justify-center gap-2 bg-surface2 text-body">
+            <ScanLine className="size-10 text-primary" /><span className="font-bold text-text">Tap to start camera</span><span className="text-sm">or type the code below</span>
+          </button>
+        )}
         <div className="flex gap-2 p-2"><Button small variant={cam.on ? 'secondary' : 'primary'} onClick={() => cam.setOn(!cam.on)}>{cam.on ? 'Stop camera' : 'Start camera'}</Button>{cam.on && cam.torch != null && <Button small variant={cam.torch ? 'primary' : 'secondary'} onClick={() => void cam.toggleTorch()}>Torch {cam.torch ? 'on' : 'off'}</Button>}</div>
         {cam.err && <p role="alert" className="px-3 pb-2 text-sm font-semibold text-error">{cam.err}</p>}
       </Card>
@@ -145,7 +157,7 @@ export default function ScanPage() {
         <Card className="space-y-2 p-3.5" data-testid="scan-notfound"><Illustration kind="scan" size={64} /><p className="font-extrabold">No item for {phase.code}</p><p className="text-body">Create an item with this barcode or assign it to an existing one.</p>
           <div className="flex flex-wrap gap-2">{!staff || canPrint ? <Button onClick={() => nav(`/catalog/quick-add-from-scan?code=${encodeURIComponent(phase.code)}`)}>Create new item</Button> : null}<Button variant="secondary" onClick={() => setAssign(phase.code)}>Assign to existing item</Button><Button variant="ghost" onClick={next}>Continue scanning</Button></div></Card>)}
       {it && (
-        <Card className="space-y-2 p-3.5" data-testid="scan-result">
+        <Card className="page-in space-y-2 p-3.5" data-testid="scan-result">
           <p className="text-xl font-extrabold">{s(it.name)}</p>
           <p className="text-body">Code {s(it.item_code) || (phase.kind === 'found' ? phase.code : '')}</p>
           <p className="font-bold">Stock {formatStockQtyForUnit(unit, Number(it.current_stock) || 0)} {unit.toUpperCase()}</p>

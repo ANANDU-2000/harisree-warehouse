@@ -7,7 +7,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { clsx } from 'clsx'
 import {
-  BarChart3, Bell, Cloud, CloudOff, History, Package, PencilLine, QrCode, RefreshCw, RefreshCcw, Settings, ShoppingCart, Truck, TriangleAlert, Users,
+  BarChart3, Cloud, CloudOff, History, Package, PencilLine, QrCode, RefreshCw, RefreshCcw, Settings, ShoppingCart, Truck, TriangleAlert, Users,
 } from 'lucide-react'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
@@ -85,18 +85,12 @@ export default function HomePage() {
           <p className="text-sm font-bold text-muted">{`${warehouseCode(bid)} · ${role}`}</p>
         </div>
         {bp !== 'desktop' && (
-          <>
-            <button type="button" aria-label="Notifications" onClick={() => void navigate('/notifications')} className="relative grid size-11 place-items-center rounded-full hover:bg-surface2">
-              <Bell className="size-6" />
-              {bell > 0 && <span className="absolute -top-0.5 -right-0.5 rounded-full bg-error px-1.5 text-xs font-bold text-white" data-testid="home-bell-count">{bell > 99 ? '99+' : bell}</span>}
-            </button>
-            <button type="button" aria-label="Settings" onClick={() => void navigate('/settings')} className="grid size-11 place-items-center rounded-full hover:bg-surface2"><Settings className="size-6" /></button>
-          </>
+          <button type="button" aria-label="Settings" onClick={() => void navigate('/settings')} className="grid size-11 place-items-center rounded-full hover:bg-surface2"><Settings className="size-6" /></button>
         )}
       </header>
 
       {/* HomeLiveStatusBar */}
-      <div className="flex items-center gap-2 rounded-xl border-2 border-border bg-card px-3 py-1.5" data-testid="home-status-bar">
+      <div className="flex items-center gap-2 rounded-xl bg-surface2 px-3" data-testid="home-status-bar">
         <button type="button" className="flex min-h-11 flex-1 items-center gap-2 text-left" onClick={() => setStatusOpen(true)}>
           {syncKind === 'offline' ? <CloudOff className="size-5 text-error" /> : <Cloud className={clsx('size-5', syncKind === 'live' ? 'text-success' : 'text-warning')} />}
           <span className="font-bold text-text">{syncLabel}</span>
@@ -135,8 +129,9 @@ export default function HomePage() {
             <Button onClick={retry}>Retry</Button>
           </div>
         ) : (
-          <div className="rounded-xl border-2 border-border bg-card p-4"><Skeleton className="h-6" /><Skeleton className="mt-2 h-6" /><Skeleton className="mt-2 h-6" /><Skeleton className="mt-2 h-6" />
-            <p className="mt-2 text-center text-sm text-muted">Loading dashboard…</p></div>
+          <div className="grid grid-cols-2 gap-2 lg:grid-cols-4" aria-busy="true" aria-label="Loading dashboard">
+            {[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-[100px] rounded-[18px]" />)}
+          </div>
         )
       ) : (
         <>
@@ -202,7 +197,7 @@ function AlertChip({ label, selected, onClick }: { label: string; selected: bool
 function Kpi({ label, value, sub, onClick, accent, secondary }: { label: string; value: string; sub: string; onClick: () => void; accent?: boolean; secondary?: boolean }) {
   return (
     <button type="button" onClick={onClick} data-testid={`kpi-${label}`}
-      className={clsx('flex min-h-[124px] flex-col rounded-[18px] border-2 border-border p-3 text-left shadow-[0_3px_0_var(--color-border)]', secondary ? 'bg-surface2' : 'bg-card')}>
+      className={clsx('flex min-h-[100px] flex-col rounded-[18px] border border-border p-3 text-left shadow-sm transition-transform active:scale-[0.98]', secondary ? 'bg-surface2' : 'bg-card')}>
       <span className="truncate text-base font-semibold text-body">{label}</span>
       <span className={clsx('flex flex-1 items-center', secondary ? 'text-[17px] font-bold' : 'text-[22px] font-extrabold', accent ? 'text-error' : secondary ? 'text-body' : 'text-text')} data-testid="kpi-value">{value}</span>
       <span className="line-clamp-2 text-base text-muted">{sub}</span>
@@ -211,7 +206,7 @@ function Kpi({ label, value, sub, onClick, accent, secondary }: { label: string;
 }
 
 function Card({ children, testId }: { children: ReactNode; testId?: string }) {
-  return <section className="flex flex-col gap-2 rounded-xl border-2 border-border bg-card p-4" data-testid={testId}>{children}</section>
+  return <section className="flex flex-col gap-2 rounded-2xl border border-border bg-card p-4 shadow-sm" data-testid={testId}>{children}</section>
 }
 
 /** home_delivery_pipeline_card.dart */
@@ -234,7 +229,6 @@ function PipelineCard({ pipeline, showMoney, go }: { pipeline: Record<string, un
         <button key={r} type="button" onClick={() => go(r)} className="flex min-h-11 items-center rounded-md bg-surface2 px-3 text-left font-bold text-text">{t}</button>
       ))}
       {showMoney && b.pendingAmount >= 0.01 && <p className="font-bold text-text">{`Pending value · ${homeInr(b.pendingAmount)}`}</p>}
-      <p className="text-sm text-muted">Tap a row or card for filtered purchases</p>
     </Card>
   )
 }
