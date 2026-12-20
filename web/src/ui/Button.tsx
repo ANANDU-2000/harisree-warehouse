@@ -9,7 +9,7 @@ import type { ButtonHTMLAttributes, ReactNode } from 'react'
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger'
 const styles: Record<Variant, string> = {
   primary: 'bg-primary text-white shadow-sm active:bg-primary-pressed',
-  secondary: 'bg-primary-soft text-primary active:bg-primary-soft2',
+  secondary: 'border border-border-strong bg-card text-link active:bg-surface2',
   ghost: 'text-primary hover:bg-primary-soft',
   danger: 'bg-error text-white shadow-sm active:brightness-90',
 }
@@ -30,7 +30,7 @@ export function Button({ variant = 'primary', loading, icon, block, small, class
       disabled={off}
       aria-busy={loading || undefined}
       className={clsx(
-        'inline-flex items-center justify-center gap-2 rounded-[14px] px-5 font-semibold transition duration-150 select-none active:scale-[0.98]',
+        'inline-flex items-center justify-center gap-2 rounded-lg px-5 font-semibold transition duration-150 select-none active:scale-[0.98]',
         small ? 'min-h-11 text-[15px]' : 'min-h-[50px] text-base',
         off && variant !== 'ghost'
           ? 'cursor-not-allowed bg-surface2 text-disabled'

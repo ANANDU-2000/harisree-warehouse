@@ -1,44 +1,41 @@
-import {
-  BarChart3, Bell, Bot, Sparkles, Boxes, ClipboardList, FolderTree, HelpCircle, Home, LayoutGrid, Package, QrCode, Receipt, ReceiptText, Search, Settings, Truck, Users,
-  type LucideIcon,
-} from 'lucide-react'
+import { GBell, GCatalog, GContacts, GHelp, GHome, GPurchases, GReceipt, GReports, GScan, GSearch, GSettings, GSparkle, GStock, GTasks, GTruck, type Glyph } from '@/ui/Glyph'
 
 export interface NavItem {
   label: string
   to: string
-  icon: LucideIcon
+  icon: Glyph
 }
 
 /** shell_branch_provider.dart ShellBranch order + ownerShellNavLabel. */
 export const OWNER_TABS: NavItem[] = [
-  { label: 'Home', to: '/home', icon: LayoutGrid },
-  { label: 'Stock', to: '/stock', icon: Package },
-  { label: 'Reports', to: '/reports', icon: BarChart3 },
-  { label: 'Purchases', to: '/purchase', icon: ReceiptText },
-  { label: 'Search', to: '/search', icon: Search },
+  { label: 'Home', to: '/home', icon: GHome },
+  { label: 'Stock', to: '/stock', icon: GStock },
+  { label: 'Reports', to: '/reports', icon: GReports },
+  { label: 'Purchases', to: '/purchase', icon: GPurchases },
+  { label: 'Search', to: '/search', icon: GSearch },
 ]
 
 /** owner_shell_nav.dart ownerShellSecondaryDestinations (caption "Manage"). */
 export const OWNER_MANAGE: NavItem[] = [
-  { label: 'Assistant', to: '/assistant', icon: Bot },
-  { label: 'AI report', to: '/reports/ai', icon: Sparkles },
-  { label: 'Sales', to: '/sales', icon: Receipt },
-  { label: 'Catalog', to: '/catalog', icon: FolderTree },
-  { label: 'Contacts', to: '/contacts', icon: Users },
-  { label: 'Barcode tools', to: '/barcode/scan', icon: QrCode },
-  { label: 'Notifications', to: '/notifications', icon: Bell },
-  { label: 'Settings', to: '/settings', icon: Settings },
-  { label: 'Help & guide', to: '/settings/help', icon: HelpCircle },
+  { label: 'Assistant', to: '/assistant', icon: GSparkle },
+  { label: 'AI report', to: '/reports/ai', icon: GSparkle },
+  { label: 'Sales', to: '/sales', icon: GReceipt },
+  { label: 'Catalog', to: '/catalog', icon: GCatalog },
+  { label: 'Contacts', to: '/contacts', icon: GContacts },
+  { label: 'Barcode tools', to: '/barcode/scan', icon: GScan },
+  { label: 'Notifications', to: '/notifications', icon: GBell },
+  { label: 'Settings', to: '/settings', icon: GSettings },
+  { label: 'Help & guide', to: '/settings/help', icon: GHelp },
 ]
 
 /** staff_shell_branch_provider.dart + staff_shell_nav.dart. */
 export const STAFF_TABS: NavItem[] = [
-  { label: 'Home', to: '/staff/home', icon: Home },
-  { label: 'Stock', to: '/staff/stock', icon: Boxes },
-  { label: 'Scan', to: '/staff/scan', icon: QrCode },
-  { label: 'Search', to: '/staff/search', icon: Search },
-  { label: 'Deliveries', to: '/staff/deliveries', icon: Truck },
-  { label: 'Tasks', to: '/staff/tasks', icon: ClipboardList },
+  { label: 'Home', to: '/staff/home', icon: GHome },
+  { label: 'Stock', to: '/staff/stock', icon: GStock },
+  { label: 'Scan', to: '/staff/scan', icon: GScan },
+  { label: 'Search', to: '/staff/search', icon: GSearch },
+  { label: 'Deliveries', to: '/staff/deliveries', icon: GTruck },
+  { label: 'Tasks', to: '/staff/tasks', icon: GTasks },
 ]
 
 /** Desktop sidebar "Main" group order (phone bottom bar keeps OWNER_TABS). */

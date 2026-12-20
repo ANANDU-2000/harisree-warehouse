@@ -1,3 +1,4 @@
+import { GBell, GCatalog, GContacts, GPurchases, GReceipt, GReports, GScan, GSparkle, GStock, GTasks, GTruck } from '@/ui/Glyph'
 /**
  * Port of home/presentation/home_page.dart (owner dashboard). Staff never reach /home (route guard sends them to /staff/home),
  * so the non-dashboard HomeQuickActionsGrid branch is not reachable here.
@@ -7,7 +8,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { clsx } from 'clsx'
 import {
-  BarChart3, Bot, Cloud, CloudOff, History, Package, PencilLine, QrCode, Receipt, RefreshCw, RefreshCcw, Settings, ShoppingCart, Truck, TriangleAlert, Users,
+  Cloud, CloudOff, Package, PencilLine, Receipt, RefreshCw, Settings, ShoppingCart, Truck, TriangleAlert, 
 } from 'lucide-react'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
@@ -286,24 +287,24 @@ function SalesCard({ bid, period, go }: { bid: string; period: HomePeriod; go: (
 /** home_owner_quick_actions.dart */
 function QuickActions({ lowStock, go }: { lowStock: number; go: (r: string) => void }) {
   const actions: [string, ReactNode, string, number?][] = [
-    ['Purchase', <ShoppingCart key="p" />, '/purchase/new'],
-    ['Stock', <Package key="s" />, '/stock'],
-    ['Low stock', <TriangleAlert key="l" />, '/stock/low-stock', lowStock],
-    ['Deliveries', <Truck key="d" />, '/purchase?filter=delivery_commit'],
-    ['Reports', <BarChart3 key="r" />, '/reports'],
-    ['Users', <Users key="u" />, '/settings/users'],
-    ['Scan', <QrCode key="q" />, '/barcode/scan'],
-    ['Reorder', <RefreshCcw key="o" />, '/stock/reorder'],
-    ['Daily log', <History key="h" />, '/home/activity'],
-    ['Sales', <Receipt key="sa" />, '/sales'],
-    ['Assistant', <Bot key="ai" />, '/assistant'],
+    ['Purchase', <GPurchases key="p" />, '/purchase/new'],
+    ['Stock', <GStock key="s" />, '/stock'],
+    ['Low stock', <GBell key="l" />, '/stock/low-stock', lowStock],
+    ['Deliveries', <GTruck key="d" />, '/purchase?filter=delivery_commit'],
+    ['Reports', <GReports key="r" />, '/reports'],
+    ['Users', <GContacts key="u" />, '/settings/users'],
+    ['Scan', <GScan key="q" />, '/barcode/scan'],
+    ['Reorder', <GCatalog key="o" />, '/stock/reorder'],
+    ['Daily log', <GTasks key="h" />, '/home/activity'],
+    ['Sales', <GReceipt key="sa" />, '/sales'],
+    ['Assistant', <GSparkle key="ai" />, '/assistant'],
   ]
   return (
     <section data-testid="home-tools" aria-label="Tools">
       <div className="chip-row !gap-3.5 pb-1">
         {actions.map(([label, icon, route, badge]) => (
           <button key={label} type="button" onClick={() => go(route)} className="relative flex w-[68px] flex-col items-center justify-start gap-1.5 p-0.5 text-primary">
-            <span className="story-ring"><span className="grid size-[58px] place-items-center rounded-full border-2 border-white bg-card text-primary [&>svg]:size-6 [&>svg]:stroke-[1.75]">{icon}</span></span><span className="w-full truncate text-center text-xs font-semibold text-text">{label}</span>
+            <span className="grid size-[56px] place-items-center rounded-2xl bg-primary-soft text-primary [&>svg]:size-7">{icon}</span><span className="w-full truncate text-center text-xs font-semibold text-text">{label}</span>
             {badge ? <span className="absolute top-0 right-1 rounded-full bg-error px-1.5 text-xs font-bold text-white">{badge > 99 ? '99+' : badge}</span> : null}
           </button>
         ))}

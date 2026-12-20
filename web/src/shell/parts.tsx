@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { Bell } from 'lucide-react'
+import { GBell } from '@/ui/Glyph'
 import { useEffect, useRef } from 'react'
 import { NavLink } from 'react-router'
 import { api, bizPath } from '@/api/client'
@@ -35,7 +35,7 @@ export const ICON_BTN = 'relative grid size-10 shrink-0 place-items-center round
 export function BellLink({ count }: { count: number }) {
   return (
     <NavLink to="/notifications" aria-label={count ? `Notifications, ${count} unread` : 'Notifications'} className={ICON_BTN}>
-      <Bell className="size-5 tablet:size-[18px]" strokeWidth={1.75} />
+      <GBell className="size-6 tablet:size-5" />
       {count > 0 && <span className="absolute top-0.5 right-0.5 grid min-w-4 place-items-center rounded-full bg-error px-1 text-[10px] leading-4 font-bold text-white">{count > 99 ? '99+' : count}</span>}
     </NavLink>
   )

@@ -349,9 +349,12 @@ function StockRow({ item, wide, first, selected, onTap, onOrder }: { item: Obj; 
   return (
     <div data-testid="stock-row" onClick={onTap} aria-current={selected || undefined}
       className={clsx('relative flex w-full cursor-pointer items-stretch border-b border-border/70 text-left transition-colors', first && 'border-t-0', selected ? 'bg-primary-soft' : 'bg-card hover:bg-white active:bg-primary-soft',
-        accent === 'error' && 'border-l-[3px] border-l-error', accent === 'warning' && 'border-l-[3px] border-l-warning', accent === 'success' && 'border-l-[3px] border-l-success',
         wide ? 'min-h-14' : 'min-h-[68px]')}>
       <button type="button" aria-label={`Open ${String(item.name ?? 'item')}`} className="pointer-events-none absolute inset-0 focus-visible:ring-2 focus-visible:ring-primary" />
+      <span aria-hidden className={clsx('relative my-auto ml-3 grid size-11 shrink-0 place-items-center rounded-xl text-base font-bold', accent === 'error' ? 'bg-error-bg text-error' : accent === 'warning' ? 'bg-warning-bg text-warning' : 'bg-primary-soft text-primary')}>
+        {String(item.name ?? '?').trim().charAt(0).toUpperCase()}
+        <i className={clsx('absolute -right-0.5 -bottom-0.5 size-3 rounded-full border-2 border-card', accent === 'error' ? 'bg-error' : accent === 'warning' ? 'bg-warning' : 'bg-primary')} />
+      </span>
       <div className="min-w-0 flex-1 px-3 py-2">
         <p className="line-clamp-2 break-words font-semibold leading-snug text-text" data-testid="stock-row-name">{String(item.name ?? '—')}</p>
         {!wide && <p className="truncate text-sm text-muted">{isNeverCounted(item) ? 'Not counted' : `Counted ${physicalCellLabel(item)} · Diff ${diffCellLabel(item)}`}</p>}
@@ -367,7 +370,7 @@ function StockRow({ item, wide, first, selected, onTap, onOrder }: { item: Obj; 
           </p>
         )}
       </div>
-      <Metric primary={systemCellLabel(item)} cls={TONE_TEXT[statusTone(item)]} testid="stock-cell-system" />
+      <Metric primary={systemCellLabel(item)} cls={TONE_TEXT[statusTone(item)]} testid="stock-cell-system" pill />
       <PlanMetric item={item} onOrder={onOrder} />
       {wide && (isNeverCounted(item) ? <Metric primary="Not" sub="counted" cls="text-body" testid="stock-cell-counted" /> : <Metric primary={physicalCellLabel(item)} cls={TONE_TEXT.teal} testid="stock-cell-counted" />)}
       {wide && <Metric primary={diffCellLabel(item)} cls={TONE_TEXT[diffTone(d)]} testid="stock-cell-diff" />}
@@ -391,7 +394,12 @@ function PlanMetric({ item, onOrder }: { item: Obj; onOrder?: (id: string, qty: 
   }
   return <Metric primary={p.primary} sub={p.sub} cls={tone} testid="stock-cell-plan" />
 }
-function Metric({ primary, sub, cls, testid }: { primary: string; sub?: string; cls: string; testid: string }) {
+function Metric({ primary, sub, cls, testid, pill }: { primary: string; sub?: string; cls: string; testid: string; pill?: boolean }) {
+  if (pill) return (
+    <span className={clsx(METRIC_W, 'flex shrink-0 items-center justify-center px-1')} data-testid={testid}>
+      <span className={clsx('min-w-[52px] truncate rounded-full border border-border-strong bg-card px-3 py-1.5 text-center text-[17px] font-bold', cls)}>{primary}</span>
+    </span>
+  )
   return (
     <span className={clsx(METRIC_W, 'flex shrink-0 flex-col items-center justify-center px-1 text-center', cls)} data-testid={testid}>
       <span className="truncate text-[17px] font-bold">{primary}</span>
