@@ -14,6 +14,8 @@ interface Facts {
   change_percent: number | null
   top_items: { name: string; total: number }[]
   top_suppliers: { name: string; total: number }[]
+  sales?: { bills: number; total: number; paid: number; due: number; profit: number; top_items: { name: string; qty: number; total: number }[] }
+  sales_previous?: { total: number }
   pending_deliveries: number
   low_stock: { count: number; items: string[]; unavailable?: boolean }
 }
@@ -64,7 +66,7 @@ export default function AiReportPage() {
   const f = r?.facts
 
   return (
-    <div data-testid="ai-report-page" className="space-y-4 pb-6">
+    <div data-testid="ai-report-page" className="space-y-4 pb-36">
       <PageHeader title="AI report" subtitle={f ? f.label : 'Your business in plain words'} />
       <div className="flex gap-2 overflow-x-auto pb-1" role="tablist" aria-label="Report period">
         {TABS.map((t) => (
@@ -89,13 +91,21 @@ export default function AiReportPage() {
             <StatusBadge tone={r.ai_written ? 'info' : 'neutral'}>{r.ai_written ? 'Written by AI from your data' : 'Summary from your data'}</StatusBadge>
           </Card>
 
+          {f.sales && (
+            <div className="grid grid-cols-2 gap-3" data-testid="ai-report-sales">
+              <Tile label="Sales" value={formatMoney(f.sales.total)} sub={`${f.sales.bills} bill${f.sales.bills === 1 ? '' : 's'}`} />
+              <Tile label="To collect" value={formatMoney(f.sales.due)} sub={`Received ${formatMoney(f.sales.paid)}`} />
+              {f.sales.profit !== 0 && <Tile label="Est. profit" value={formatMoney(f.sales.profit)} />}
+            </div>
+          )}
           <div className="grid grid-cols-2 gap-3">
             <Tile label="Purchases" value={formatMoney(f.purchases.total)} sub={`${f.purchases.deals} deal${f.purchases.deals === 1 ? '' : 's'}${f.change_percent == null ? '' : ` · ${f.change_percent >= 0 ? '+' : ''}${f.change_percent}%`}`} />
             <Tile label="Pending deliveries" value={String(f.pending_deliveries)} />
             <Tile label="Low on stock" value={f.low_stock.unavailable ? '—' : String(f.low_stock.count)} sub={f.low_stock.items.slice(0, 2).join(', ')} />
-            <Button variant="secondary" onClick={() => nav('/stock/low-stock')} className="min-h-12">See low stock</Button>
           </div>
-          <Ranked title="Top items" rows={f.top_items} />
+          <Button variant="secondary" onClick={() => nav('/stock/low-stock')} className="min-h-12 w-full">See low stock</Button>
+          <Ranked title="Best sellers" rows={(f.sales?.top_items ?? []).map((t) => ({ name: t.name, total: t.total }))} />
+          <Ranked title="Top items bought" rows={f.top_items} />
           <Ranked title="Top suppliers" rows={f.top_suppliers} />
         </>
       )}
