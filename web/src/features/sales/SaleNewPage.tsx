@@ -1,6 +1,6 @@
 /** /sales/new: build a bill. Pick items, set qty and rate, customer and payment. The server works out every total and takes the stock out. */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Minus, Plus, Trash2 } from 'lucide-react'
+import { ChevronLeft, Minus, Plus, Trash2 } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { api, bizPath } from '@/api/client'
@@ -61,8 +61,8 @@ export default function SaleNewPage() {
   })
 
   return (
-    <div data-testid="sale-new" className="space-y-3 pb-28">
-      <PageHeader title="New bill" subtitle="Stock goes down when you save" back={<Button variant="ghost" onClick={() => nav('/sales')} className="min-h-12">Back</Button>} />
+    <div data-testid="sale-new" className="space-y-3 pb-40">
+      <PageHeader title="New bill" subtitle="Stock goes down when you save" back={<Button variant="ghost" onClick={() => nav('/sales')} aria-label="Back" className="min-h-12"><ChevronLeft className="size-5" /></Button>} />
       <div className="relative">
         <Input label="Add item" value={term} onChange={(e) => setTerm(e.target.value)} placeholder="Type 2 letters of the item name" autoComplete="off" />
         {term.trim().length >= 2 && (
@@ -89,13 +89,13 @@ export default function SaleNewPage() {
                 <div className="min-w-0"><p className="text-base font-semibold">{l.name}</p><p className="text-sm text-muted">In stock: {formatQty(l.stock)} {l.unit}</p></div>
                 <button type="button" aria-label={`Remove ${l.name}`} onClick={() => setLines((x) => x.filter((_, j) => j !== i))} className="grid size-12 shrink-0 place-items-center rounded-full text-error"><Trash2 className="size-5" /></button>
               </div>
-              <div className="grid grid-cols-[auto_1fr_1fr] items-end gap-2">
-                <div className="flex items-center gap-1">
-                  <button type="button" aria-label="Less" onClick={() => set(i, { qty: String(Math.max(0, Number(l.qty || 0) - 1)) })} className="grid size-12 place-items-center rounded-full border border-border"><Minus className="size-4" /></button>
-                  <button type="button" aria-label="More" onClick={() => set(i, { qty: String(Number(l.qty || 0) + 1) })} className="grid size-12 place-items-center rounded-full border border-border"><Plus className="size-4" /></button>
-                </div>
+              <div className="grid grid-cols-2 gap-2">
                 <Input label={`Qty (${l.unit || 'unit'})`} inputMode="decimal" value={l.qty} onChange={(e) => set(i, { qty: num(e.target.value) })} error={Number(l.qty) > l.stock ? 'More than in stock' : undefined} />
                 <Input label="Rate ₹" inputMode="decimal" value={l.rate} onChange={(e) => set(i, { rate: num(e.target.value) })} />
+              </div>
+              <div className="flex gap-2">
+                <button type="button" aria-label="One less" onClick={() => set(i, { qty: String(Math.max(0, Number(l.qty || 0) - 1)) })} className="grid min-h-12 flex-1 place-items-center rounded-lg border border-border"><Minus className="size-5" /></button>
+                <button type="button" aria-label="One more" onClick={() => set(i, { qty: String(Number(l.qty || 0) + 1) })} className="grid min-h-12 flex-1 place-items-center rounded-lg border border-border"><Plus className="size-5" /></button>
               </div>
             </Card>
           ))}

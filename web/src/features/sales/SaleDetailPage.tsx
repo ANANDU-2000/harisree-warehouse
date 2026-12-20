@@ -1,11 +1,12 @@
 /** /sales/:id: one bill, with payments and (for owner, admin, manager) void. */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { ChevronLeft } from 'lucide-react'
 import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { api, bizPath } from '@/api/client'
 import { useBusinessId } from '@/auth/session'
 import { friendlyApiError } from '@/lib/friendlyApiError'
-import { Button, Card, ErrorState, Input, PageHeader, Select, SkeletonList, StatusBadge, confirm, formatDateTime, formatMoney, formatQty, toast } from '@/ui'
+import { Button, Card, ErrorState, Input, PageHeader, Select, SkeletonList, StatusBadge, confirm, formatDate, formatDateTime, formatMoney, formatQty, toast } from '@/ui'
 import { PAYMENT_MODES, saleErrorText, type Sale } from './salesApi'
 
 export default function SaleDetailPage() {
@@ -34,8 +35,8 @@ export default function SaleDetailPage() {
   }
 
   return (
-    <div data-testid="sale-detail" className="space-y-3 pb-24">
-      <PageHeader title={s?.bill_number ?? 'Bill'} subtitle={s ? `${s.customer_name || 'Walk-in customer'} · ${s.sale_date}` : undefined} back={<Button variant="ghost" onClick={() => nav('/sales')} aria-label="Back" className="min-h-12">Back</Button>} />
+    <div data-testid="sale-detail" className="space-y-3 pb-32">
+      <PageHeader title={s?.bill_number ?? 'Bill'} subtitle={s ? `${s.customer_name || 'Walk-in customer'} · ${formatDate(s.sale_date)}` : undefined} back={<Button variant="ghost" onClick={() => nav('/sales')} aria-label="Back" className="min-h-12"><ChevronLeft className="size-5" /></Button>} />
       {q.isLoading ? <SkeletonList rows={4} /> : q.isError || !s ? <ErrorState message={friendlyApiError(q.error)} onRetry={() => void q.refetch()} /> : (
         <>
           <div className="flex gap-2">

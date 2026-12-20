@@ -34,7 +34,7 @@ export default function SalesListPage() {
   const due = active.reduce((a, s) => a + Number(s.balance), 0)
 
   return (
-    <div data-testid="sales-page" className="space-y-3 pb-24">
+    <div data-testid="sales-page" className="space-y-3 pb-32">
       <PageHeader title="Sales" subtitle="Bills to customers" actions={<Button onClick={() => nav('/sales/new')} className="min-h-12"><Plus className="size-5" /> New bill</Button>} />
       <Input label="Search bill or customer" value={q} onChange={(e) => setQ(e.target.value)} />
       <div className="flex gap-2 overflow-x-auto pb-1" role="group" aria-label="Date range">
