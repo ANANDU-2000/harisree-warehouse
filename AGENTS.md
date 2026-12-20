@@ -155,3 +155,27 @@ Add one line per finished item: `date · item · evidence (test name / commit)`.
 - 2026-12-18 · Final full run: typecheck + lint clean; vitest 86 passed; Playwright 3 projects 332 passed (14.1m)
 - 2026-12-19 · Stock/low-stock/scan/alerts pass: Stock table shows In system + Plan (pending truck or "~N to order" pill → prefilled purchase) on phone and desktop (`planCell`, `suggestOrderQty`); wizard deep link `/purchase/new?items=a,b&qty=N` reads catalog defaults (supplier, broker, unit, landing, kg/bag) and opens the item sheet — used by Low stock (multi-select + "Create purchase (N)"), Reorder, Scan, Item detail, Stock; scanner 1280x720 + continuous focus + torch + retail-format zxing hints (80 ms) + lookup cache/abort + https notice; create-from-scan verified for owner and staff; sounds/vibration (`lib/feedback.ts`, Settings switch, alert tone when unread rises, 30 s Home/low-stock polling); Web Push (migration 075 `push_subscriptions`, `/v1/push/*`, `pywebpush` from `emit_notification`, custom service worker `src/sw.ts`, Settings toggle; needs HTTPS + `VAPID_PRIVATE_KEY` / `VAPID_PUBLIC_KEY` / `VAPID_SUBJECT` in the server `.env`; generate with `vapid --gen`); offline physical-count queue (idempotent replay; fixed: transport errors are `ApiError(0)` so the save sheet now recognises "offline"); route error boundary; empty-state SVGs; `deploy/loadtest/smoke.js` (k6, run on the server). New specs: lowToPurchase, scanCreate, crudMatrix (owner + staff matrix, no backend defect found), stock offline, settings sound/push. Not verified here: real camera, real push delivery (needs HTTPS), Postgres, load numbers.
 - 2026-12-19 · Final full run: typecheck + lint clean; vitest 98 passed; backend pytest 506 passed; Playwright 380 passed (16.9m)
+
+## UI/UX research matrix (2026-12-20)
+Source limits: aidesigner.ai/references/apps shows 13 app thumbnails (Android apps) before a sign-up wall; full-size screens and flows are gated and were not bypassed. Free site pages (Odoo, Stripe) opened: Odoo gave form, booking, search, product detail and POS screens; Stripe gave marketing sections only. "Seen" = looked at on the site; "Known" = established pattern (Apple HIG, Shopify Polaris, Square, Stripe, Linear), not viewed there.
+
+| Module | Reference | Screen | Pattern | Change for Harisree |
+|---|---|---|---|---|
+| Dashboard | Wallet by BudgetBakers (seen) | Dashboard | Account card first, dismissible tips below, one add button | 3 key numbers, one alert strip, tool tiles; no stacked promos |
+| Dashboard | Stripe (known) | Home | One headline number, period switch, sparkline | Period chips on one scrolling line |
+| Inventory | Odoo (seen) | Product search | Left filters, list, sort control | Phone: filter sheet, status chips; desktop: split list/detail (exists) |
+| Product detail | Odoo (seen), Strong (seen) | Detail | Title, key facts, primary actions, tabs | Title 2 lines, 4 stock tiles, bottom bar above tabs (done) |
+| Categories | Shopify (known) | Collections | Row with count, chevron, kebab | Row min 44px, count under name |
+| Suppliers | Gmail (seen) | Inbox | Avatar, name, one meta line, search on top | Paged list 40 rows (done), avatar + location + call |
+| Brokers | Gmail (seen) | Inbox | Same row | Same row, commission as meta |
+| Purchase creation | Odoo (seen) | Form, booking | Grouped sections, one primary action | Sections Details / Supplier / Terms / Products / Summary, no extra steps |
+| Item entry | Spendee (seen) | Form | Amount first, optional fields collapsed | Item, unit, qty, rate visible; charges under "More"; footer above keyboard |
+| Summary | Square (known) | Checkout | Total pinned, line items, one confirm | Pinned total, confirm button |
+| History | Gmail (seen), ESPN (seen) | Inbox, table | Dense row, status chips, sticky filters | 2-line rows, one-line chip row (done) |
+| Reports | Angi (seen), Stripe (known) | Analytics | KPI tiles, one chart per card, export | Tiles + chart cards; no invented data |
+| Search | Samsung Food (seen), UNIQLO (seen) | Search | Recent, results with thumbnails, filters | Recent scans/searches, grouped results |
+| Notifications | Gmail (seen) | Inbox | Unread dot, bulk read | Bell with count (done), unread style |
+| Staff | Trello (seen) | Board | Cards by status | Task cards by status (exists) |
+| Settings | Khan Academy (seen) | Settings | Grouped list with switches | Grouped list; sound/vibration/volume (done) |
+| Owner admin | Linear (known) | Settings | Dangerous actions in a separate red group with confirm | Same; read-only SQL tool needs approved scope |
+| Empty states | Nike Run Club (seen), Citymapper (seen) | Empty | Illustration, one line, one button | Scene SVGs on every empty list (partly done) |
