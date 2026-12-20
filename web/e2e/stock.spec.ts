@@ -111,7 +111,8 @@ test('row tap opens actions (phone/tablet) or the detail pane (desktop); activit
     }
     await page.keyboard.press('Escape')
   }
-  await page.getByRole('tab', { name: 'Activity' }).click()
+  await page.getByRole('button', { name: 'More', exact: true }).first().click()
+  await page.getByRole('menuitem', { name: 'Stock movement' }).click()
   await expect(page.getByRole('heading', { name: 'Stock activity' })).toBeVisible()
   const feed = page.getByTestId('stock-change-row')
   await expect(feed.filter({ hasText: 'Purchase received' })).toHaveCount(1)

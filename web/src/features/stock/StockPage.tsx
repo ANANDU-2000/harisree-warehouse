@@ -6,7 +6,7 @@
 import { QuickPurchaseHost } from '@/features/stock/QuickPurchase'
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { clsx } from 'clsx'
-import { ArrowDown, ArrowLeft, ArrowUp, CalendarRange, Filter, Layers, MoreVertical, Package, RefreshCw, Search, SearchX, ShoppingCart, TriangleAlert, Truck, X } from '@/ui/icons'
+import { ArrowDown, ArrowLeft, ArrowUp, Filter, Layers, MoreVertical, Package, RefreshCw, Search, SearchX, ShoppingCart, TriangleAlert, Truck, X } from '@/ui/icons'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { create } from 'zustand'
@@ -197,20 +197,13 @@ export default function StockPage({ staffMode }: { staffMode?: boolean }) {
 
   const listTab = (
     <div className="flex flex-col gap-2">
-      <StatusChips selected={query.status} counts={counts} filtersActive={filterCount > 0 || hasScopedFilters(query, op)} error={scoped ? scopedTotal.isError : list.isError && !bundle} onRetry={() => void (scoped ? scopedTotal.refetch() : list.refetch())} onSelect={setStatus} />
+      <StatusChips deliveryPending={deliveryCounts.pending} deliverySel={delivery === 'pending'} onDelivery={() => setDelivery(delivery === 'pending' ? 'all' : 'pending')} selected={query.status} counts={counts} filtersActive={filterCount > 0 || hasScopedFilters(query, op)} error={scoped ? scopedTotal.isError : list.isError && !bundle} onRetry={() => void (scoped ? scopedTotal.refetch() : list.refetch())} onSelect={setStatus} />
       {searchOpen && (
         <label className="flex h-12 items-center gap-2 rounded-lg border-2 border-border bg-card px-3">
           <Search className="size-5 text-muted" />
           <input autoFocus value={text} onChange={(e) => setText(e.target.value)} placeholder="Search item, code, barcode…" aria-label="Search stock" className="min-w-0 flex-1 bg-transparent text-base text-text outline-none" />
           <button type="button" aria-label="Clear" onClick={() => setText('')}><X className="size-5 text-muted" /></button>
         </label>
-      )}
-      {(deliveryCounts.pending > 0 || deliveryCounts.delivered > 0) && (
-        <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] tablet:mx-0 tablet:flex-wrap tablet:overflow-visible tablet:px-0" data-testid="stock-delivery-chips">
-          <CountChip label="All" selected={delivery === 'all'} onClick={() => setDelivery('all')} />
-          <CountChip label="Pending truck" count={deliveryCounts.pending} icon={<Truck className="size-4" />} selected={delivery === 'pending'} onClick={() => setDelivery('pending')} />
-          <CountChip label="Delivered" count={deliveryCounts.delivered} icon={<Truck className="size-4" />} selected={delivery === 'delivered'} onClick={() => setDelivery('delivered')} />
-        </div>
       )}
       {list.isFetching && !list.isLoading && !list.isFetchingNextPage && <div className="h-0.5 animate-pulse bg-primary" aria-hidden />}
       {listBody}
@@ -221,15 +214,9 @@ export default function StockPage({ staffMode }: { staffMode?: boolean }) {
     <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-3" data-testid="stock-page">
       <header className="flex items-center gap-1">
         <button type="button" aria-label="Home" title="Home" onClick={() => void navigate(isStaff ? '/staff/home' : '/home')} className="hidden size-11 place-items-center rounded-full hover:bg-surface2 tablet:grid"><ArrowLeft className="size-6" /></button>
-        <h1 className="sr-only">{tab === 1 ? 'Stock activity' : 'Stock'}</h1>
-        <div role="tablist" className="flex flex-1 gap-1 tablet:flex-none">
-          {(['Stock', 'Activity'] as const).map((l, i) => (
-            <button key={l} role="tab" type="button" aria-selected={tab === i} onClick={() => setTab(i as 0 | 1)}
-              className={clsx('min-h-10 border-b-2 px-4 text-[14px] font-semibold', tab === i ? 'border-text text-text' : 'border-transparent text-muted')}>{l}</button>
-          ))}
-        </div>
+        {tab === 1 && <button type="button" aria-label="Back to stock" onClick={() => setTab(0)} className="grid size-10 place-items-center rounded-full hover:bg-surface2"><ArrowLeft className="size-6" /></button>}
+        <h1 className="flex-1 text-xl font-bold text-text tablet:flex-none">{tab === 1 ? 'Stock activity' : 'Stock'}</h1>
         <div className="hidden flex-1 tablet:block" />
-        <IconBtn label="Filter by period" badge={period !== 'allTime' ? PERIOD_BADGE[period] : null} onClick={() => setSheet('period')}><CalendarRange className="size-5" strokeWidth={1.75} /></IconBtn>
         {tab === 0 && <IconBtn label="Filters" badge={filterCount > 0 ? String(filterCount) : null} onClick={() => setSheet('filters')}><Filter className="size-5" strokeWidth={1.75} /></IconBtn>}
         {tab === 0 && <IconBtn label={searchOpen ? 'Hide search' : 'Search'} onClick={() => setSearchOpen((v) => !v)}>{searchOpen ? <SearchX className="size-5" strokeWidth={1.75} /> : <Search className="size-5" strokeWidth={1.75} />}</IconBtn>}
         <div className="relative">
@@ -237,6 +224,7 @@ export default function StockPage({ staffMode }: { staffMode?: boolean }) {
           {sheet === 'more' && (
             <div role="menu" className="absolute top-full right-0 z-20 mt-1 flex min-w-56 flex-col rounded-lg border border-border bg-card p-1 shadow-lg">
               {([
+                ['Change period' + (period !== 'allTime' ? ` (${PERIOD_BADGE[period]})` : ''), () => setSheet('period')],
                 ...(!isStaff ? [['Download stock PDF', exportPdf], ['Download stock Excel', exportExcel]] : []),
                 ['Scan', () => void navigate('/barcode/scan?return=stock')],
                 ...(!isStaff ? [['Stock movement', () => setTab(1)], ['Add item', () => void navigate('/catalog/quick-add')]] : []),
@@ -287,7 +275,8 @@ function CountChip({ label, count, icon, selected, onClick }: { label: string; c
 }
 
 /** StockStatusQuickChips. Non-selected counts hide (—) while filters are active. */
-function StatusChips({ selected, counts, filtersActive, error, onRetry, onSelect }: {
+function StatusChips({ selected, counts, filtersActive, error, onRetry, onSelect, deliveryPending, deliverySel, onDelivery }: {
+  deliveryPending: number; deliverySel: boolean; onDelivery: () => void
   selected: StockStatus; counts: Partial<StatusCounts> | null; filtersActive: boolean; error: boolean; onRetry: () => void; onSelect: (s: StockStatus) => void
 }) {
   if (error && !counts) {
@@ -305,6 +294,7 @@ function StatusChips({ selected, counts, filtersActive, error, onRetry, onSelect
       <CountChip label="All" icon={<Layers className="size-4" />} count={c(counts?.all, selected === 'all')} selected={selected === 'all'} onClick={() => onSelect('all')} />
       <CountChip label="Low" icon={<TriangleAlert className="size-4" />} count={c((counts?.low ?? 0) + (counts?.critical ?? 0), lowSel)} selected={lowSel} onClick={() => onSelect('shortage')} />
       <CountChip label="Out" icon={<ShoppingCart className="size-4" />} count={c(counts?.out, selected === 'out')} selected={selected === 'out'} onClick={() => onSelect('out')} />
+      {(deliveryPending > 0 || deliverySel) && <CountChip label="Pending truck" icon={<Truck className="size-4" />} count={deliveryPending} selected={deliverySel} onClick={onDelivery} />}
       {((counts?.not_counted ?? 0) > 0 || selected === 'not_counted') && (
         <CountChip label="Not counted" icon={<Package className="size-4" />} count={c(counts?.not_counted, selected === 'not_counted')} selected={selected === 'not_counted'} onClick={() => onSelect('not_counted')} />
       )}
@@ -351,12 +341,8 @@ function StockRow({ item, wide, first, selected, onTap, onOrder }: { item: Obj; 
       className={clsx('relative flex w-full cursor-pointer items-stretch border-b border-border/70 text-left transition-colors', first && 'border-t-0', selected ? 'bg-primary-soft' : 'bg-card hover:bg-white active:bg-primary-soft',
         wide ? 'min-h-14' : 'min-h-[68px]')}>
       <button type="button" aria-label={`Open ${String(item.name ?? 'item')}`} className="pointer-events-none absolute inset-0 focus-visible:ring-2 focus-visible:ring-primary" />
-      <span aria-hidden className={clsx('relative my-auto ml-3 grid size-11 shrink-0 place-items-center rounded-xl text-base font-bold', accent === 'error' ? 'bg-error-bg text-error' : accent === 'warning' ? 'bg-warning-bg text-warning' : 'bg-primary-soft text-primary')}>
-        {String(item.name ?? '?').trim().charAt(0).toUpperCase()}
-        <i className={clsx('absolute -right-0.5 -bottom-0.5 size-3 rounded-full border-2 border-card', accent === 'error' ? 'bg-error' : accent === 'warning' ? 'bg-warning' : 'bg-primary')} />
-      </span>
       <div className="min-w-0 flex-1 px-3 py-2">
-        <p className="line-clamp-2 break-words font-semibold leading-snug text-text" data-testid="stock-row-name">{String(item.name ?? '—')}</p>
+        <p className="line-clamp-2 break-words font-semibold leading-snug text-text" data-testid="stock-row-name">{accent === 'error' && <i aria-hidden className="mr-1.5 inline-block size-2 rounded-full bg-error align-middle" />}{accent === 'warning' && <i aria-hidden className="mr-1.5 inline-block size-2 rounded-full bg-warning align-middle" />}{String(item.name ?? '—')}</p>
         {!wide && <p className="truncate text-sm text-muted">{isNeverCounted(item) ? 'Not counted' : `Counted ${physicalCellLabel(item)} · Diff ${diffCellLabel(item)}`}</p>}
         {pendingLine && <p className="text-sm font-extrabold text-[#7c3aed]">{pendingLine}</p>}
         {(cue || meta) && (

@@ -218,7 +218,7 @@ export default function PurchaseHistoryPage() {
         <>
           {!narrowHeader && <IconBtn label="Home" onClick={() => void navigate(isStaff ? '/staff/home' : '/home')}><Home /></IconBtn>}
           <div className="min-w-0 flex-1">
-            <h1 className="truncate text-[17px] font-extrabold text-primary">Purchases</h1>
+            <h1 className="truncate text-[17px] font-bold text-text">Purchases</h1>
             <p className="truncate text-base font-medium text-body">{dMMM(range.from)} → {dMMM(range.to)}</p>
           </div>
           {!narrowHeader && <IconBtn label="Filter by period" onClick={() => setPeriodOpen(true)}><CalendarDays /></IconBtn>}
@@ -236,7 +236,7 @@ export default function PurchaseHistoryPage() {
             )}
           </div>
           {narrowHeader ? (
-            <IconBtn label="New purchase" onClick={() => void navigate('/purchase/new')}><Plus /></IconBtn>
+            <span className="hidden tablet:contents"><IconBtn label="New purchase" onClick={() => void navigate("/purchase/new")}><Plus /></IconBtn></span>
           ) : (
             <Button small icon={<Plus className="size-[18px]" />} onClick={() => void navigate('/purchase/new')}>New purchase</Button>
           )}
@@ -344,10 +344,10 @@ export default function PurchaseHistoryPage() {
         {!desktop && metrics}
         <SyncPill error={hist.isError} />
         <div className="chip-row py-1" role="group" aria-label="Purchase filters">
-          <FilterChip selected={f.undeliveredSort} onClick={() => f.set({ undeliveredSort: !f.undeliveredSort })} icon={Truck}>Longest wait</FilterChip>
           {CHIPS.map(([k, Icon, label]) => (
             <FilterChip key={k} selected={f.secondary === null && f.primary === k} onClick={() => selectPrimary(k)} icon={Icon}>{label}</FilterChip>
           ))}
+          <FilterChip selected={f.undeliveredSort} onClick={() => f.set({ undeliveredSort: !f.undeliveredSort })} icon={Truck}>Longest wait</FilterChip>
         </div>
         {(f.secondary !== null || hasAdv) && (
           <div className="flex flex-wrap gap-1.5 py-1">

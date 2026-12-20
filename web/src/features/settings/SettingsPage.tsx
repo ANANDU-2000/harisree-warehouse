@@ -53,7 +53,7 @@ export default function SettingsPage() {
   const toggleKind = (k: string) => setKinds((cur) => { const n = cur.includes(k) ? cur.filter((x) => x !== k) : [...cur, k]; localStorage.setItem(KEY, JSON.stringify(n)); return n })
   const home = staffRole ? '/staff' : ''
 
-  let body: ReactNode = null
+  let body: ReactNode
   switch (cat) {
     case 'Account':
       body = (

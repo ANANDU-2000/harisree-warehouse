@@ -1,3 +1,4 @@
+import { ChevronRight } from '@/ui/icons'
 import { GPlus, GBell, GCatalog, GContacts, GPurchases, GReceipt, GReports, GScan, GSparkle, GStock, GTasks, GTruck } from '@/ui/Glyph'
 /**
  * Port of home/presentation/home_page.dart (owner dashboard). Staff never reach /home (route guard sends them to /staff/home),
@@ -8,12 +9,11 @@ import { GPlus, GBell, GCatalog, GContacts, GPurchases, GReceipt, GReports, GSca
 import { useQuery } from '@tanstack/react-query'
 import { clsx } from 'clsx'
 import {
-  Cloud, CloudOff, Package, PencilLine, Receipt, RefreshCw, Settings, ShoppingCart, Truck, TriangleAlert, 
+  Cloud, CloudOff, Package, PencilLine, RefreshCw, Settings, ShoppingCart, Truck, TriangleAlert, 
 } from '@/ui/icons'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
 import { canSeeMoney, roleLabel } from '@/auth/permissions'
-import { api, bizPath } from '@/api/client'
 import { useBusinessId, useSession } from '@/auth/session'
 import { localWipDraft } from '@/features/purchase/domain/purchaseDraft'
 import type { HomeActivityItem } from './activityFeed'
@@ -24,7 +24,7 @@ import { Button, Sheet, Skeleton, useBreakpoint } from '@/ui'
 import {
   homeInr, openingStockMissing, parseHomeOverview, periodLabel, pipelineBuckets,
   pipelinePending, refreshAgo, shortWarehouseName, unitsLine, unreadReorderRequests, useHomePeriod, warehouseCode,
-  homeApiRange, type HomePeriod,
+  type HomePeriod,
 } from './homeData'
 
 
@@ -61,7 +61,6 @@ export default function HomePage() {
   const counts = op?.stockStatusCounts ?? {}
   const low = (counts.low ?? 0) + (counts.critical ?? 0)
   const out = counts.out ?? 0
-  const openingN = Number((opening.data as { missing_count?: unknown } | undefined)?.missing_count ?? 0) || 0
   let pending = pipelinePending(op?.deliveryPipeline)
   if (pending === 0) pending = dash?.pendingDeliveryCount ?? 0
   const lowCount = low + out
@@ -137,20 +136,8 @@ export default function HomePage() {
 
           <ControlCenter dash={dash} period={period} showMoney={showMoney} />
 
-          {showMoney && period !== 'custom' && <SalesCard bid={bid} period={period} go={(r) => void navigate(r)} />}
-
-          {/* alert chips */}
-          {(low > 0 || pending > 0 || openingN > 0 || out > 0) && (
-            <div className="chip-row" data-testid="home-alert-chips">
-              {low > 0 && <AlertChip selected label={`Below reorder · ${low}`} onClick={() => void navigate('/stock/low-stock')} />}
-              {pending > 0 && <AlertChip selected={low <= 0} label={`Pending delivery · ${pending}`} onClick={() => void navigate('/purchase?filter=pending_delivery')} />}
-              {openingN > 0 && <AlertChip selected={low <= 0 && pending <= 0} label={`Opening stock · ${openingN}`} onClick={() => void navigate('/stock/opening-setup')} />}
-              {out > 0 && <AlertChip selected={low <= 0 && pending <= 0 && openingN <= 0} label={`Out of stock · ${out}`} onClick={() => void navigate('/stock?status=out')} />}
-            </div>
-          )}
-
           {/* KPI grid */}
-          <div className="grid grid-cols-2 gap-2 lg:grid-cols-4" data-testid="home-kpis">
+          <div className="overflow-hidden rounded-xl border border-border bg-card" data-testid="home-kpis">
             <Kpi icon={<ShoppingCart className="size-5" />} tint="bg-info-bg text-info" secondary label="Purchases" value={String(dash.purchaseCount)} sub={periodLabel(period)} onClick={() => void navigate('/purchase')} />
             <Kpi icon={<Truck className="size-5" />} tint="bg-warning-bg text-warning" label="Pending delivery" value={String(pending)} sub={pending > 0 ? 'All dates, needs action' : 'All dates, clear'} accent={pending > 0} onClick={() => void navigate('/purchase?filter=pending_delivery')} />
             <Kpi icon={<TriangleAlert className="size-5" />} tint="bg-error-bg text-error" label="Need attention" value={String(lowCount)} sub={out > 0 ? `Below reorder ${low} · Out ${out}` : 'Below reorder + out of stock'} onClick={() => void navigate('/stock/low-stock')} />
@@ -186,23 +173,17 @@ export default function HomePage() {
   )
 }
 
-function AlertChip({ label, selected, onClick }: { label: string; selected: boolean; onClick: () => void }) {
-  return (
-    <button type="button" onClick={onClick}
-      className={clsx('rounded-lg px-3.5 py-2 text-sm font-semibold', selected ? 'bg-text text-white' : 'bg-surface2 text-text')}>{label}</button>
-  )
-}
-
-function Kpi({ label, value, sub, onClick, accent, secondary, icon, tint }: { label: string; value: string; sub: string; onClick: () => void; accent?: boolean; secondary?: boolean; icon?: ReactNode; tint?: string }) {
+function Kpi({ label, value, sub, onClick, accent, icon, tint }: { label: string; value: string; sub: string; onClick: () => void; accent?: boolean; secondary?: boolean; icon?: ReactNode; tint?: string }) {
   return (
     <button type="button" onClick={onClick} data-testid={`kpi-${label}`}
-      className="flex min-h-[84px] flex-col rounded-xl border border-border bg-card p-2.5 text-left shadow-sm backdrop-blur-xl transition-transform active:scale-[0.98]">
-      <span className="flex items-center gap-2">
-        {icon && <span className={clsx('grid size-7 shrink-0 place-items-center rounded-full [&>svg]:size-4', tint)}>{icon}</span>}
-        <span className="truncate text-[15px] font-semibold text-body">{label}</span>
+      className="flex min-h-16 w-full items-center gap-3 border-b border-border px-3.5 text-left last:border-0 active:bg-surface2">
+      {icon && <span className={clsx('grid size-10 shrink-0 place-items-center rounded-full [&>svg]:size-5', tint)}>{icon}</span>}
+      <span className="min-w-0 flex-1">
+        <span className="block truncate font-semibold text-text">{label}</span>
+        <span className="line-clamp-1 text-sm text-muted">{sub}</span>
       </span>
-      <span className={clsx('flex flex-1 items-center', secondary ? 'text-[17px] font-bold' : 'text-[22px] font-extrabold', accent ? 'text-error' : secondary ? 'text-body' : 'text-text')} data-testid="kpi-value">{value}</span>
-      <span className="line-clamp-2 text-base text-muted">{sub}</span>
+      <span className={clsx('text-xl font-bold', accent ? 'text-error' : 'text-text')} data-testid="kpi-value">{value}</span>
+      <ChevronRight className="size-5 shrink-0 text-muted" />
     </button>
   )
 }
@@ -257,30 +238,6 @@ function ControlCenter({ dash, period, showMoney }: { dash: ReturnType<typeof pa
         <p className="text-sm text-white/85">Estimated Profit <b className="text-white">{`${homeInr(dash.totalProfit)}${dash.profitPercent != null ? ` (${dash.profitPercent.toFixed(1)}%)` : ''}`}</b></p>
       )}
     </section>
-  )
-}
-
-/** New in React (no Dart widget): sales for the selected period, from GET /sales/summary (owner, admin, manager). */
-function SalesCard({ bid, period, go }: { bid: string; period: HomePeriod; go: (r: string) => void }) {
-  const range = homeApiRange(period, null)
-  const q = useQuery({
-    queryKey: ['home', bid, 'sales', range.from, range.to],
-    enabled: !!bid,
-    staleTime: 60_000,
-    retry: false,
-    queryFn: ({ signal }) => api<{ bills: number; total: number; due: number }>(bizPath(bid, '/sales/summary'), { query: { date_from: range.from, date_to: range.to }, signal }),
-  })
-  if (!q.data) return null // not allowed (staff) or not loaded: show nothing rather than an error
-  const s = q.data
-  return (
-    <button type="button" data-testid="home-sales" onClick={() => go('/sales')} className="flex min-h-16 w-full items-center gap-3 rounded-2xl border border-border bg-card px-4 py-3 text-left">
-      <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-primary-soft text-primary"><Receipt className="size-6" /></span>
-      <span className="min-w-0 flex-1">
-        <span className="block text-sm text-muted">{`Sales (${periodLabel(period)})`}</span>
-        <span className="block truncate text-xl font-extrabold text-text">{homeInr(s.total)}</span>
-      </span>
-      <span className="shrink-0 text-right text-sm text-muted">{`${s.bills} bill${s.bills === 1 ? '' : 's'}`}<br />{s.due > 0 ? <b className="text-warning">{`${homeInr(s.due)} to collect`}</b> : 'All paid'}</span>
-    </button>
   )
 }
 

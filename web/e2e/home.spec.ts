@@ -44,7 +44,7 @@ test('month dashboard matches home-overview: KPIs, totals, units, chips', async 
   await expect(page.getByTestId('home-activity')).toContainText('Recent activity (month)')
   await expect(page.getByTestId('home-activity')).toContainText('Purchase bill added')
   await expect(page.getByTestId('home-activity')).toContainText(supplier)
-  await page.getByTestId('home-alert-chips').getByRole('button', { name: 'Pending delivery · 2' }).click()
+  await page.getByTestId('kpi-Pending delivery').click()
   await expect(page).toHaveURL(/\/purchase\?filter=pending_delivery$/)
 })
 

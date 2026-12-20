@@ -5,12 +5,12 @@ import { Sheet } from '@/ui'
 /** shell_screen.dart _openQuickActions — the Dart five actions plus the AI bill scan, same order. */
 const ACTIONS = [
   { label: 'Add purchase', to: '/purchase/new', icon: ReceiptText },
-  { label: 'New sales bill', to: '/sales/new', icon: Receipt },
   { label: 'Scan a bill (AI)', to: '/purchase/scan-draft', icon: Camera },
-  { label: 'Add item', to: '/catalog/quick-add', icon: PackagePlus },
-  { label: 'Scan barcode', to: '/barcode/scan', icon: ScanBarcode },
-  { label: 'Print labels', to: '/barcode/bulk-print', icon: QrCode },
   { label: 'Stock adjustment', to: '/stock', icon: SlidersHorizontal },
+  { label: 'Scan barcode', to: '/barcode/scan', icon: ScanBarcode },
+  { label: 'Add item', to: '/catalog/quick-add', icon: PackagePlus },
+  { label: 'Print labels', to: '/barcode/bulk-print', icon: QrCode },
+  { label: 'New sales bill', to: '/sales/new', icon: Receipt },
 ]
 
 export function QuickActions({ open, onClose }: { open: boolean; onClose: () => void }) {

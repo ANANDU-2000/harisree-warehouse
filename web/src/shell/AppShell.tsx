@@ -50,12 +50,14 @@ export function AppShell({ variant }: { variant: 'owner' | 'staff' }) {
   const atHome = loc === '/home' || loc === '/staff/home'
   // The quick-add button lives on Home and Purchases only, so it never sits over rows elsewhere.
   const narrowForm = /^\/(catalog\/(item\/create|quick-add|new-category)|contacts\/supplier\/new|suppliers\/quick-create|brokers\/quick-create|settings(\/(business|backup))?$)/.test(loc)
-  const showFab = variant === 'owner' && !fullScreen && (loc === '/home' || loc === '/purchase')
 
   if (bp === 'phone') {
     // Phone: bottom nav. Owner shows 5 tabs; staff shows 4 tabs + More (staff_shell_screen.dart).
-    const bottom = variant === 'owner' ? tabs : tabs.slice(0, 4)
-    const overflow = variant === 'owner' ? OWNER_MANAGE : tabs.slice(4)
+    // Owner: Home, Stock, [+], Purchases, More. Reports/Contacts/Search live under More.
+    const pickTab = (to: string) => tabs.find((t) => t.to === to)
+    const bottom = variant === 'owner' ? ['/home', '/stock'].map(pickTab).filter(Boolean) as typeof tabs : tabs.slice(0, 4)
+    const bottomRight = variant === 'owner' ? ['/purchase'].map(pickTab).filter(Boolean) as typeof tabs : []
+    const overflow = variant === 'owner' ? [...['/reports', '/search'].map(pickTab).filter(Boolean) as typeof tabs, ...OWNER_MANAGE] : tabs.slice(4)
     // Reference pattern: top bar and tab bar only on root screens; pushed screens (details, forms) get the whole viewport and their own back header.
     const roots = new Set<string>([...tabs.map((t) => t.to), ...overflow.map((t) => t.to), '/home', '/staff/home'])
     const chrome = !fullScreen && roots.has(loc)
@@ -83,16 +85,6 @@ export function AppShell({ variant }: { variant: 'owner' | 'staff' }) {
         <main key={loc} className={clsx('page-in flex-1 px-4', chrome ? 'pt-3 pb-[calc(5rem+env(safe-area-inset-bottom))]' : 'pt-2 pb-[calc(1.5rem+env(safe-area-inset-bottom))]')}>
           <Outlet />
         </main>
-        {showFab && (
-          <button
-            type="button"
-            aria-label="New purchase"
-            onClick={() => setQuick(true)}
-            className="fixed right-4 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-20 grid size-12 place-items-center rounded-full bg-primary text-white shadow-sm active:scale-95"
-          >
-            <Plus className="size-5" strokeWidth={2} />
-          </button>
-        )}
         {chrome && (
           <nav className="fixed inset-x-0 bottom-0 z-20 flex h-[calc(4rem+env(safe-area-inset-bottom))] border-t border-border bg-card pb-[env(safe-area-inset-bottom)] backdrop-blur-xl">
             {bottom.map((t) => {
@@ -100,6 +92,21 @@ export function AppShell({ variant }: { variant: 'owner' | 'staff' }) {
               const active = isActive(loc, t.to)
               return (
                 <NavLink key={t.to} to={t.to} className={clsx('flex flex-1 flex-col items-center justify-center text-[11px] font-medium', active ? 'text-text' : 'text-text')}>
+                  <Icon className="size-[26px]" filled={active} />
+                  <span className="sr-only">{t.label}</span>
+                </NavLink>
+              )
+            })}
+            {variant === 'owner' && (
+              <button type="button" aria-label="New purchase" onClick={() => setQuick(true)} className="flex flex-1 items-center justify-center">
+                <span className="grid size-11 place-items-center rounded-xl bg-primary text-white shadow-sm active:scale-95"><Plus className="size-6" strokeWidth={2.4} /></span>
+              </button>
+            )}
+            {bottomRight.map((t) => {
+              const Icon = t.icon
+              const active = isActive(loc, t.to)
+              return (
+                <NavLink key={t.to} to={t.to} className="flex flex-1 flex-col items-center justify-center text-[11px] font-medium text-text">
                   <Icon className="size-[26px]" filled={active} />
                   <span className="sr-only">{t.label}</span>
                 </NavLink>
