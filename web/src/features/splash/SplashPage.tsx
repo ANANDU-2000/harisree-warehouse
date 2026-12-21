@@ -53,7 +53,7 @@ export default function SplashPage() {
   }
 
   return (
-    <main className="relative flex min-h-dvh items-center justify-center overflow-hidden bg-primary px-6">
+    <main className="auth-brand relative flex min-h-dvh items-center justify-center overflow-hidden bg-primary px-6">
       <img src="/brand/warehouse.webp" alt="" aria-hidden className="absolute inset-0 size-full object-cover" />
       <div className="absolute inset-0 bg-gradient-to-t from-primary-pressed via-primary/85 to-primary/60" />
       <div className="relative flex w-full max-w-[420px] animate-[fade_0.8s_ease-out] flex-col items-center text-center text-white">

@@ -11,7 +11,7 @@ export function ArtNoResults({ size = 120, className }: ArtProps) {
   return wrap(size, className, <>
     <circle cx="54" cy="44" r="26" fill="#f1f8f5" stroke="#008060" strokeWidth="3" />
     <path d="M73 63l18 18" stroke="#008060" strokeWidth="6" strokeLinecap="round" />
-    <path d="M44 38l20 12M64 38L44 50" stroke="#C9A227" strokeWidth="4" strokeLinecap="round" />
+    <path d="M44 38l20 12M64 38L44 50" stroke="#f2b33d" strokeWidth="4" strokeLinecap="round" />
   </>)
 }
 
@@ -28,7 +28,7 @@ export function ArtSuccess({ size = 120, className }: ArtProps) {
     <circle cx="60" cy="46" r="30" fill="#e3f5ec" />
     <circle cx="60" cy="46" r="22" fill="#008060" />
     <path d="M49 46l8 8 15-17" stroke="#fff" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />
-    <g stroke="#C9A227" strokeWidth="3" strokeLinecap="round"><path d="M22 20l5 5M98 20l-5 5M16 52h7M97 52h7M30 78l4-4M90 78l-4-4" /></g>
+    <g stroke="#f2b33d" strokeWidth="3" strokeLinecap="round"><path d="M22 20l5 5M98 20l-5 5M16 52h7M97 52h7M30 78l4-4M90 78l-4-4" /></g>
   </>)
 }
 
@@ -36,6 +36,6 @@ export function ArtEmptyBox({ size = 120, className }: ArtProps) {
   return wrap(size, className, <>
     <path d="M24 38l36-16 36 16v34l-36 16-36-16z" fill="#f1f8f5" stroke="#008060" strokeWidth="3" strokeLinejoin="round" />
     <path d="M24 38l36 16 36-16M60 54v34" stroke="#008060" strokeWidth="3" strokeLinejoin="round" />
-    <path d="M42 30l36 16" stroke="#C9A227" strokeWidth="4" strokeLinecap="round" />
+    <path d="M42 30l36 16" stroke="#f2b33d" strokeWidth="4" strokeLinecap="round" />
   </>)
 }

@@ -33,7 +33,7 @@ export function AuthBrandHero({ compact = false }: { compact?: boolean }) {
 /** Split layout: phone = hero over a white rounded sheet; desktop = photo left, form right. */
 export function AuthShell({ children, compact, back }: { children: ReactNode; compact?: boolean; back?: ReactNode }) {
   return (
-    <main className="min-h-dvh bg-primary desktop:grid desktop:grid-cols-2 desktop:bg-bg">
+    <main className="auth-brand min-h-dvh bg-primary desktop:grid desktop:grid-cols-2 desktop:bg-bg">
       <div className="relative">
         <AuthBrandHero compact={compact} />
         {back}

@@ -28,7 +28,7 @@ export function BrandLoader({ size = 72, label, className }: { size?: number; la
           <rect x="47" y="44" width="6" height="6" rx="1" fill="#fff" fillOpacity=".4" />
         </g>
         <g className="bl-box bl-b3">
-          <rect x="24" y="25" width="24" height="18" rx="3" fill="#C9A227" />
+          <rect x="24" y="25" width="24" height="18" rx="3" fill="#f2b33d" />
           <path d="M24 31h24" stroke="#fff" strokeOpacity=".5" strokeWidth="1.5" />
           <rect x="33" y="25" width="6" height="6" rx="1" fill="#fff" fillOpacity=".5" />
         </g>
