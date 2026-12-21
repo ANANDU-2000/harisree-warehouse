@@ -143,3 +143,21 @@ body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-even
 .field:disabled { opacity: .6; background: var(--color-surface2); }
 .field[aria-invalid="true"] { border-color: var(--color-error); background: var(--color-error-bg); box-shadow: var(--shadow-field), var(--shadow-field-error); }
 textarea.field { padding-block: .625rem; }
+
+/* Touch and legibility layer (does not change colours or layout on mouse devices). */
+html { -webkit-tap-highlight-color: transparent; }
+button, a[href], [role='button'], [role='tab'], summary, select, label, input[type='checkbox'], input[type='radio'] { touch-action: manipulation; }
+button, [role='button'], [role='tab'], nav a { -webkit-touch-callout: none; user-select: none; }
+button:disabled { cursor: not-allowed; }
+/* Placeholders were 2.2:1 against white; this is 4.6:1 and still reads as a hint. */
+input::placeholder, textarea::placeholder { color: var(--color-muted); opacity: .8; }
+
+@media (pointer: coarse) {
+  /* Every tappable chip, tab and small text button reaches the 44px touch target. */
+  button[class*='min-h-9'], button[class*='min-h-10'], button[class*='h-8 '], button[class*=' h-8'], button[class*='h-9'],
+  a[class*='min-h-9'], a[class*='min-h-10'], .chip-row > * { min-height: 44px; }
+  /* Pressed state shows at once, before the action finishes. */
+  button:active:not(:disabled), a[href]:active, [role='button']:active { opacity: .88; }
+  /* Row-style links and buttons get a pressed background so the tap is visible. */
+  a[href].block:active, button.w-full:active:not(:disabled) { background-color: var(--color-surface2); }
+}

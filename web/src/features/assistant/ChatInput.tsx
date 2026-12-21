@@ -80,7 +80,7 @@ export function ChatInput(p: {
           placeholder="Ask Harisree AI anything..."
           aria-label="Message"
           style={{ outline: 'none' }}
-          className="block max-h-40 min-h-10 w-full resize-none bg-transparent px-1 py-2 text-base text-text placeholder:text-disabled focus:outline-none"
+          className="block max-h-40 min-h-10 w-full resize-none bg-transparent px-1 py-2 text-base text-text placeholder:text-muted focus:outline-none"
         />
         <div className="flex items-center gap-1 pt-1">
           <AttachmentMenu disabled={false} onQuick={p.onQuick} />
@@ -129,7 +129,7 @@ export function ChatInput(p: {
           placeholder="Ask Harisree AI anything..."
           aria-label="Message"
           style={{ outline: 'none' }} // the rounded box shows the focus ring; the global square outline would sit inside it
-          className="block max-h-40 min-h-11 min-w-0 flex-1 resize-none bg-transparent px-1 py-2.5 text-base text-text placeholder:text-sm placeholder:text-disabled focus:outline-none"
+          className="block max-h-40 min-h-11 min-w-0 flex-1 resize-none bg-transparent px-1 py-2.5 text-base text-text placeholder:text-sm placeholder:text-muted focus:outline-none"
         />
       )}
       {p.recording ? (
