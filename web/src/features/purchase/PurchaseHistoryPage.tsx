@@ -350,7 +350,7 @@ export default function PurchaseHistoryPage() {
           <FilterChip selected={f.undeliveredSort} onClick={() => f.set({ undeliveredSort: !f.undeliveredSort })} icon={Truck}>Longest wait</FilterChip>
         </div>
         {(f.secondary !== null || hasAdv) && (
-          <div className="flex flex-wrap gap-1.5 py-1">
+          <div className="chip-row py-1">
             {f.secondary !== null && <ActionChip onClick={() => selectPrimary('all')}>Status: {f.secondary} · Clear</ActionChip>}
             {hasAdv && <ActionChip onClick={f.clearAdvanced}>Clear advanced filters</ActionChip>}
           </div>

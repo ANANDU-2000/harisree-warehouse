@@ -14,7 +14,7 @@ interface FieldShellProps {
 function FieldShell({ label, error, hint, required, id, children }: FieldShellProps) {
   return (
     <div className="flex flex-col gap-1.5">
-      <label htmlFor={id} className="truncate px-0.5 text-[13px] font-semibold text-body">
+      <label htmlFor={id} className="truncate px-0.5 text-[13px] font-bold text-text">
         {label}
         {required && <span className="text-error"> *</span>}
       </label>
@@ -24,17 +24,14 @@ function FieldShell({ label, error, hint, required, id, children }: FieldShellPr
           {error}
         </p>
       ) : hint ? (
-        <p className="px-0.5 text-sm text-muted">{hint}</p>
+        <p className="px-0.5 text-[13px] text-muted">{hint}</p>
       ) : null}
     </div>
   )
 }
 
-const control = (error?: string) =>
-  clsx(
-    'min-h-12 w-full rounded-xl border border-transparent bg-surface2 px-4 text-base font-medium text-text placeholder:text-disabled focus:border-primary focus:bg-card focus:ring-2 focus:ring-primary/20 focus:outline-none disabled:opacity-60',
-    error && 'border-error bg-card ring-2 ring-error/15',
-  )
+// Visual rules live in styles.css (.field); the error look follows aria-invalid.
+const control = () => 'field'
 
 type Common = { label: string; error?: string; hint?: string; suffix?: ReactNode }
 
@@ -51,7 +48,7 @@ export const Input = forwardRef<HTMLInputElement, Common & InputHTMLAttributes<H
         required={required}
         aria-invalid={!!error || undefined}
         aria-describedby={error ? `${fid}-err` : undefined}
-        className={clsx(control(error), suffix ? 'pr-14' : undefined, className)}
+        className={clsx(control(), suffix ? 'pr-14' : undefined, className)}
         {...rest}
       />
   )
@@ -77,7 +74,7 @@ export const Select = forwardRef<
   const fid = id ?? auto
   return (
     <FieldShell label={label} error={error} hint={hint} required={required} id={fid}>
-      <select ref={ref} id={fid} required={required} aria-invalid={!!error || undefined} className={clsx(control(error), className)} {...rest}>
+      <select ref={ref} id={fid} required={required} aria-invalid={!!error || undefined} className={clsx(control(), className)} {...rest}>
         {placeholder !== undefined && <option value="">{placeholder}</option>}
         {options.map((o) => (
           <option key={o.value} value={o.value}>
@@ -97,7 +94,7 @@ export const Textarea = forwardRef<HTMLTextAreaElement, Common & TextareaHTMLAtt
   const fid = id ?? auto
   return (
     <FieldShell label={label} error={error} hint={hint} required={required} id={fid}>
-      <textarea ref={ref} id={fid} required={required} aria-invalid={!!error || undefined} className={clsx(control(error), 'py-2', className)} {...rest} />
+      <textarea ref={ref} id={fid} required={required} aria-invalid={!!error || undefined} className={clsx(control(), 'py-2', className)} {...rest} />
     </FieldShell>
   )
 })

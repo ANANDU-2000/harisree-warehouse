@@ -46,10 +46,10 @@ export function PeriodFilterRow({ sticky = true }: { sticky?: boolean }) {
   const [open, setOpen] = useState(false)
   return (
     <>
-      <div role="group" aria-label="Period" className={clsx('chip-row bg-bg py-2', sticky && 'sticky top-14 z-10 md:top-0')}>
+      <div role="group" aria-label="Period" className={clsx('chip-row bg-bg py-1', sticky && 'sticky top-14 z-10 md:top-0')}>
         {HOME_PERIODS.map(([k, label]) => (
           <button key={k} type="button" aria-pressed={period === k} onClick={() => (k === 'custom' ? setOpen(true) : set(k))}
-            className={clsx('h-9 rounded-lg px-3.5 text-sm font-semibold active:scale-[0.96]', period === k ? 'bg-text text-white' : 'bg-surface2 text-text')}>
+            className={clsx('h-8 rounded-lg px-3 text-[13px] font-semibold active:scale-[0.96]', period === k ? 'bg-text text-white' : 'bg-surface2 text-text')}>
             {k === 'custom' && period === 'custom' && custom ? `${ymd(custom.start)} – ${ymd(custom.endInclusive)}` : label}
           </button>
         ))}

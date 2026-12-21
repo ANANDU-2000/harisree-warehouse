@@ -60,7 +60,7 @@ function Entity({ kind }: { kind: 'supplier' | 'broker' }) {
       {kind === 'supplier' && s(sup.broker_id) && (
         <Link to={`/broker/${s(sup.broker_id)}`} className="mb-3 block"><Card className="p-3.5 font-semibold">Linked broker →</Card></Link>
       )}
-      <div className="mb-3 flex flex-wrap gap-1.5" role="group" aria-label="Date range">
+      <div className="chip-row mb-3" role="group" aria-label="Date range">
         {LEDGER_DATE_CHIPS.filter((c) => c !== 'Custom').map((c) => <Chip key={c} selected={chip === c} onClick={() => setChip(c)}>{c}</Chip>)}
       </div>
       <Card className="mb-3 flex flex-wrap gap-3 p-3.5" data-testid="entity-stats">

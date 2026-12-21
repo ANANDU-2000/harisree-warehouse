@@ -62,7 +62,7 @@ test('full page merges purchases, delivery commit and stock correction from the 
 test('period change refetches; empty state; home card shows the same feed', async ({ page }) => {
   await open(page, '/home')
   const card = page.getByTestId('home-activity')
-  await expect(card).toContainText('3 events in period')
+  await expect(card.getByTestId('activity-row')).toHaveCount(3)
   await expect(card.getByTestId('activity-row').first()).toContainText('Stock corrected')
   await card.getByRole('button', { name: 'View all' }).click()
   await expect(page).toHaveURL(/\/home\/activity$/)

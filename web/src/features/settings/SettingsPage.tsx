@@ -7,7 +7,7 @@ import { Link, useNavigate } from 'react-router'
 import { useIsStaff, useSession } from '@/auth/session'
 import { feedback, isMuted, setMuted, setSoundLevel, setVibrate, soundLevel, vibrateOn, type SoundLevel } from '@/lib/feedback'
 import { currentPushEndpoint, disablePush, enablePush, pushSupported } from '@/lib/push'
-import { Button, Card, PageHeader, confirm, toast } from '@/ui'
+import { Button, Card, PageHeader, confirm, toast, play, setSoundOn, soundOn } from '@/ui'
 import { BackBtn } from '@/features/contacts/BackBtn'
 
 const CATS = ['Account', 'Business', 'Notifications', 'Workspace', 'Data', 'System', 'Troubleshooting'] as const
@@ -58,6 +58,7 @@ export default function SettingsPage() {
     case 'Account':
       body = (
         <Group title="Session">
+          <label className="flex min-h-12 items-center gap-3 border-b border-border px-3.5"><input type="checkbox" className="size-5 shrink-0" data-testid="ui-sound-toggle" defaultChecked={soundOn()} onChange={(e) => { setSoundOn(e.target.checked); if (e.target.checked) play('success') }} /><span className="font-semibold">Sound</span></label>
           <div className="p-3.5"><div className="font-semibold">Signed in</div><div className="text-body">{business?.name ?? 'No business selected'}{profile?.email ? ` · ${profile.email}` : ''}</div></div>
           <div className="p-3.5 pt-0"><Button variant="secondary" className="!text-error" onClick={async () => { if (await confirm({ title: 'Sign out?', message: 'You will need to sign in again.', confirmLabel: 'Sign out', danger: true })) { await signOut(); nav('/login') } }}>Sign out</Button></div>
         </Group>)

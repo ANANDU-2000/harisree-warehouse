@@ -1,12 +1,13 @@
 import { clsx } from 'clsx'
 import { ArrowLeft } from '@/ui/icons'
 import { useLocation, useNavigate } from 'react-router'
+import { play } from './sound'
 import { ArtEmptyBox, ArtNoResults } from './Art'
 import { Illustration, type ArtKind } from './Illustrations'
 import type { HTMLAttributes, ReactNode } from 'react'
 
 export function Card({ className, ...rest }: HTMLAttributes<HTMLDivElement>) {
-  return <div className={clsx('rounded-2xl border border-border/70 bg-card p-3.5 card-soft desktop:p-4', className)} {...rest} />
+  return <div className={clsx('glass rounded-2xl p-3.5 desktop:p-4', className)} {...rest} />
 }
 
 export function Chip({ selected, onClick, children }: { selected?: boolean; onClick?: () => void; children: ReactNode }) {
@@ -14,10 +15,10 @@ export function Chip({ selected, onClick, children }: { selected?: boolean; onCl
     <button
       type="button"
       aria-pressed={selected}
-      onClick={onClick}
+      onClick={() => { play('tap'); onClick?.() }}
       className={clsx(
-        'min-h-9 rounded-lg px-3.5 text-sm font-semibold whitespace-nowrap transition active:scale-[0.96]',
-        selected ? 'bg-text text-white' : 'bg-surface2 text-text hover:bg-border',
+        'min-h-9 rounded-lg border-[1.5px] px-3.5 text-sm font-semibold whitespace-nowrap transition active:scale-[0.96] active:shadow-[inset_0_2px_3px_rgba(0,0,0,.15)]',
+        selected ? 'border-text bg-text text-white' : 'border-field-border bg-glass-solid text-text hover:bg-surface2',
       )}
     >
       {children}
@@ -110,7 +111,7 @@ export function PageHeader({ title, subtitle, actions, back }: { title: string; 
 /** Form group: titled card, fields stacked with a 12px gap. Use <FieldPair> for two short fields side by side. */
 export function FormSection({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="flex flex-col gap-3.5 rounded-2xl bg-card py-1 tablet:border tablet:border-border tablet:p-4">
+    <section className="flex flex-col gap-3.5 rounded-2xl py-1 tablet:glass tablet:p-4">
       <h2 className="text-[13px] font-bold tracking-wide text-muted uppercase">{title}</h2>
       {children}
     </section>
@@ -122,7 +123,7 @@ export function FieldPair({ children }: { children: ReactNode }) {
 /** Save bar: pinned above the phone bottom nav, at the viewport bottom on larger screens. */
 export function StickyActions({ children }: { children: ReactNode }) {
   return (
-    <div className="sticky bottom-[var(--nav-h,0px)] z-10 -mx-4 flex gap-2 border-t border-border bg-card px-4 py-3 tablet:bottom-0 tablet:mx-0 tablet:rounded-xl tablet:border">
+    <div className="sticky bottom-[var(--nav-h,0px)] z-10 -mx-4 flex gap-2 glass glass-blur border-x-0 border-b-0 px-4 py-3 tablet:bottom-0 tablet:mx-0 tablet:rounded-xl tablet:border">
       {children}
     </div>
   )

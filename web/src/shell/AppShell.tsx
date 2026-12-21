@@ -1,17 +1,18 @@
 import { clsx } from 'clsx'
 import { LogOut, MoreHorizontal, Plus } from '@/ui/icons'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import { useAlertWatcher } from '@/realtime/useAlertWatcher'
 import { useRealtime } from '@/realtime/useRealtime'
-import { roleLabel } from '@/auth/permissions'
 import { useSession } from '@/auth/session'
 import { OfflineBanner, UpdateBanner, Sheet, TopProgress, useBreakpoint } from '@/ui'
-import { OWNER_MANAGE, OWNER_TABS, STAFF_TABS, type NavItem } from './nav'
-import { BellLink, isActive, useUnread } from './parts'
+import { OWNER_MAIN, OWNER_MANAGE, OWNER_TABS, STAFF_TABS, type NavItem } from './nav'
+import { isActive, useUnread } from './parts'
 import { QuickActions } from './QuickActions'
 import { Sidebar, useSidebar } from './Sidebar'
 import { TopBar } from './TopBar'
+import { hasHistory, parentPath, usePageH1 } from './titleHooks'
+import './shell.css'
 
 function MoreLink({ item }: { item: NavItem }) {
   const loc = useLocation().pathname
@@ -31,13 +32,16 @@ export function AppShell({ variant }: { variant: 'owner' | 'staff' }) {
   const bp = useBreakpoint()
   const loc = useLocation().pathname
   const nav = useNavigate()
-  const { business, profile, signOut } = useSession()
+  const { business, signOut } = useSession()
   const [more, setMore] = useState(false)
   const [quick, setQuick] = useState(false)
   const side = useSidebar()
+  const contentRef = useRef<HTMLElement | null>(null)
+  const h1 = usePageH1(contentRef, loc)
   const tabs = variant === 'owner' ? OWNER_TABS : STAFF_TABS
   const title = business?.branding_title || business?.name || 'Harisree Warehouse'
-  const role = business ? roleLabel(business.role, profile?.is_super_admin) : ''
+  const homePath = variant === 'owner' ? '/home' : '/staff/home'
+  const goBack = () => (hasHistory() ? nav(-1) : nav(parentPath(loc, homePath), { replace: true }))
 
   const logout = () => {
     signOut()
@@ -61,36 +65,31 @@ export function AppShell({ variant }: { variant: 'owner' | 'staff' }) {
     const roots = new Set<string>([...tabs.map((t) => t.to), ...overflow.map((t) => t.to), '/home', '/staff/home'])
     const chrome = !fullScreen && roots.has(loc)
     const rootLabel = [...tabs, ...overflow].find((t) => isActive(loc, t.to))?.label
+    const barTitle = atHome ? title : (h1 || rootLabel || title)
     return (
-      <div className="flex min-h-dvh flex-col" style={{ ['--nav-h' as string]: chrome ? 'calc(4rem + env(safe-area-inset-bottom))' : 'env(safe-area-inset-bottom)' }}>
+      <div className="flex min-h-dvh flex-col" style={{ ['--nav-h' as string]: chrome ? 'calc(3.5rem + env(safe-area-inset-bottom))' : 'env(safe-area-inset-bottom)' }}>
         <TopProgress />
-        {chrome && <header className="sticky top-0 z-20 flex h-[52px] items-center gap-1 border-b border-border bg-card pr-2 pl-4">
-          <div className="min-w-0 flex-1 leading-tight">
-            <p className="truncate text-[20px] font-bold">{atHome ? title : (rootLabel ?? title)}</p>
-            {atHome && <p className="text-[11px] text-muted">{role}</p>}
-          </div>
-          <BellLink count={unread} />
-        </header>}
+        {chrome && <TopBar phone owner={variant === 'owner'} title={barTitle} unread={unread} />}
         <OfflineBanner />
         <UpdateBanner />
-        <main key={loc} className={clsx('page-in flex-1 px-4', chrome ? 'pt-3 pb-[calc(5rem+env(safe-area-inset-bottom))]' : 'pt-2 pb-[calc(1.5rem+env(safe-area-inset-bottom))]')}>
+        <main key={loc} ref={contentRef} data-chrome={fullScreen ? 'none' : chrome ? 'root' : 'push'} className={clsx('shell-main page-in flex-1 px-4', chrome ? 'pt-2 pb-[calc(4.5rem+env(safe-area-inset-bottom))]' : 'pt-2 pb-[calc(1.5rem+env(safe-area-inset-bottom))]')}>
           <Outlet />
         </main>
         {chrome && (
-          <nav className="fixed inset-x-0 bottom-0 z-20 flex h-[calc(4rem+env(safe-area-inset-bottom))] border-t border-border bg-card pb-[env(safe-area-inset-bottom)] backdrop-blur-xl">
+          <nav className="fixed inset-x-0 bottom-0 z-20 flex h-[calc(3.5rem+env(safe-area-inset-bottom))] border-t border-border bg-card pb-[env(safe-area-inset-bottom)] backdrop-blur-xl">
             {bottom.map((t) => {
               const Icon = t.icon
               const active = isActive(loc, t.to)
               return (
                 <NavLink key={t.to} to={t.to} className={clsx('flex flex-1 flex-col items-center justify-center text-[11px] font-medium', active ? 'text-text' : 'text-text')}>
-                  <Icon className="size-[26px]" filled={active} />
+                  <Icon className="size-6" filled={active} />
                   <span className="sr-only">{t.label}</span>
                 </NavLink>
               )
             })}
             {variant === 'owner' && (
               <button type="button" aria-label="New purchase" onClick={() => setQuick(true)} className="flex flex-1 items-center justify-center">
-                <span className="grid size-11 place-items-center rounded-xl bg-primary text-white shadow-sm active:scale-95"><Plus className="size-6" strokeWidth={2.4} /></span>
+                <span className="grid size-10 place-items-center rounded-xl bg-primary text-white active:scale-95"><Plus className="size-5" strokeWidth={2.4} /></span>
               </button>
             )}
             {bottomRight.map((t) => {
@@ -98,13 +97,13 @@ export function AppShell({ variant }: { variant: 'owner' | 'staff' }) {
               const active = isActive(loc, t.to)
               return (
                 <NavLink key={t.to} to={t.to} className="flex flex-1 flex-col items-center justify-center text-[11px] font-medium text-text">
-                  <Icon className="size-[26px]" filled={active} />
+                  <Icon className="size-6" filled={active} />
                   <span className="sr-only">{t.label}</span>
                 </NavLink>
               )
             })}
             <button type="button" onClick={() => setMore(true)} className="flex flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-medium text-text">
-              <MoreHorizontal className="size-[26px]" strokeWidth={2} />
+              <MoreHorizontal className="size-6" strokeWidth={2} />
               <span className="sr-only">More</span>
             </button>
           </nav>
@@ -125,15 +124,18 @@ export function AppShell({ variant }: { variant: 'owner' | 'staff' }) {
   }
 
   // Tablet/desktop: collapsible sidebar + 56px top bar.
+  const deskRoots = [...tabs, ...OWNER_MANAGE, ...OWNER_MAIN]
+  const deskLabel = deskRoots.find((t) => isActive(loc, t.to))?.label
+  const isRoot = atHome || deskRoots.some((t) => t.to === loc)
   return (
     <div className="flex min-h-dvh">
       <Sidebar variant={variant} expanded={side.expanded} onToggle={side.toggle} onSignOut={logout} />
       <main className="flex min-w-0 flex-1 flex-col">
-        <TopBar title={title} role={role} unread={unread} onNew={variant === 'owner' ? () => setQuick(true) : undefined} />
+        <TopBar title={atHome ? title : (h1 || deskLabel || title)} unread={unread} onBack={isRoot || /^\/purchase\/(new|[^/]+\/edit)/.test(loc) ? undefined : goBack} onNew={variant === 'owner' ? () => setQuick(true) : undefined} />
         <TopProgress />
         <OfflineBanner />
         <UpdateBanner />
-        <div key={loc} className={clsx('page-in w-full flex-1 px-6 py-5', narrowForm ? 'max-w-[760px]' : 'mx-auto max-w-[1440px]')}>
+        <div key={loc} ref={contentRef as React.RefObject<HTMLDivElement>} data-chrome="desk" className={clsx('shell-main page-in w-full flex-1 px-6 py-4', narrowForm ? 'max-w-[880px]' : 'max-w-[1400px]')}>
           <Outlet />
         </div>
       </main>

@@ -67,25 +67,25 @@ export default function ReportsPage() {
     downloadBlob(new Blob([csv], { type: 'text/csv' }), `report_${tab}_${range.from}_${range.to}.csv`)
   }
   return (
-    <div data-testid="reports-page">
+    <div data-testid="reports-page" className="min-w-0 max-w-full overflow-x-hidden">
       <PageHeader title="Reports" actions={<Button small variant="secondary" icon={<Download size={16} />} onClick={exportCsv}>Export CSV</Button>} />
-      <div className="chip-row mb-2" role="group">{PERIODS.map(([k, l]) => <Chip key={k} selected={!custom && p === k} onClick={() => set({ period: k, from: null, to: null })}>{l}</Chip>)}</div>
-      <div className="mb-3 grid grid-cols-2 items-end gap-2"><Input label="From" type="date" value={range.from} onChange={(e) => e.target.value && set({ from: e.target.value, to: range.to })} /><Input label="To" type="date" value={range.to} onChange={(e) => e.target.value && set({ from: range.from, to: e.target.value })} /></div>
-      <div className="chip-row mb-3" role="group">{TABS.map(([k, l]) => <Chip key={k} selected={tab === k} onClick={() => set({ tab: k })}>{l}</Chip>)}</div>
-      {tab !== 'overview' && <div className="mb-3 flex items-end gap-2"><div className="flex-1"><Input label="Search" value={text} onChange={(e) => setText(e.target.value)} /></div><Button variant="secondary" icon={<SlidersHorizontal size={16} />} onClick={() => setSheet(true)}>Filters{activeFilterCount(filters) ? ` (${activeFilterCount(filters)})` : ''}</Button></div>}
+      <div className="chip-row mb-1.5" role="group" aria-label="Period">{PERIODS.map(([k, l]) => <Chip key={k} selected={!custom && p === k} onClick={() => set({ period: k, from: null, to: null })}>{l}</Chip>)}</div>
+      <div className="mb-2 grid grid-cols-2 items-end gap-2"><Input label="From" type="date" value={range.from} onChange={(e) => e.target.value && set({ from: e.target.value, to: range.to })} /><Input label="To" type="date" value={range.to} onChange={(e) => e.target.value && set({ from: range.from, to: e.target.value })} /></div>
+      <div className="chip-row mb-2" role="group" aria-label="Report">{TABS.map(([k, l]) => <Chip key={k} selected={tab === k} onClick={() => set({ tab: k })}>{l}</Chip>)}</div>
+      {tab !== 'overview' && <div className="mb-2 flex items-end gap-2"><div className="min-w-0 flex-1"><Input label="Search" value={text} onChange={(e) => setText(e.target.value)} /></div><Button variant="secondary" icon={<SlidersHorizontal size={16} />} onClick={() => setSheet(true)}>Filters{activeFilterCount(filters) ? ` (${activeFilterCount(filters)})` : ''}</Button></div>}
       {sheet && <ReportsFilterSheet open key={fkey} onClose={() => setSheet(false)} value={filters} onApply={setFilters} tab={tab} />}
       {active.isLoading ? <SkeletonList rows={5} /> : active.isError ? <ErrorState message="Could not load report data" onRetry={() => void active.refetch()} />
         : tab === 'overview' ? (
           n(sm?.deals) === 0 ? <EmptyState title="No purchases in this period." message="Pick another period to see totals." />
-            : <div className="space-y-3">
-              <div className="grid grid-cols-2 gap-2" data-testid="report-kpis">
+            : <div className="space-y-2">
+              <div className="grid grid-cols-2 gap-2 md:grid-cols-4" data-testid="report-kpis">
                 <Kpi label="Spend" value={formatMoney(n(sm?.total_purchase))} /><Kpi label="Bills" value={String(n(sm?.deals))} />
                 <Kpi label="Total qty" value={String(n(sm?.total_qty))} /><Kpi label="Avg cost" value={formatMoney(n(sm?.avg_cost))} />
               </div>
               <BarCard title="Daily spend" testId="chart-daily" data={(daily.data ?? []).map((d) => ({ label: s(d.d).slice(5), value: Math.abs(n(d.profit)) }))} />
               <BarCard title="Top items" testId="chart-items" data={(topItems.data ?? []).slice(0, 6).map((r) => ({ label: s(r.item_name), value: n(r.total_purchase) }))} />
-              <Card className="p-3"><p className="mb-1 font-extrabold">Units</p><p className="text-body">Bags {n((sm?.unit_totals as Obj)?.total_bags)} · Boxes {n((sm?.unit_totals as Obj)?.total_boxes)} · Tins {n((sm?.unit_totals as Obj)?.total_tins)} · Kg {n((sm?.unit_totals as Obj)?.total_kg)}</p></Card>
-              {(daily.data ?? []).length > 0 && <Card className="p-3"><p className="mb-1 font-extrabold">Daily</p><ul className="space-y-1">{(daily.data ?? []).map((d) => <li key={s(d.d)} className="flex justify-between"><span>{formatDate(s(d.d))}</span><b>{formatMoney(n(d.profit))}</b></li>)}</ul></Card>}
+              <Card className="p-2.5"><p className="mb-0.5 text-[13px] font-semibold">Units</p><p className="text-sm text-body">Bags {n((sm?.unit_totals as Obj)?.total_bags)} · Boxes {n((sm?.unit_totals as Obj)?.total_boxes)} · Tins {n((sm?.unit_totals as Obj)?.total_tins)} · Kg {n((sm?.unit_totals as Obj)?.total_kg)}</p></Card>
+              {(daily.data ?? []).length > 0 && <Card className="p-2.5"><p className="mb-0.5 text-[13px] font-semibold">Daily</p><ul className="divide-y divide-border text-sm">{(daily.data ?? []).map((d) => <li key={s(d.d)} className="flex justify-between py-1.5"><span>{formatDate(s(d.d))}</span><b>{formatMoney(n(d.profit))}</b></li>)}</ul></Card>}
             </div>)
         : tab === 'items' ? <List rows={itemRows.filter((r) => match(r.item_name))} empty="No items in this period." render={(r) => ({ id: s(r.catalog_item_id), title: s(r.item_name), sub: `${n(r.total_qty)} ${s(r.unit)} · ${n(r.purchase_count)} bills`, amount: n(r.total_purchase), to: `/reports/item/${s(r.catalog_item_id)}` })} nav={nav} />
         : tab === 'suppliers' ? <List rows={supRows.filter((r) => match(r.supplier_name))} empty="No suppliers in this period." render={(r) => ({ id: s(r.supplier_id), title: s(r.supplier_name), sub: `${n(r.deals)} bills · qty ${n(r.total_qty)}`, amount: n(r.total_purchase), to: `/supplier/${s(r.supplier_id)}/ledger` })} nav={nav} />
@@ -94,10 +94,10 @@ export default function ReportsPage() {
     </div>
   )
 }
-const Kpi = ({ label, value }: { label: string; value: string }) => <Card className="p-3"><p className="text-xs font-bold text-muted">{label}</p><p className="text-xl font-extrabold">{value}</p></Card>
+const Kpi = ({ label, value }: { label: string; value: string }) => <Card className="min-w-0 p-2.5"><p className="text-[11px] font-semibold text-muted">{label}</p><p className="truncate text-base font-bold">{value}</p></Card>
 function List({ rows, empty, render, nav }: { rows: Obj[]; empty: string; render: (r: Obj) => { id: string; title: string; sub: string; amount: number; to: string }; nav: (to: string) => void }) {
   if (!rows.length) return <EmptyState title={empty} message="" />
-  return <ul className="space-y-2" data-testid="report-rows">{rows.map((r) => { const v = render(r); return <li key={v.id}><button className="block w-full text-left" onClick={() => nav(v.to)}><Card className="flex items-center gap-2 p-3"><span className="flex-1"><span className="block font-extrabold">{v.title}</span><span className="text-body">{v.sub}</span></span><b>{formatMoney(v.amount)}</b></Card></button></li> })}</ul>
+  return <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card" data-testid="report-rows">{rows.map((r) => { const v = render(r); return <li key={v.id}><button className="flex min-h-12 w-full items-center gap-2 px-3 py-1.5 text-left active:bg-surface2" onClick={() => nav(v.to)}><span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{v.title}</span><span className="block truncate text-xs text-muted">{v.sub}</span></span><b className="shrink-0 text-sm">{formatMoney(v.amount)}</b></button></li> })}</ul>
 }
 
 export function ReportItemPage() {
@@ -111,10 +111,10 @@ export function ReportItemPage() {
       <PageHeader title={s(q.data?.item_name) || 'Item report'} back />
       {q.isLoading ? <SkeletonList rows={4} /> : q.isError ? <ErrorState message="Could not load item report" onRetry={() => void q.refetch()} /> : (
         <div className="space-y-3">
-          <div className="grid grid-cols-2 gap-2"><Kpi label="Total purchase" value={formatMoney(n(sm.total_purchase))} /><Kpi label="Total qty" value={String(n(sm.total_qty))} /><Kpi label="Bills" value={String(n(sm.purchase_count))} /><Kpi label="Avg rate" value={formatMoney(n(sm.rate_avg))} /></div>
+          <div className="grid grid-cols-2 gap-2 md:grid-cols-4"><Kpi label="Total purchase" value={formatMoney(n(sm.total_purchase))} /><Kpi label="Total qty" value={String(n(sm.total_qty))} /><Kpi label="Bills" value={String(n(sm.purchase_count))} /><Kpi label="Avg rate" value={formatMoney(n(sm.rate_avg))} /></div>
           <Button variant="secondary" onClick={() => nav(`/catalog/item/${catalogItemId}`)}>Open item</Button>
           <h2 className="font-extrabold">Purchases</h2>
-          {lines.length === 0 ? <EmptyState title="No purchases in this period." message="" /> : <ul className="space-y-2">{lines.map((l) => <li key={s(l.purchase_id)}><button className="block w-full text-left" onClick={() => nav(`/reports/purchase/${s(l.purchase_id)}`)}><Card className="flex items-center gap-2 p-3"><span className="flex-1"><span className="block font-bold">{s(l.human_id)}</span><span className="text-body">{formatDate(s(l.purchase_date))} · {n(l.qty)} {s(l.unit)} @ {formatMoney(n(l.rate))} · {s(l.supplier_name)}</span></span><b>{formatMoney(n(l.line_amount))}</b></Card></button></li>)}</ul>}
+          {lines.length === 0 ? <EmptyState title="No purchases in this period." message="" /> : <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">{lines.map((l) => <li key={s(l.purchase_id)}><button className="flex min-h-12 w-full items-center gap-2 px-3 py-1.5 text-left active:bg-surface2" onClick={() => nav(`/reports/purchase/${s(l.purchase_id)}`)}><span className="min-w-0 flex-1"><span className="block text-sm font-semibold">{s(l.human_id)}</span><span className="block text-xs text-muted">{formatDate(s(l.purchase_date))} · {n(l.qty)} {s(l.unit)} @ {formatMoney(n(l.rate))} · {s(l.supplier_name)}</span></span><b className="shrink-0 text-sm">{formatMoney(n(l.line_amount))}</b></button></li>)}</ul>}
         </div>)}
     </div>
   )

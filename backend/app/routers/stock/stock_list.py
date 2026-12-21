@@ -25,6 +25,7 @@ from app.services.stock_inventory import (
     catalog_stock_qty,
     compute_inventory_summary,
     compute_stock_alerts_summary,
+    hand_stocked_item_ids,
     movement_delivered_qty_map,
     stock_status,
 )
@@ -884,6 +885,7 @@ async def _fetch_low_stock_candidates(
         include_period = True
 
     merged: dict[uuid.UUID, StockListItemOut] = {}
+    hand_stocked: set[uuid.UUID] | None = None
     total_seen = 0
     seen = 0
     for page in range(1, max_pages + 1):
@@ -909,8 +911,10 @@ async def _fetch_low_stock_candidates(
         )
         total_seen = out.total
         seen += len(out.items)
+        if hand_stocked is None:
+            hand_stocked = await hand_stocked_item_ids(db, business_id)
         for it in out.items:
-            if is_never_stocked(it):
+            if is_never_stocked(it) and it.id not in hand_stocked:
                 continue  # not counted yet; never an attention/out item
             merged[it.id] = it
         # Stop once the last page of candidates has been read.

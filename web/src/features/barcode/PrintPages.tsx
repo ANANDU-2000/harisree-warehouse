@@ -85,7 +85,7 @@ export function BulkPrintPage() {
     <div data-testid="bulk-print-page" className="pb-28">
       <PageHeader title="Bulk print labels" />
       <Input label="Search items" value={text} onChange={(e) => setText(e.target.value)} />
-      <div className="my-2 flex flex-wrap items-center gap-2"><Chip selected={layout === 'sheet'} onClick={() => setLayout('sheet')}>A4 sheet</Chip><Chip selected={layout === 'roll'} onClick={() => setLayout('roll')}>Roll</Chip><Button small variant="ghost" onClick={selectAll}>Select all shown</Button><Button small variant="ghost" onClick={() => setSel({})}>Clear</Button><span className="font-bold" data-testid="bulk-count">{count} selected</span></div>
+      <div className="chip-row my-2 items-center"><Chip selected={layout === 'sheet'} onClick={() => setLayout('sheet')}>A4 sheet</Chip><Chip selected={layout === 'roll'} onClick={() => setLayout('roll')}>Roll</Chip><Button small variant="ghost" onClick={selectAll}>Select all shown</Button><Button small variant="ghost" onClick={() => setSel({})}>Clear</Button><span className="font-bold" data-testid="bulk-count">{count} selected</span></div>
       <Options size={size} setSize={setSize} mode={mode} setMode={setMode} copies={copies} setCopies={setCopies} />
       {list.isLoading ? <SkeletonList rows={6} /> : list.isError ? <ErrorState message="Could not load items" onRetry={() => void list.refetch()} />
         : <ul className="my-3 space-y-1">{rows.map((r) => { const id = s(r.id); return (

@@ -99,7 +99,7 @@ export default function SearchPage() {
       ...(staff ? [] : [['suppliers', `Suppliers (${counts.suppliers})`], ['brokers', `Brokers (${counts.brokers})`], ['contacts', `Contacts (${counts.contacts})`]] as [string, string][])]
     body = (
       <div data-testid="search-results">
-        <div className="mb-3 flex flex-wrap gap-1.5">{sections.map(([k, l]) => <Chip key={k} selected={section === k} onClick={() => setSection(k)}>{l}</Chip>)}</div>
+        <div className="chip-row mb-3">{sections.map(([k, l]) => <Chip key={k} selected={section === k} onClick={() => setSection(k)}>{l}</Chip>)}</div>
         {show('types') && types.length > 0 && (
           <Section title="Catalog types">{types.map((t, i) => (
             <Link key={i} to={s(t.id) && s(t.category_id) ? `/catalog/category/${s(t.category_id)}/type/${s(t.id)}` : '#'} className="block py-2" data-testid="search-type">

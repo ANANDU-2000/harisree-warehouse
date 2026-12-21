@@ -100,7 +100,7 @@ export default function StaffItemGalleryPage() {
               <Search className="absolute top-1/2 left-3 size-5 -translate-y-1/2 text-muted" />
               <input aria-label="Search items" value={text} onChange={(e) => setText(e.target.value)} placeholder="Name, item code, category, subcategory…" className="min-h-12 w-full rounded-lg border border-border bg-card pr-3 pl-10 text-base" />
             </div>
-            <div className="mb-2 flex flex-wrap gap-1.5">{FILTERS.map(([k, l]) => <Chip key={k} selected={filter === k} onClick={() => setFilter(k)}>{l}</Chip>)}</div>
+            <div className="chip-row mb-2">{FILTERS.map(([k, l]) => <Chip key={k} selected={filter === k} onClick={() => setFilter(k)}>{l}</Chip>)}</div>
             <p className="mb-2 font-semibold text-body" data-testid="gallery-count">{filtered.length} items · {cats.length} categories</p>
             {filtered.length === 0 ? (
               <EmptyState title={active ? 'No items match' : 'No items yet'} message={active ? 'Clear the search or filter chips to see more items.' : 'Scan a barcode or open stock to start working items.'}

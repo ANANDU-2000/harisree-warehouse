@@ -61,7 +61,7 @@ export default function ContactsPage() {
   return (
     <div data-testid="contacts-page" className="pb-24">
       <PageHeader title="Contacts" actions={<Button icon={<Plus className="size-4" />} onClick={() => nav(tab === 'suppliers' ? '/contacts/supplier/new' : '/brokers/quick-create')}>{tab === 'suppliers' ? 'Add supplier' : 'Add broker'}</Button>} />
-      <div className="mb-3 flex flex-wrap gap-2">
+      <div className="chip-row mb-3">
         <Chip selected={tab === 'suppliers'} onClick={() => setSp({})}>Suppliers{sup.data ? ` (${sup.data.length})` : ''}</Chip>
         <Chip selected={tab === 'brokers'} onClick={() => setSp({ tab: 'brokers' })}>Brokers{bro.data ? ` (${bro.data.length})` : ''}</Chip>
         <Chip onClick={() => nav('/catalog')}>Catalog</Chip>

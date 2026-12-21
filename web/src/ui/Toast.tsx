@@ -1,7 +1,7 @@
 import { clsx } from 'clsx'
 import { AlertCircle, CheckCircle2, Info } from '@/ui/icons'
 import { create } from 'zustand'
-import { feedback } from '@/lib/feedback'
+import { play } from './sound'
 
 type Tone = 'success' | 'error' | 'info'
 interface ToastAction { label: string; run: () => void }
@@ -23,8 +23,8 @@ const useToasts = create<{ items: ToastItem[]; push: (t: Omit<ToastItem, 'id'>, 
 }))
 
 export const toast = {
-  success: (message: string) => { feedback('success'); useToasts.getState().push({ tone: 'success', message }) },
-  error: (message: string) => { feedback('error'); useToasts.getState().push({ tone: 'error', message }) },
+  success: (message: string) => { play('success'); useToasts.getState().push({ tone: 'success', message }) },
+  error: (message: string) => { play('error'); useToasts.getState().push({ tone: 'error', message }) },
   info: (message: string) => useToasts.getState().push({ tone: 'info', message }),
   /** SnackBar with an action button (e.g. Undo); stays up for `ms`. */
   action: (message: string, action: ToastAction, ms = 12_000) => useToasts.getState().push({ tone: 'info', message, action }, ms),

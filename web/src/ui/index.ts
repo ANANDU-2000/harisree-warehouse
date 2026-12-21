@@ -8,3 +8,5 @@ export * from './DataTable'
 export * from './format'
 export * from './useBreakpoint'
 export * from './Status'
+
+export * from './sound'

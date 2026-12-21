@@ -1,0 +1,116 @@
+/* Shell layout rules: one title per screen, compact headers, single-line chip rows.
+   Scoped to .shell-main so nothing leaks into auth/splash screens. Values follow styles.css tokens. */
+
+/* A page title is "owned" by the top bar when [data-chrome] is root or desk. The page header keeps only its actions. */
+.shell-main[data-chrome='root'] header:has(> div > h1.line-clamp-2),
+.shell-main[data-chrome='desk'] header:has(> div > h1.line-clamp-2) {
+  padding-bottom: 8px;
+  gap: 8px;
+}
+.shell-main[data-chrome='root'] header:has(> div > h1.line-clamp-2) > div:has(> h1.line-clamp-2),
+.shell-main[data-chrome='desk'] header:has(> div > h1.line-clamp-2) > div:has(> h1.line-clamp-2) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.shell-main[data-chrome='root'] header:has(> div > h1.line-clamp-2) > [aria-label='Back'],
+.shell-main[data-chrome='desk'] header:has(> div > h1.line-clamp-2) > [aria-label='Back'] {
+  display: none;
+}
+/* No actions and no special back button: the whole header collapses to screen-reader text. */
+.shell-main[data-chrome='root'] header:has(> div > h1.line-clamp-2):not(:has(> div + div)):not(:has(> [aria-label='Back to settings'])),
+.shell-main[data-chrome='desk'] header:has(> div > h1.line-clamp-2):not(:has(> div + div)):not(:has(> [aria-label='Back to settings'])) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.shell-main[data-chrome='root'] header:has(> div > h1.line-clamp-2) > div + div,
+.shell-main[data-chrome='desk'] header:has(> div > h1.line-clamp-2) > div + div {
+  margin-left: auto;
+}
+
+/* Phone pushed screens: the page header IS the 48px top bar (back arrow + title + small actions). */
+.shell-main[data-chrome='push'] header:has(> div > h1.line-clamp-2) {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 4px;
+  height: 48px;
+  margin: -8px -16px 8px;
+  padding: 0 8px 0 4px;
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-card);
+}
+.shell-main[data-chrome='push'] header:has(> div > h1.line-clamp-2) > div:has(> h1.line-clamp-2) {
+  min-width: 0;
+  flex: 1 1 0%;
+}
+.shell-main[data-chrome='push'] header:has(> div > h1.line-clamp-2) h1 {
+  display: block;
+  overflow: hidden;
+  font-size: 17px;
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  -webkit-line-clamp: 1;
+}
+.shell-main[data-chrome='push'] header:has(> div > h1.line-clamp-2) h1 + p {
+  overflow: hidden;
+  font-size: 11px;
+  line-height: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.shell-main[data-chrome='push'] header:has(> div > h1.line-clamp-2) > button[aria-label^='Back'],
+.shell-main[data-chrome='push'] header:has(> div > h1.line-clamp-2) > a[aria-label^='Back'] {
+  width: 40px;
+  min-height: 40px;
+  height: 40px;
+  margin-left: 0;
+  padding: 0;
+}
+.shell-main[data-chrome='push'] header:has(> div > h1.line-clamp-2) > div + div {
+  flex: 0 0 auto;
+  gap: 4px;
+}
+
+/* Chip / tab rows: one line, horizontally scrollable with an edge fade on phones; wrap again from 600px. */
+.chip-row {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 6px;
+  margin-inline: -16px;
+  padding-inline: 16px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 12px, #000 calc(100% - 24px), transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0, #000 12px, #000 calc(100% - 24px), transparent 100%);
+}
+.chip-row::-webkit-scrollbar {
+  display: none;
+}
+.chip-row > * {
+  flex-shrink: 0;
+}
+@media (min-width: 600px) {
+  .chip-row {
+    flex-wrap: wrap;
+    margin-inline: 0;
+    padding-inline: 0;
+    overflow: visible;
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+}

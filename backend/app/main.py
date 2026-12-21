@@ -590,6 +590,34 @@ async def announce_catalog_contact_writes(request: Request, call_next):
     return response
 
 
+_NO_READ_CACHE_BUMP_RE = re.compile(
+    r"^/v1/businesses/[^/]+/(?:notifications|push|realtime|trade-purchases/draft|agent/chats)(?:/|$)"
+)
+
+
+@app.middleware("http")
+async def bump_read_caches_after_business_write(request: Request, call_next):
+    """After ANY successful write under /v1/businesses/{id}/, drop that business's read caches.
+
+    Stock, Home, Reports and the owner dashboard are served from per-business TTL caches keyed by a
+    generation counter. Individual write paths bump it from inside the service (before the commit, so
+    a read racing the commit can re-cache the old rows under the new generation) and several writes
+    (stock audits, sales, suppliers, categories, variants, damage reports, ...) never bumped it at all.
+    This runs after the handler returned, i.e. after its commit, so nothing is cached stale afterwards.
+    """
+    response = await call_next(request)
+    if request.method in ("POST", "PUT", "PATCH", "DELETE") and response.status_code < 400:
+        m = _BUSINESS_ROUTE_PREFIX_RE.match(request.url.path)
+        if m and not _NO_READ_CACHE_BUMP_RE.match(request.url.path):
+            try:
+                from app.read_cache_generation import bump_trade_read_caches_for_business
+
+                bump_trade_read_caches_for_business(uuid.UUID(m.group(1)))
+            except Exception:  # noqa: BLE001 - cache bump must never fail a committed write
+                logger.warning("read cache bump failed", exc_info=True)
+    return response
+
+
 @app.middleware("http")
 async def app_requested_with_guard(request: Request, call_next):
     """Lightweight CSRF hardening for browser-origin state-changing requests."""

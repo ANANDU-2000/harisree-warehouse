@@ -16,8 +16,12 @@ from app.models.owner_ops import AiUsageLog, BackupLog, WhatsAppDeliveryLog
 from app.models.purchase_damage_report import PurchaseDamageReport
 from app.models.trade_purchase import TradePurchase, TradePurchaseLine
 from app.services import staff_tasks as st
+from app.read_cache_generation import trade_read_cache_generation
 from app.services import trade_query as tq
+from app.services.stock_inventory import compute_stock_alerts_summary
 
+# Keyed by (business, write generation): any stock/purchase/catalog write bumps the generation, so a
+# cached payload from before the write is never served (the old per-business key kept it for 45 s).
 _CACHE: dict[str, tuple[float, dict[str, Any]]] = {}
 _CACHE_TTL_SEC = 45.0
 
@@ -25,7 +29,7 @@ _CACHE_TTL_SEC = 45.0
 async def build_owner_dashboard(
     db: AsyncSession, business_id: uuid.UUID, *, bypass_cache: bool = False
 ) -> dict[str, Any]:
-    key = str(business_id)
+    key = f"{business_id}:{trade_read_cache_generation(business_id)}"
     now = time.monotonic()
     if not bypass_cache:
         hit = _CACHE.get(key)
@@ -40,30 +44,11 @@ async def build_owner_dashboard(
 
     staff = await st.performance_summary(db, business_id)
 
-    low = (
-        await db.execute(
-            select(func.count())
-            .select_from(CatalogItem)
-            .where(
-                CatalogItem.business_id == business_id,
-                CatalogItem.deleted_at.is_(None),
-                CatalogItem.reorder_level.is_not(None),
-                CatalogItem.current_stock <= CatalogItem.reorder_level,
-            )
-        )
-    ).scalar() or 0
-
-    out_of = (
-        await db.execute(
-            select(func.count())
-            .select_from(CatalogItem)
-            .where(
-                CatalogItem.business_id == business_id,
-                CatalogItem.deleted_at.is_(None),
-                CatalogItem.current_stock <= 0,
-            )
-        )
-    ).scalar() or 0
+    # Same definition as the Stock page chips and Home: one scan, not a second raw cur<=0 count
+    # (which counted every never-stocked catalog entry as "out").
+    stock_alerts = await compute_stock_alerts_summary(db, business_id)
+    low = int(stock_alerts.low_stock or 0) + int(stock_alerts.critical_stock or 0)
+    out_of = int(stock_alerts.active_out_of_stock or 0)
 
     # DUP-B-002: line spend SSOT (same as reports) — not header total_landing_subtotal.
     spend_week = (
@@ -194,5 +179,7 @@ async def build_owner_dashboard(
         },
         "cache_ttl_sec": int(_CACHE_TTL_SEC),
     }
+    for stale in [k for k in _CACHE if k.startswith(f"{business_id}:") and k != key]:
+        del _CACHE[stale]
     _CACHE[key] = (now, payload)
     return payload

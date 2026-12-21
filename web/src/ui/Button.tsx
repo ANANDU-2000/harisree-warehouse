@@ -1,5 +1,6 @@
 import { SpinnerSvg } from './BrandLoader'
 import { clsx } from 'clsx'
+import { play } from './sound'
 import type { ButtonHTMLAttributes, ReactNode } from 'react'
 
 /**
@@ -8,10 +9,10 @@ import type { ButtonHTMLAttributes, ReactNode } from 'react'
  */
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger'
 const styles: Record<Variant, string> = {
-  primary: 'bg-primary text-white shadow-sm active:bg-primary-pressed',
-  secondary: 'border border-border-strong bg-card text-link active:bg-surface2',
+  primary: 'bg-primary text-white shadow-[0_1px_2px_rgba(0,55,107,.3),inset_0_1px_0_rgba(255,255,255,.18)] active:bg-primary-pressed active:shadow-[inset_0_2px_4px_rgba(0,0,0,.25)]',
+  secondary: 'border-[1.5px] border-field-border bg-glass-solid text-link shadow-[var(--shadow-field)] active:bg-surface2 active:shadow-[inset_0_2px_3px_rgba(0,0,0,.10)]',
   ghost: 'text-primary hover:bg-primary-soft',
-  danger: 'bg-error text-white shadow-sm active:brightness-90',
+  danger: 'bg-error text-white shadow-sm active:brightness-90 active:shadow-[inset_0_2px_4px_rgba(0,0,0,.25)]',
 }
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -30,7 +31,7 @@ export function Button({ variant = 'primary', loading, icon, block, small, class
       disabled={off}
       aria-busy={loading || undefined}
       className={clsx(
-        'inline-flex items-center justify-center gap-2 rounded-lg px-5 font-semibold transition duration-150 select-none active:scale-[0.98]',
+        'inline-flex items-center justify-center gap-2 rounded-xl px-5 font-bold transition duration-150 select-none active:scale-[0.98]',
         small ? 'min-h-11 text-[15px]' : 'min-h-[50px] text-base',
         off && variant !== 'ghost'
           ? 'cursor-not-allowed bg-surface2 text-disabled'
@@ -40,6 +41,7 @@ export function Button({ variant = 'primary', loading, icon, block, small, class
         className,
       )}
       {...rest}
+      onClick={(e) => { if (!off) play('tap'); rest.onClick?.(e) }}
     >
       {loading ? <SpinnerSvg className="size-[22px]" /> : icon}
       {loading ? <span className="sr-only">{children}</span> : children}

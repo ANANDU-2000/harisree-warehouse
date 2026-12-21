@@ -137,7 +137,7 @@ export default function LowStockPage() {
         )}
       </div>
       <p className="mb-2 text-body">{counts.allLow} need attention · Period follows Home</p>
-      <div className="mb-3 flex flex-wrap gap-1.5" role="tablist">
+      <div className="chip-row mb-3" role="tablist">
         {LOW_TABS.map(([t, l]) => <Chip key={t} selected={tab === t} onClick={() => setTab(t)}>{l} ({counts[t]})</Chip>)}
       </div>
       {q.isLoading ? <SkeletonList rows={8} />

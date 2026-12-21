@@ -33,6 +33,7 @@ from app.schemas.stock import (
     StockListItemOut,
 )
 from app.services.stock_inventory import (
+    hand_stocked_exists,
     catalog_reorder,
     catalog_stock_qty,
     movement_delivered_qty_map,
@@ -634,6 +635,7 @@ def _stock_status_sql_filter(status_val: StatusFilter):
     ever_stocked = or_(
         and_(CatalogItem.opening_stock_qty.isnot(None), CatalogItem.opening_stock_qty > 0),
         CatalogItem.last_purchase_at.isnot(None),
+        hand_stocked_exists(),
     )
     if status_val == "out":
         return and_(out_cond, ever_stocked)

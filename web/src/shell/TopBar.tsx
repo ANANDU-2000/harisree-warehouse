@@ -1,21 +1,42 @@
-import { Plus } from '@/ui/icons'
+import { ArrowLeft, Plus } from '@/ui/icons'
+import { GSearch, GSparkle } from '@/ui/Glyph'
+import { NavLink } from 'react-router'
 import { SyncChip } from '@/ui'
-import { BellLink } from './parts'
+import { BellLink, ICON_BTN } from './parts'
 
-/** Desktop/tablet header: 56px, workspace identity on the left, status + primary action + bell (Settings lives in the sidebar) on the right. */
-export function TopBar({ title, role, unread, onNew }: { title: string; role: string; unread: number; onNew?: () => void }) {
+interface Props {
+  title: string
+  unread: number
+  /** Present on sub-pages: shows the back arrow before the title. */
+  onBack?: () => void
+  onNew?: () => void
+  /** Phone gets extra small shortcut icons (search, assistant) that no longer fit in the bottom bar. */
+  phone?: boolean
+  owner?: boolean
+}
+
+/** The one title bar. Phone 48px, desktop 56px; title + 20px icons only (no avatar, no role line). */
+export function TopBar({ title, unread, onBack, onNew, phone, owner }: Props) {
   return (
-    <header className="sticky top-0 z-20 flex h-14 items-center gap-2 border-b border-white/60 bg-white/75 px-6 backdrop-blur-xl" data-testid="topbar">
-      <div className="min-w-0 flex-1 leading-tight">
-        <p className="truncate text-[14px] font-semibold text-text">{title}</p>
-        <p className="text-[11px] text-muted">{role}</p>
-      </div>
-      <SyncChip />
+    <header className={`sticky top-0 z-20 flex items-center gap-1 border-b border-border bg-white/85 backdrop-blur-xl ${phone ? 'h-12 pr-1 pl-2' : 'h-14 px-4'}`} data-testid="topbar">
+      {onBack && (
+        <button type="button" onClick={onBack} aria-label="Back" className={ICON_BTN}>
+          <ArrowLeft className="size-5" />
+        </button>
+      )}
+      <p data-testid="topbar-title" className={`min-w-0 flex-1 truncate font-bold text-text ${phone ? (onBack ? 'text-[17px]' : 'pl-2 text-[18px]') : 'text-[16px]'}`}>{title}</p>
+      {!phone && <SyncChip />}
       {onNew && (
         <button type="button" onClick={onNew} aria-label="New purchase"
-          className="mr-1 inline-flex h-9 items-center gap-1.5 rounded-[10px] bg-primary px-3 text-[14px] font-semibold text-white shadow-sm active:scale-[0.98]">
+          className="mr-1 inline-flex h-9 items-center gap-1.5 rounded-[10px] bg-primary px-3 text-[14px] font-semibold text-white active:scale-[0.98]">
           <Plus className="size-4" strokeWidth={2} /> New purchase
         </button>
+      )}
+      {phone && owner && (
+        <>
+          <NavLink to="/search" aria-label="Search" className={ICON_BTN}><GSearch className="size-5" /></NavLink>
+          <NavLink to="/assistant" aria-label="Assistant" className={ICON_BTN}><GSparkle className="size-5" /></NavLink>
+        </>
       )}
       <BellLink count={unread} />
     </header>

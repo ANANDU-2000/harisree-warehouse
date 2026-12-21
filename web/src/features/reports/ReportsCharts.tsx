@@ -1,5 +1,5 @@
-/** Recharts bars for the reports overview (port of reports_overview_chart_section.dart: daily spend + top items/suppliers). */
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+/** Compact Recharts bars for the reports overview. Phone <=160px, desktop <=220px, thin bars, tap for tooltip. */
+import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { formatMoney } from '@/ui'
 
 export type Datum = { label: string; value: number }
@@ -8,16 +8,15 @@ const compact = (v: number) => (v >= 1e7 ? `${(v / 1e7).toFixed(1)}Cr` : v >= 1e
 export function BarCard({ title, data, testId }: { title: string; data: Datum[]; testId: string }) {
   if (!data.length) return null
   return (
-    <div className="rounded-xl border border-border bg-card p-3" data-testid={testId}>
-      <p className="mb-2 font-extrabold">{title}</p>
-      <div className="h-56 w-full" role="img" aria-label={title}>
+    <div className="min-w-0 overflow-hidden rounded-xl border border-border bg-card p-2.5" data-testid={testId}>
+      <p className="mb-1 text-[13px] font-semibold text-text">{title}</p>
+      <div className="h-[150px] w-full min-w-0 md:h-[210px]" role="img" aria-label={title}>
         <ResponsiveContainer width="100%" height="100%">
-          <BarChart data={data} margin={{ top: 4, right: 8, left: 0, bottom: 4 }}>
-            <CartesianGrid strokeDasharray="3 3" vertical={false} />
-            <XAxis dataKey="label" tick={{ fontSize: 11 }} interval="preserveStartEnd" tickFormatter={(v: string) => (v.length > 9 ? `${v.slice(0, 8)}…` : v)} />
-            <YAxis tick={{ fontSize: 11 }} width={44} tickFormatter={compact} />
-            <Tooltip formatter={(v) => formatMoney(Number(v))} />
-            <Bar dataKey="value" fill="#0b7a5c" radius={[4, 4, 0, 0]} isAnimationActive={false} />
+          <BarChart data={data} barCategoryGap="30%" margin={{ top: 4, right: 4, left: 0, bottom: 0 }}>
+            <XAxis dataKey="label" tick={{ fontSize: 9 }} tickLine={false} axisLine={false} interval="preserveStartEnd" tickFormatter={(v: string) => (v.length > 7 ? `${v.slice(0, 6)}…` : v)} />
+            <YAxis tick={{ fontSize: 9 }} tickLine={false} axisLine={false} width={30} tickFormatter={compact} />
+            <Tooltip cursor={false} formatter={(v) => formatMoney(Number(v))} contentStyle={{ fontSize: 12, padding: '4px 8px' }} />
+            <Bar dataKey="value" fill="var(--color-primary)" maxBarSize={14} radius={[3, 3, 0, 0]} isAnimationActive={false} />
           </BarChart>
         </ResponsiveContainer>
       </div>

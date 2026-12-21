@@ -102,7 +102,7 @@ export default function CatalogPage() {
       </label>
       {trimmed && cats.isError && <div className="pt-2"><ErrorState message="Could not load search suggestions. Check your connection, then retry." onRetry={() => void cats.refetch()} /></div>}
       {trimmed && suggestions.length > 0 && (
-        <div className="flex flex-wrap gap-2 pt-2" data-testid="catalog-suggestions">
+        <div className="chip-row pt-2" data-testid="catalog-suggestions">
           {suggestions.map((c) => <button key={String(c.id)} type="button" className="rounded-full border border-border bg-card px-3 py-1 text-sm font-semibold text-body" onClick={() => void navigate(`/catalog/category/${String(c.id)}`)}>{String(c.name ?? '')}</button>)}
         </div>
       )}

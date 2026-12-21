@@ -54,6 +54,32 @@ def _int_count(value: Any) -> int:
     return int(value)
 
 
+def hand_stocked_exists():
+    """Correlated EXISTS: this item was put on the shelf by a hand edit / count / usage log at some point.
+
+    Purchase deliveries are excluded on purpose: they are tracked by `last_purchase_at`, which a purchase
+    delete/cancel clears (so a reversed mistaken purchase goes back to "not counted", not "out").
+    Without this, an item stocked by hand (never bought, no opening stock) and then emptied was
+    classified "not counted" and vanished from the Out chip while its row still said Out.
+    """
+    return exists().where(
+        StockMovement.item_id == CatalogItem.id,
+        StockMovement.qty_after > 0,
+        or_(StockMovement.source_type.is_(None), StockMovement.source_type != "trade_purchase"),
+    )
+
+
+async def hand_stocked_item_ids(db: AsyncSession, business_id: uuid.UUID) -> set[uuid.UUID]:
+    r = await db.execute(
+        select(CatalogItem.id).where(
+            CatalogItem.business_id == business_id,
+            CatalogItem.deleted_at.is_(None),
+            hand_stocked_exists(),
+        )
+    )
+    return {row[0] for row in r.all()}
+
+
 async def compute_stock_alerts_summary(
     db: AsyncSession,
     business_id: uuid.UUID,
@@ -75,7 +101,7 @@ async def compute_stock_alerts_summary(
     )
     is_active_out = and_(
         is_out,
-        or_(opening_set, CatalogItem.last_purchase_at.isnot(None)),
+        or_(opening_set, CatalogItem.last_purchase_at.isnot(None), hand_stocked_exists()),
     )
     # "Not counted": empty, never stocked or bought, AND nobody has recorded a physical count.
     has_count = exists().where(StockPhysicalCount.item_id == CatalogItem.id)

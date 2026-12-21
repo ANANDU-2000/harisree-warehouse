@@ -133,7 +133,7 @@ export default function StaffPurchaseHistoryPage() {
           className="min-h-12 w-full rounded-lg border border-border bg-card pr-10 pl-10 text-base" />
         {text && <button aria-label="Clear search" onClick={clearSearch} className="absolute top-1/2 right-2 -translate-y-1/2 p-2"><X className="size-4" /></button>}
       </div>
-      <div className="mb-2 flex flex-wrap gap-1.5">
+      <div className="chip-row mb-2">
         {tab === 'low' ? (
           <>
             <Chip selected={!critical} onClick={() => setCritical(false)}>All low</Chip>

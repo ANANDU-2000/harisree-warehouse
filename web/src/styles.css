@@ -35,6 +35,19 @@
   --color-link: #00376b;
   --color-info-bg: #e3effa;
   --color-scanner: #0e1714;
+  --color-field-bg: #ffffff;
+  --color-field-border: #c7c7cc;
+  --color-field-border-hover: #a1a1a8;
+  --color-glass: rgba(255, 255, 255, 0.72);
+  --color-glass-solid: rgba(255, 255, 255, 0.96);
+  --color-glass-border: rgba(255, 255, 255, 0.6);
+  --color-page-a: #eaf3fc;
+  --color-page-b: #f1ecfb;
+  --color-page-c: #fbfcff;
+  --shadow-glass: 0 1px 0 rgba(255, 255, 255, .7) inset, 0 8px 28px -12px rgba(30, 60, 110, .20);
+  --shadow-field: 0 1px 2px rgba(16, 24, 40, .06), inset 0 1px 2px rgba(16, 24, 40, .05);
+  --shadow-field-focus: 0 0 0 4px rgba(0, 119, 200, .22);
+  --shadow-field-error: 0 0 0 4px rgba(180, 35, 24, .16);
   --radius-sm: 10px;
   --radius-md: 12px;
   --radius-lg: 16px;
@@ -46,7 +59,7 @@
 }
 
 html { -webkit-text-size-adjust: 100%; }
-body { background: var(--color-bg); @apply text-text font-sans antialiased; font-size: 16px; font-variant-numeric: tabular-nums; }
+body { background: linear-gradient(160deg, var(--color-page-a) 0%, var(--color-page-c) 45%, var(--color-page-b) 100%) fixed; @apply text-text font-sans antialiased; font-size: 16px; font-variant-numeric: tabular-nums; }
 :focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
 
 @keyframes fade {
@@ -107,3 +120,26 @@ svg.lucide { stroke-width: 2; }
 
 /* Logo green, only on login / splash. The rest of the app keeps the Instagram blue. */
 .auth-brand { --color-primary: #0f5b46; --color-primary-edge: #0a4533; --color-primary-pressed: #0a4533; --color-primary-soft: #e6f2ed; --color-primary-soft2: #c4e0d4; --color-accent: #c9a227; --color-accent-soft: #fbf3d4; --color-accent-ink: #6b5200; --color-link: #0a4533; }
+
+/* Glassmorphism: soft page blobs (static radial gradients, no blur filter, no animation) + translucent surfaces. */
+body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background: radial-gradient(38rem 28rem at 8% -4%, rgba(0, 119, 200, .13), transparent 70%), radial-gradient(34rem 26rem at 100% 12%, rgba(150, 110, 230, .12), transparent 70%), radial-gradient(40rem 30rem at 50% 108%, rgba(60, 190, 129, .08), transparent 70%); }
+.glass { background: var(--color-glass); border: 1px solid var(--color-glass-border); box-shadow: var(--shadow-glass); }
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  .glass-blur { -webkit-backdrop-filter: blur(20px) saturate(1.4); backdrop-filter: blur(20px) saturate(1.4); }
+}
+/* Chrome bars and sheets only get blur; cards stay cheap (translucent, no blur). */
+@media (prefers-reduced-transparency: reduce) {
+  :root { --color-glass: var(--color-glass-solid); }
+  .glass-blur { -webkit-backdrop-filter: none; backdrop-filter: none; }
+  body::before { display: none; }
+}
+
+/* Form controls: defined 1.5px border, inset + outer shadow, strong focus ring. */
+.field { min-height: 3.25rem; width: 100%; border-radius: 0.75rem; border: 1.5px solid var(--color-field-border); background: var(--color-field-bg); box-shadow: var(--shadow-field); padding-inline: 1rem; font-size: 1rem; font-weight: 600; color: var(--color-text); transition: border-color .12s, box-shadow .12s; }
+.field::placeholder { color: var(--color-muted); font-weight: 500; opacity: .8; }
+.field:hover:not(:disabled) { border-color: var(--color-field-border-hover); }
+.field:focus { outline: none; border-color: var(--color-primary); box-shadow: var(--shadow-field), var(--shadow-field-focus); }
+.field:disabled { opacity: .6; background: var(--color-surface2); }
+.field[aria-invalid="true"] { border-color: var(--color-error); background: var(--color-error-bg); box-shadow: var(--shadow-field), var(--shadow-field-error); }
+textarea.field { padding-block: .625rem; }

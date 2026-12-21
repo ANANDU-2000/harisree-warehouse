@@ -272,7 +272,7 @@ function LedgerSection({ itemId, activity, loading, error, onRetry, stock }: { i
   }
   return (
     <Section title="Item ledger & movement" testid="item-ledger" action={<LinkBtn onClick={() => void navigate(`/catalog/item/${itemId}/ledger`)}>Full statement</LinkBtn>}>
-      <div className="mb-2 flex flex-wrap gap-2"><Seg label="Range" value={range} options={LEDGER_RANGES} onPick={setRange} /><Seg label="Type" value={kind} options={LEDGER_KINDS} onPick={setKind} /></div>
+      <div className="chip-row mb-2"><Seg label="Range" value={range} options={LEDGER_RANGES} onPick={setRange} /><Seg label="Type" value={kind} options={LEDGER_KINDS} onPick={setKind} /></div>
       {body}
     </Section>
   )
