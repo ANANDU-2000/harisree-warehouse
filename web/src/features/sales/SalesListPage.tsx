@@ -1,12 +1,12 @@
 /** /sales: bills to customers, newest first. */
 import { useQuery } from '@tanstack/react-query'
-import { Plus } from '@/ui/icons'
+import { Plus, Search } from '@/ui/icons'
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { api, bizPath } from '@/api/client'
 import { useBusinessId } from '@/auth/session'
 import { friendlyApiError } from '@/lib/friendlyApiError'
-import { Button, Card, Chip, EmptyState, ErrorState, Input, PageHeader, SkeletonList, StatusBadge, formatDate, formatMoney } from '@/ui'
+import { Button, Card, Chip, EmptyState, ErrorState, PageHeader, SkeletonList, StatusBadge, formatDate, formatMoney } from '@/ui'
 import type { Sale } from './salesApi'
 
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -34,9 +34,15 @@ export default function SalesListPage() {
   const due = active.reduce((a, s) => a + Number(s.balance), 0)
 
   return (
-    <div data-testid="sales-page" className="space-y-3 pb-32">
-      <PageHeader title="Sales" subtitle="Bills to customers" actions={<Button onClick={() => nav('/sales/new')} className="min-h-12"><Plus className="size-5" /> New bill</Button>} />
-      <Input label="Search bill or customer" value={q} onChange={(e) => setQ(e.target.value)} />
+    <div data-testid="sales-page" className="mx-auto max-w-4xl space-y-3 pb-32">
+      <PageHeader title="Sales" subtitle="Bills to customers" actions={<Button onClick={() => nav('/sales/new')} className="min-h-12 tablet:hidden"><Plus className="size-5" /> New bill</Button>} />
+      <div className="flex items-center gap-2">
+        <label className="flex h-12 min-w-0 flex-1 items-center gap-2 rounded-xl border-2 border-border bg-card px-3">
+          <Search className="size-5 shrink-0 text-muted" />
+          <input aria-label="Search bill or customer" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search bill or customer" className="min-w-0 flex-1 bg-transparent text-base text-text placeholder:text-muted outline-none" />
+        </label>
+        <Button onClick={() => nav('/sales/new')} className="min-h-12 shrink-0 max-tablet:hidden"><Plus className="size-5" /> New bill</Button>
+      </div>
       <div className="flex gap-2 overflow-x-auto pb-1" role="group" aria-label="Date range">
         {RANGES.map((r) => <Chip key={r.id} selected={range === r.id} onClick={() => setRange(r.id)}>{r.label}</Chip>)}
       </div>
@@ -53,7 +59,7 @@ export default function SalesListPage() {
         <ul className="space-y-2">
           {rows.map((s) => (
             <li key={s.id}>
-              <button type="button" onClick={() => nav(`/sales/${s.id}`)} className="w-full min-h-16 rounded-lg border border-border bg-surface p-3 text-left" data-testid="sale-row">
+              <button type="button" onClick={() => nav(`/sales/${s.id}`)} className="w-full min-h-16 rounded-xl border border-border bg-card p-3 text-left active:bg-surface2" data-testid="sale-row">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <p className="truncate text-base font-semibold text-text">{s.customer_name || 'Walk-in customer'}</p>

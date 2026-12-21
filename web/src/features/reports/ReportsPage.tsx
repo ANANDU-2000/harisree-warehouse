@@ -67,11 +67,11 @@ export default function ReportsPage() {
     downloadBlob(new Blob([csv], { type: 'text/csv' }), `report_${tab}_${range.from}_${range.to}.csv`)
   }
   return (
-    <div data-testid="reports-page" className="min-w-0 max-w-full overflow-x-hidden">
-      <PageHeader title="Reports" actions={<Button small variant="secondary" icon={<Download size={16} />} onClick={exportCsv}>Export CSV</Button>} />
+    <div data-testid="reports-page" className="mx-auto min-w-0 max-w-5xl overflow-x-hidden">
+      <PageHeader title="Reports" actions={<Button small variant="secondary" className="tablet:hidden" icon={<Download size={16} />} onClick={exportCsv}>Export CSV</Button>} />
       <div className="chip-row mb-1.5" role="group" aria-label="Period">{PERIODS.map(([k, l]) => <Chip key={k} selected={!custom && p === k} onClick={() => set({ period: k, from: null, to: null })}>{l}</Chip>)}</div>
-      <div className="mb-2 grid grid-cols-2 items-end gap-2"><Input label="From" type="date" value={range.from} onChange={(e) => e.target.value && set({ from: e.target.value, to: range.to })} /><Input label="To" type="date" value={range.to} onChange={(e) => e.target.value && set({ from: range.from, to: e.target.value })} /></div>
-      <div className="chip-row mb-2" role="group" aria-label="Report">{TABS.map(([k, l]) => <Chip key={k} selected={tab === k} onClick={() => set({ tab: k })}>{l}</Chip>)}</div>
+      <div className="mb-2 grid grid-cols-2 items-end gap-2 tablet:max-w-md"><Input label="From" type="date" value={range.from} onChange={(e) => e.target.value && set({ from: e.target.value, to: range.to })} /><Input label="To" type="date" value={range.to} onChange={(e) => e.target.value && set({ from: range.from, to: e.target.value })} /></div>
+      <div className="mb-2 flex items-center gap-2"><div className="chip-row min-w-0 flex-1" role="group" aria-label="Report">{TABS.map(([k, l]) => <Chip key={k} selected={tab === k} onClick={() => set({ tab: k })}>{l}</Chip>)}</div><Button small variant="secondary" className="shrink-0 max-tablet:hidden" icon={<Download size={16} />} onClick={exportCsv}>Export CSV</Button></div>
       {tab !== 'overview' && <div className="mb-2 flex items-end gap-2"><div className="min-w-0 flex-1"><Input label="Search" value={text} onChange={(e) => setText(e.target.value)} /></div><Button variant="secondary" icon={<SlidersHorizontal size={16} />} onClick={() => setSheet(true)}>Filters{activeFilterCount(filters) ? ` (${activeFilterCount(filters)})` : ''}</Button></div>}
       {sheet && <ReportsFilterSheet open key={fkey} onClose={() => setSheet(false)} value={filters} onApply={setFilters} tab={tab} />}
       {active.isLoading ? <SkeletonList rows={5} /> : active.isError ? <ErrorState message="Could not load report data" onRetry={() => void active.refetch()} />
@@ -82,8 +82,10 @@ export default function ReportsPage() {
                 <Kpi label="Spend" value={formatMoney(n(sm?.total_purchase))} /><Kpi label="Bills" value={String(n(sm?.deals))} />
                 <Kpi label="Total qty" value={String(n(sm?.total_qty))} /><Kpi label="Avg cost" value={formatMoney(n(sm?.avg_cost))} />
               </div>
+              <div className="grid gap-2 lg:grid-cols-2">
               <BarCard title="Daily spend" testId="chart-daily" data={(daily.data ?? []).map((d) => ({ label: s(d.d).slice(5), value: Math.abs(n(d.profit)) }))} />
               <BarCard title="Top items" testId="chart-items" data={(topItems.data ?? []).slice(0, 6).map((r) => ({ label: s(r.item_name), value: n(r.total_purchase) }))} />
+              </div>
               <Card className="p-2.5"><p className="mb-0.5 text-[13px] font-semibold">Units</p><p className="text-sm text-body">Bags {n((sm?.unit_totals as Obj)?.total_bags)} · Boxes {n((sm?.unit_totals as Obj)?.total_boxes)} · Tins {n((sm?.unit_totals as Obj)?.total_tins)} · Kg {n((sm?.unit_totals as Obj)?.total_kg)}</p></Card>
               {(daily.data ?? []).length > 0 && <Card className="p-2.5"><p className="mb-0.5 text-[13px] font-semibold">Daily</p><ul className="divide-y divide-border text-sm">{(daily.data ?? []).map((d) => <li key={s(d.d)} className="flex justify-between py-1.5"><span>{formatDate(s(d.d))}</span><b>{formatMoney(n(d.profit))}</b></li>)}</ul></Card>}
             </div>)
