@@ -22,7 +22,7 @@ async function openHome(page: Page) {
 const kpi = (page: Page, label: string) => page.getByTestId(`kpi-${label}`).getByTestId('kpi-value')
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 
-test('month dashboard matches home-overview: KPIs, totals, units, chips', async ({ page }) => {
+test('month dashboard matches home-overview: needs-attention rows, totals, units', async ({ page }) => {
   const now = new Date()
   const from = ymd(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 29))
   const ov = await call<{ summary: { deals: number; pending_delivery_count: number } }>(
@@ -30,16 +30,14 @@ test('month dashboard matches home-overview: KPIs, totals, units, chips', async 
   expect(ov.summary.deals).toBe(2)
   await openHome(page)
   await expect(page.getByRole('button', { name: 'Month', exact: true })).toHaveAttribute('aria-pressed', 'true')
-  await expect(kpi(page, 'Purchases')).toHaveText('2')
-  await expect(page.getByTestId('kpi-Purchases')).toContainText('Month')
   await expect(kpi(page, 'Pending delivery')).toHaveText('2') // all dates; the 40-day bill is 'stale', not pending
-  await expect(page.getByTestId('home-pipeline')).toContainText('1 stale, over 30 days — cancel or close')
+  await expect(kpi(page, 'Stale delivery')).toHaveText('1')
   const cc = page.getByTestId('home-control-center')
   await expect(cc).toContainText('Purchases (Month)')
   await expect(page.getByTestId('home-total-purchase')).toHaveText('₹38,500')
   await expect(page.getByTestId('home-units')).toHaveText('14 bags · 700 KG')
   await expect(cc).toContainText('1 supplier')
-  await expect(cc).toContainText('2 bills total')
+  await expect(cc).toContainText('2 bills')
   await expect(page.getByTestId('home-status-bar')).toContainText('Live')
   await expect(page.getByTestId('home-activity')).toContainText('Recent activity (month)')
   await expect(page.getByTestId('home-activity')).toContainText('Purchase bill added')
@@ -51,10 +49,10 @@ test('month dashboard matches home-overview: KPIs, totals, units, chips', async 
 test('period chips refetch: today / year / all time', async ({ page }) => {
   await openHome(page)
   await page.getByRole('button', { name: 'Today', exact: true }).click()
-  await expect(kpi(page, 'Purchases')).toHaveText('2')
-  await expect(page.getByTestId('kpi-Purchases')).toContainText('Today')
+  await expect(page.getByTestId('home-control-center')).toContainText('Purchases (Today)')
+  await expect(page.getByTestId('home-control-center')).toContainText('2 bills')
   await page.getByRole('button', { name: 'All time', exact: true }).click()
-  await expect(kpi(page, 'Purchases')).toHaveText('3')
+  await expect(page.getByTestId('home-control-center')).toContainText('3 bills')
   await expect(page.getByTestId('home-total-purchase')).toHaveText('₹44,000')
   await expect(page.getByTestId('home-activity')).toContainText('Recent activity (all time)')
 })
@@ -66,11 +64,11 @@ test('custom range covers only the older bill', async ({ page }) => {
   await page.getByLabel('From', { exact: true }).fill(ymd(d))
   await page.getByLabel('To', { exact: true }).fill(ymd(d))
   await page.getByRole('button', { name: 'Apply' }).click()
-  await expect(kpi(page, 'Purchases')).toHaveText('1')
+  await expect(page.getByTestId('home-control-center')).toContainText('1 bill')
   await expect(page.getByTestId('home-total-purchase')).toHaveText('₹5,500')
 })
 
-test('stock status sheet and pipeline card', async ({ page }) => {
+test('stock status sheet', async ({ page }) => {
   await openHome(page)
   await page.getByTestId('home-status-bar').getByRole('button').first().click()
   const sheet = page.getByTestId('home-stock-status')
