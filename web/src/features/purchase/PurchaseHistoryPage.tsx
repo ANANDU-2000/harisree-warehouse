@@ -205,7 +205,7 @@ export default function PurchaseHistoryPage() {
   }
 
   const header = (
-    <div className="flex min-h-[52px] items-center gap-1">
+    <div className="flex min-h-[52px] items-center gap-1 max-tablet:pt-3">
       {selectMode ? (
         <>
           <p className="flex-1 font-extrabold">{selected.size} selected</p>
@@ -216,10 +216,13 @@ export default function PurchaseHistoryPage() {
         </>
       ) : (
         <>
-          {!narrowHeader && <IconBtn label="Home" onClick={() => void navigate(isStaff ? '/staff/home' : '/home')}><Home /></IconBtn>}
           <div className="min-w-0 flex-1">
-            <h1 className="sr-only tablet:not-sr-only truncate text-[17px] font-bold text-text">Purchases</h1>
-            <p className="truncate text-base font-medium text-body">{dMMM(range.from)} → {dMMM(range.to)}</p>
+            <h1 className="sr-only">Purchases</h1>
+            {narrowHeader ? (
+              <button type="button" aria-label={`Period ${dMMM(range.from)} to ${dMMM(range.to)}`} onClick={() => setPeriodOpen(true)} className="inline-flex min-h-11 items-center gap-2 rounded-full bg-surface2 px-4 text-sm font-semibold text-text active:opacity-80">
+                <CalendarDays className="size-4 text-muted" aria-hidden />{dMMM(range.from)} → {dMMM(range.to)}
+              </button>
+            ) : <p className="truncate text-base font-medium text-body">{dMMM(range.from)} → {dMMM(range.to)}</p>}
           </div>
           {!narrowHeader && <IconBtn label="Filter by period" onClick={() => setPeriodOpen(true)}><CalendarDays /></IconBtn>}
           <IconBtn label="More filters" onClick={() => setFiltersOpen(true)}>
@@ -235,18 +238,19 @@ export default function PurchaseHistoryPage() {
               </div>
             )}
           </div>
-          {narrowHeader ? (
+          {/* Owners get New purchase in the shell's top bar and bottom bar; only staff (no such button there) get it here. */}
+          {isStaff && (narrowHeader ? (
             <span className="hidden tablet:contents"><IconBtn label="New purchase" onClick={() => void navigate("/purchase/new")}><Plus /></IconBtn></span>
           ) : (
             <Button small icon={<Plus className="size-[18px]" />} onClick={() => void navigate('/purchase/new')}>New purchase</Button>
-          )}
+          ))}
         </>
       )}
     </div>
   )
 
   const metrics = !(searchFocus || search.trim()) && (
-    <div className="my-0.5 flex min-h-12 flex-wrap items-center rounded-[3px] border border-border bg-card px-2 text-base font-black text-body" data-testid="history-metrics">
+    <div className="flex min-h-9 min-w-0 flex-wrap items-center px-1 text-sm font-bold text-body tablet:my-0.5 tablet:min-h-12 tablet:rounded-[3px] tablet:border tablet:border-border tablet:bg-card tablet:px-2 tablet:text-base tablet:font-black" data-testid="history-metrics">
       <span className="text-primary">{stats.purchaseCount === 0 && stats.totalInr < 1e-6 ? '₹0' : compactInr(stats.totalInr)}</span>
       <Sep />
       {stats.purchaseCount > 0 && <><span>{formatRangePackLine(stats)}</span><Sep /></>}
@@ -277,9 +281,10 @@ export default function PurchaseHistoryPage() {
           <ChevronRight className="size-5 text-muted" />
         </button>
       )}
+      <div className="max-tablet:overflow-hidden max-tablet:rounded-2xl max-tablet:border max-tablet:border-border">
       {grouped.map((e) =>
         e.kind === 'header' ? (
-          <div key={`h-${e.label}`} className="bg-[#E8EDF3] px-3.5 py-1.5 text-base font-black tracking-[0.3px] text-[#475569]">{e.label}</div>
+          <div key={`h-${e.label}`} className="bg-surface2 px-3.5 py-1 text-xs font-bold tracking-wide text-muted uppercase">{e.label}</div>
         ) : (
           <PurchaseRow
             key={e.purchase.id}
@@ -299,6 +304,7 @@ export default function PurchaseHistoryPage() {
           />
         ),
       )}
+      </div>
       <div ref={sentinel} className="h-24" />
     </div>
   )
@@ -329,7 +335,7 @@ export default function PurchaseHistoryPage() {
         <div className="py-1">
           <label className="relative block">
             <span className="sr-only">Search purchases</span>
-            <Search className="pointer-events-none absolute top-1/2 left-2.5 size-[18px] -translate-y-1/2 text-muted" aria-hidden />
+            <Search className="pointer-events-none absolute top-1/2 left-3.5 size-5 -translate-y-1/2 text-muted" aria-hidden />
             <input
               type="search"
               value={search}
@@ -337,12 +343,14 @@ export default function PurchaseHistoryPage() {
               onFocus={() => setSearchFocus(true)}
               onBlur={() => setSearchFocus(false)}
               placeholder="Search supplier, ID, items…"
-              className="min-h-12 w-full rounded-lg border border-border bg-card py-1 pr-2.5 pl-9 text-base"
+              className="h-12 w-full rounded-xl border-2 border-border bg-card py-1 pr-2.5 pl-10 text-base placeholder:text-muted"
             />
           </label>
         </div>
-        {!desktop && metrics}
-        <SyncPill error={hist.isError} />
+        <div className="flex items-center justify-between gap-2">
+          {!desktop ? metrics : <span />}
+          <SyncPill error={hist.isError} />
+        </div>
         <div className="chip-row py-1" role="group" aria-label="Purchase filters">
           {CHIPS.map(([k, Icon, label]) => (
             <FilterChip key={k} selected={f.secondary === null && f.primary === k} onClick={() => selectPrimary(k)} icon={Icon}>{label}</FilterChip>
@@ -420,9 +428,9 @@ function FilterChip({ selected, onClick, icon: Icon, children }: { selected: boo
   return (
     <button type="button" aria-pressed={selected} onClick={onClick}
       className={selected
-        ? 'inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-text text-white px-3.5 text-sm font-semibold'
-        : 'inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-surface2 text-text px-3.5 text-sm font-semibold'}>
-      {Icon && <Icon className="size-5" aria-hidden />}{children}
+        ? 'inline-flex min-h-10 items-center gap-1.5 rounded-full bg-text text-white px-4 text-sm font-semibold'
+        : 'inline-flex min-h-10 items-center gap-1.5 rounded-full bg-surface2 text-text px-4 text-sm font-semibold'}>
+      {Icon && <Icon className="size-4" aria-hidden />}{children}
     </button>
   )
 }
@@ -443,6 +451,6 @@ function SyncPill({ error }: { error: boolean }) {
   const kind = !online ? 'Offline' : error ? 'Showing saved data' : 'Live'
   const color = kind === 'Live' ? '#16A34A' : kind === 'Offline' ? '#E53935' : '#F57C00'
   return (
-    <p className="flex justify-end py-0.5 text-sm font-semibold" style={{ color }} data-testid="sync-status-pill">{kind}</p>
+    <p className="ml-auto shrink-0 py-0.5 text-sm font-semibold" style={{ color }} data-testid="sync-status-pill">{kind}</p>
   )
 }

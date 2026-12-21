@@ -5,7 +5,7 @@ import { useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } 
 import { AGING_COLORS, agingBandFromDays, agingChipLabel, daysBetween, rowStripeColor, type AgingBand } from '../domain/deliveryAging'
 import { HISTORY_PAYMENT_CHIP_LABEL, showQuickDeliver, showQuickPaid } from '../domain/historyPipeline'
 import { purchaseItemHeadline, purchasePackSummary } from '../domain/packDisplay'
-import { deliveryOf, PURCHASE_STATUS_COLOR, statusOf, type TradePurchase } from '../domain/tradePurchase'
+import { deliveryOf, DELIVERY_STATUS_LABEL, PURCHASE_STATUS_COLOR, statusOf, type TradePurchase } from '../domain/tradePurchase'
 import { DeliveryBadge } from './DeliveryBadge'
 
 const inr0 = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 })
@@ -149,7 +149,7 @@ export function PurchaseRow({ p, selectMode, selected, highlighted, actions }: {
         onClick={() => { if (longFired.current) { longFired.current = false; return } if (open) return setOpen(false); actions.onTap() }}
         onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); actions.onTap() } }}
         className={clsx(
-          'flex min-h-16 cursor-pointer select-none items-start gap-2 py-[5px] pr-2.5 pl-2.5 outline-offset-[-2px] transition-transform',
+          'flex min-h-16 cursor-pointer select-none items-start gap-2 py-2.5 pr-2 pl-3 outline-offset-[-2px] transition-transform',
           highlighted ? 'bg-primary-soft' : selected ? 'bg-primary-soft2' : 'bg-card hover:bg-white',
           open && '-translate-x-64',
         )}
@@ -167,16 +167,24 @@ export function PurchaseRow({ p, selectMode, selected, highlighted, actions }: {
               {formatInr0(p.totalAmount)}
             </span>
           </div>
-          {headline && <p className="mt-0.5 truncate text-sm font-medium text-text">{headline}</p>}
-          <div className="mt-0.5 flex min-w-0 items-center text-sm">
-            {pack && <><span className="truncate font-bold text-primary">{pack}</span><Dot /></>}
-            {p.humanId && <span className="truncate font-extrabold text-body">{p.humanId}</span>}
-            {broker && <><Dot /><span className="truncate font-extrabold text-body">{broker}</span></>}
-          </div>
+          <p className="mt-0.5 flex min-w-0 items-center text-sm text-body">
+            {p.humanId && <span className="shrink-0 font-bold text-text">{p.humanId}</span>}
+            {p.humanId && headline && <Dot />}
+            {headline && <span className="truncate">{headline}</span>}
+          </p>
+          {(pack || broker) && (
+            <p className="mt-0.5 flex min-w-0 items-center text-sm">
+              {pack && <span className="truncate font-bold text-primary">{pack}</span>}
+              {pack && broker && <Dot />}
+              {broker && <span className="truncate font-semibold text-body">{broker}</span>}
+            </p>
+          )}
           <div className="mt-1 flex flex-wrap items-center gap-1.5">
             <DaysChip p={p} />
             <PaymentBadge p={p} />
-            <DeliveryBadge status={ds} compact />
+            {!p.isDelivered && p.remaining > 1e-6 && ds === 'pending'
+              ? <span className="sr-only">{DELIVERY_STATUS_LABEL[ds]}</span>
+              : <DeliveryBadge status={ds} compact />}
             {!selectMode && showQuickDeliver(p) && (
               <QuickBtn label="COMMIT STOCK" className="bg-warning-bg text-warning" onClick={actions.onMarkDelivered} />
             )}
@@ -201,7 +209,7 @@ const Dot = () => <span className="px-[5px] text-[#bdbdbd]" aria-hidden>•</spa
 function QuickBtn({ label, className, onClick }: { label: string; className: string; onClick: () => void }) {
   return (
     <button type="button" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); onClick() }}
-      className={clsx('ml-auto min-h-10 rounded-md px-2.5 py-1 text-xs font-black tracking-[0.2px]', className)}>
+      className={clsx('inline-flex h-[2.25rem] min-w-14 items-center justify-center rounded-full px-3 text-xs font-black tracking-[0.2px]', className)}>
       {label}
     </button>
   )

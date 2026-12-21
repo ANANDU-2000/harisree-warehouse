@@ -37,7 +37,7 @@ export default function HomeBreakdownPage() {
             <label className="flex h-12 items-center gap-2 rounded-lg border-2 border-border bg-surface px-3">
               <Search className="size-[22px] text-muted" />
               <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Search title or quantity…" className="min-w-0 flex-1 bg-transparent text-base text-text outline-none" />
-              {text && <button type="button" aria-label="Clear search" onClick={() => { setText(''); setApplied('') }}><X className="size-5 text-muted" /></button>}
+              {text && <button type="button" aria-label="Clear search" onClick={() => { setText(''); setApplied('') }} className="-mr-2 grid size-11 shrink-0 place-items-center"><X className="size-5 text-muted" /></button>}
             </label>
           )}
           {/* _totalHeader (hidden while searching, CollapsibleSearchChrome) */}

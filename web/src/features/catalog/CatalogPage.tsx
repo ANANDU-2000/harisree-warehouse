@@ -1,6 +1,6 @@
 /** Port of catalog_page.dart (route /catalog): category list with fuzzy search, rename, delete, add category. */
 import { useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, ChevronRight, Package, Plus, QrCode, Shapes, X } from '@/ui/icons'
+import { ArrowLeft, ChevronRight, Package, Plus, QrCode, Search, Shapes, X } from '@/ui/icons'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { useBusinessId } from '@/auth/session'
@@ -90,16 +90,21 @@ export default function CatalogPage() {
       <header className="flex items-center gap-1 pb-2">
         <button type="button" aria-label="Back" className="grid size-10 place-items-center rounded-full hover:bg-surface2" onClick={() => void navigate(-1)}><ArrowLeft className="size-5" /></button>
         <h1 className="min-w-0 flex-1 text-xl font-extrabold text-text">Catalog</h1>
-        <button type="button" aria-label="Quick categories" title="Quick categories" className="grid size-10 place-items-center rounded-full hover:bg-surface2" onClick={() => void navigate('/catalog/taxonomy')}><Shapes className="size-5" /></button>
-        <button type="button" aria-label="Stock list" title="Stock list" className="grid size-10 place-items-center rounded-full hover:bg-surface2" onClick={() => void navigate('/stock')}><Package className="size-5" /></button>
-        <button type="button" aria-label="Scan barcode" title="Scan barcode" className="grid size-10 place-items-center rounded-full hover:bg-surface2" onClick={() => void navigate('/barcode/scan')}><QrCode className="size-5" /></button>
       </header>
-      <label className="flex flex-col gap-1 text-sm font-medium text-body">Search categories
-        <span className="flex min-h-12 items-center gap-2 rounded-md border border-border bg-card px-3">
-          <input aria-label="Search categories" placeholder="Search categories (fuzzy)" value={typing} onChange={(e) => setTyping(e.target.value)} className="min-w-0 flex-1 bg-transparent text-base text-text placeholder:text-muted focus:outline-none" />
-          {typing && <button type="button" aria-label="Clear search" onClick={clear}><X className="size-5 text-muted" /></button>}
-        </span>
-      </label>
+      <div className="flex items-center gap-2">
+        <label className="flex h-12 min-w-0 flex-1 items-center gap-2 rounded-xl border-2 border-border bg-card px-3">
+          <span className="sr-only">Search categories</span>
+          <Search className="size-5 shrink-0 text-muted" />
+          <input aria-label="Search categories" placeholder="Search categories…" value={typing} onChange={(e) => setTyping(e.target.value)} className="min-w-0 flex-1 bg-transparent text-base text-text placeholder:text-muted focus:outline-none" />
+          {typing && <button type="button" aria-label="Clear search" onClick={clear} className="-mr-2 grid size-11 shrink-0 place-items-center"><X className="size-5 text-muted" /></button>}
+        </label>
+        <button type="button" data-testid="catalog-add-category" aria-label="Add category" onClick={() => setAdd(true)} className="inline-flex h-12 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-primary px-3 font-bold text-white active:opacity-90 tablet:px-4"><Plus className="size-5" /><span className="hidden tablet:inline">Add category</span></button>
+      </div>
+      <div className="chip-row pt-2">
+        {([['Quick categories', Shapes, '/catalog/taxonomy'], ['Stock list', Package, '/stock'], ['Scan barcode', QrCode, '/barcode/scan']] as const).map(([label, Icon, to]) => (
+          <button key={label} type="button" aria-label={label} onClick={() => void navigate(to)} className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full bg-surface2 px-4 text-sm font-semibold whitespace-nowrap text-text active:opacity-80"><Icon className="size-4" />{label}</button>
+        ))}
+      </div>
       {trimmed && cats.isError && <div className="pt-2"><ErrorState message="Could not load search suggestions. Check your connection, then retry." onRetry={() => void cats.refetch()} /></div>}
       {trimmed && suggestions.length > 0 && (
         <div className="chip-row pt-2" data-testid="catalog-suggestions">
@@ -107,7 +112,6 @@ export default function CatalogPage() {
         </div>
       )}
       <div className="pt-3">{body}</div>
-      <button type="button" data-testid="catalog-add-category" onClick={() => setAdd(true)} className="fixed bottom-20 right-4 z-10 inline-flex min-h-12 items-center gap-2 rounded-full bg-primary px-5 font-bold text-white shadow-lg lg:bottom-6"><Plus className="size-5" />Add category</button>
       <QuickTaxonomySheet open={add} onClose={() => setAdd(false)} />
       <Sheet open={!!menu} onClose={() => setMenu(null)} title={menu?.name ?? ''}>
         <div className="flex flex-col pb-2">

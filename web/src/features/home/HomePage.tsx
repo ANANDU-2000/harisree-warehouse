@@ -133,7 +133,7 @@ export default function HomePage() {
               <Kpi icon={<Bell />} tint="bg-info-bg text-info" label="Reorder" value={String(reorderCount)} onClick={() => void navigate('/notifications')} />
             </div>
             <button type="button" onClick={() => void navigate('/purchase/new')}
-              className="mt-1 flex min-h-11 items-center justify-center gap-2 rounded-[10px] bg-primary px-4 text-sm font-bold text-white active:scale-[0.98]">
+              className="mt-1 flex min-h-11 items-center justify-center gap-2 rounded-[10px] bg-primary px-4 text-sm font-bold text-white active:scale-[0.98] tablet:hidden">
               <Plus className="size-4" strokeWidth={2.25} />New purchase
             </button>
           </section>

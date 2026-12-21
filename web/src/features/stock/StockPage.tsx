@@ -198,28 +198,15 @@ export default function StockPage({ staffMode }: { staffMode?: boolean }) {
   const listTab = (
     <div className="flex flex-col gap-2">
       {searchOpen && (
-        <label className="flex h-12 items-center gap-2 rounded-lg border-2 border-border bg-card px-3">
-          <Search className="size-5 text-muted" />
-          <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Search item, code, barcode…" aria-label="Search stock" className="min-w-0 flex-1 bg-transparent text-base text-text outline-none" />
-          <button type="button" aria-label="Clear" onClick={() => setText('')}><X className="size-5 text-muted" /></button>
-        </label>
-      )}
-      <StatusChips deliveryPending={deliveryCounts.pending} deliverySel={delivery === 'pending'} onDelivery={() => setDelivery(delivery === 'pending' ? 'all' : 'pending')} selected={query.status} counts={counts} filtersActive={filterCount > 0 || hasScopedFilters(query, op)} error={scoped ? scopedTotal.isError : list.isError && !bundle} onRetry={() => void (scoped ? scopedTotal.refetch() : list.refetch())} onSelect={setStatus} />
-      {list.isFetching && !list.isLoading && !list.isFetchingNextPage && <div className="h-0.5 animate-pulse bg-primary" aria-hidden />}
-      {listBody}
-    </div>
-  )
-
-  return (
-    <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-3" data-testid="stock-page">
-      <header className="flex items-center gap-1">
-        <button type="button" aria-label="Home" title="Home" onClick={() => void navigate(isStaff ? '/staff/home' : '/home')} className="hidden size-11 place-items-center rounded-full hover:bg-surface2 tablet:grid"><ArrowLeft className="size-6" /></button>
-        {tab === 1 && <button type="button" aria-label="Back to stock" onClick={() => setTab(0)} className="grid size-10 place-items-center rounded-full hover:bg-surface2"><ArrowLeft className="size-6" /></button>}
-        <h1 className="sr-only tablet:not-sr-only tablet:flex-none tablet:text-xl tablet:font-bold tablet:text-text">{tab === 1 ? 'Stock activity' : 'Stock'}</h1>
-        <div className="flex-1" />
-        {tab === 0 && <IconBtn label="Filters" badge={filterCount > 0 ? String(filterCount) : null} onClick={() => setSheet('filters')}><Filter className="size-5" strokeWidth={1.75} /></IconBtn>}
+        <div className="flex items-center gap-2">
+          <label className="flex h-12 min-w-0 flex-1 items-center gap-2 rounded-xl border-2 border-border bg-card px-3">
+            <Search className="size-5 shrink-0 text-muted" />
+            <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Search items…" aria-label="Search stock" className="min-w-0 flex-1 bg-transparent text-base text-text outline-none" />
+            {text && <button type="button" aria-label="Clear" onClick={() => setText('')} className="-mr-2 grid size-11 shrink-0 place-items-center"><X className="size-5 text-muted" /></button>}
+          </label>
+        {tab === 0 && <IconBtn boxed label="Filters" badge={filterCount > 0 ? String(filterCount) : null} onClick={() => setSheet('filters')}><Filter className="size-5" strokeWidth={1.75} /></IconBtn>}
         <div className="relative">
-          <IconBtn label="More" onClick={() => setSheet(sheet === 'more' ? null : 'more')}><MoreVertical className="size-5" strokeWidth={1.75} /></IconBtn>
+          <IconBtn boxed label="More" onClick={() => setSheet(sheet === 'more' ? null : 'more')}><MoreVertical className="size-5" strokeWidth={1.75} /></IconBtn>
           {sheet === 'more' && (
             <div role="menu" className="absolute top-full right-0 z-20 mt-1 flex min-w-56 flex-col rounded-lg border border-border bg-card p-1 shadow-lg">
               {([
@@ -233,10 +220,23 @@ export default function StockPage({ staffMode }: { staffMode?: boolean }) {
             </div>
           )}
         </div>
+        </div>
+      )}
+      <StatusChips deliveryPending={deliveryCounts.pending} deliverySel={delivery === 'pending'} onDelivery={() => setDelivery(delivery === 'pending' ? 'all' : 'pending')} selected={query.status} counts={counts} filtersActive={filterCount > 0 || hasScopedFilters(query, op)} error={scoped ? scopedTotal.isError : list.isError && !bundle} onRetry={() => void (scoped ? scopedTotal.refetch() : list.refetch())} onSelect={setStatus} />
+      {list.isFetching && !list.isLoading && !list.isFetchingNextPage && <div className="h-0.5 animate-pulse bg-primary" aria-hidden />}
+      {listBody}
+    </div>
+  )
+
+  return (
+    <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-3 pb-20 tablet:pb-0" data-testid="stock-page">
+      <header className={clsx('flex items-center gap-1', tab === 0 && 'hidden')}>
+        {tab === 1 && <button type="button" aria-label="Back to stock" onClick={() => setTab(0)} className="grid size-10 place-items-center rounded-full hover:bg-surface2"><ArrowLeft className="size-6" /></button>}
+        <h1 className="sr-only">{tab === 1 ? 'Stock activity' : 'Stock'}</h1>
       </header>
       {tab === 0 ? (
         desktop ? (
-          <div className="grid grid-cols-[5fr_4fr] items-start gap-4">
+          <div className="grid grid-cols-[3fr_2fr] items-start gap-4">
             {listTab}
             <div className="sticky top-4"><StockDetailPane bid={bid} item={selected} isStaff={isStaff} /></div>
           </div>
@@ -255,9 +255,9 @@ export default function StockPage({ staffMode }: { staffMode?: boolean }) {
   )
 }
 
-function IconBtn({ label, badge, onClick, children }: { label: string; badge?: string | null; onClick: () => void; children: React.ReactNode }) {
+function IconBtn({ label, badge, onClick, children, boxed }: { boxed?: boolean; label: string; badge?: string | null; onClick: () => void; children: React.ReactNode }) {
   return (
-    <button type="button" aria-label={label} title={label} onClick={onClick} className="relative grid size-10 place-items-center rounded-full text-text hover:bg-surface2 tablet:size-9">
+    <button type="button" aria-label={label} title={label} onClick={onClick} className={clsx('relative grid shrink-0 place-items-center text-text', boxed ? 'size-12 rounded-xl border-2 border-border bg-card active:bg-surface2' : 'size-10 rounded-full hover:bg-surface2 tablet:size-9')}>
       {children}
       {badge && <span className="absolute -top-0.5 -right-0.5 rounded-full bg-primary px-1.5 text-xs font-bold text-white">{badge}</span>}
     </button>
@@ -267,7 +267,7 @@ function IconBtn({ label, badge, onClick, children }: { label: string; badge?: s
 function CountChip({ label, count, icon, selected, onClick }: { label: string; count?: number | null; icon?: React.ReactNode; selected: boolean; onClick: () => void }) {
   return (
     <button type="button" aria-pressed={selected} onClick={onClick}
-      className={clsx('inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg px-3.5 text-sm font-semibold whitespace-nowrap active:scale-[0.96]', selected ? 'bg-text text-white' : 'bg-surface2 text-text')}>
+      className={clsx('inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full px-4 text-sm font-semibold whitespace-nowrap active:scale-[0.96]', selected ? 'bg-text text-white' : 'bg-surface2 text-text')}>
       {icon}{label}{count !== undefined && <b>{count == null ? '—' : count}</b>}
     </button>
   )
@@ -312,7 +312,7 @@ function Empty({ title, sub, action, onAction }: { title: string; sub: string; a
   )
 }
 
-const METRIC_W = 'w-20 lg:w-24'
+const METRIC_W = 'w-[4.5rem] tablet:w-[4.5rem] lg:w-[5.25rem]'
 /** StockWarehouseTableHeader. */
 function TableHeader({ wide }: { wide: boolean }) {
   const h = 'text-[11px] font-semibold tracking-wide text-muted uppercase'
