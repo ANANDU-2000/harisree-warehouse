@@ -1,5 +1,5 @@
 import { clsx } from 'clsx'
-import { LogOut, MoreHorizontal, Plus } from '@/ui/icons'
+import { ChevronRight, LogOut, MoreHorizontal, Plus } from '@/ui/icons'
 import { useRef, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import { useAlertWatcher } from '@/realtime/useAlertWatcher'
@@ -8,6 +8,7 @@ import { useSession } from '@/auth/session'
 import { OfflineBanner, UpdateBanner, Sheet, TopProgress, useBreakpoint } from '@/ui'
 import { OWNER_MAIN, OWNER_MANAGE, OWNER_TABS, STAFF_TABS, type NavItem } from './nav'
 import { isActive, useUnread } from './parts'
+import { AssistantFab } from './AssistantFab'
 import { QuickActions } from './QuickActions'
 import { Sidebar, useSidebar } from './Sidebar'
 import { TopBar } from './TopBar'
@@ -18,9 +19,12 @@ function MoreLink({ item }: { item: NavItem }) {
   const loc = useLocation().pathname
   const Icon = item.icon
   return (
-    <NavLink to={item.to} className={clsx('flex min-h-12 items-center gap-3 rounded-lg px-3 text-base font-medium', isActive(loc, item.to) ? 'bg-primary-soft text-primary' : 'text-body hover:bg-surface2')}>
-      <Icon className="size-5 shrink-0" strokeWidth={1.75} />
+    <NavLink to={item.to} className={clsx('flex min-h-14 items-center gap-3 rounded-xl px-2 text-[15px] font-medium', isActive(loc, item.to) ? 'bg-primary-soft text-primary' : 'text-text active:bg-surface2')}>
+      <span className={clsx('grid size-10 shrink-0 place-items-center rounded-xl', isActive(loc, item.to) ? 'bg-card text-primary' : 'bg-surface2 text-body')}>
+        <Icon className="size-5" strokeWidth={1.75} />
+      </span>
       <span className="min-w-0 flex-1 truncate">{item.label}</span>
+      <ChevronRight className="size-4 shrink-0 text-muted" />
     </NavLink>
   )
 }
@@ -65,11 +69,12 @@ export function AppShell({ variant }: { variant: 'owner' | 'staff' }) {
     const roots = new Set<string>([...tabs.map((t) => t.to), ...overflow.map((t) => t.to), '/home', '/staff/home'])
     const chrome = !fullScreen && roots.has(loc)
     const rootLabel = [...tabs, ...overflow].find((t) => isActive(loc, t.to))?.label
-    const barTitle = atHome ? title : (h1 || rootLabel || title)
+    const primaryRoots = new Set<string>([...bottom, ...bottomRight].map((t) => t.to).concat(['/home', '/staff/home']))
+    const barTitle = atHome ? 'Home' : (h1 || rootLabel || title)
     return (
       <div className="flex min-h-dvh flex-col" style={{ ['--nav-h' as string]: chrome ? 'calc(3.5rem + env(safe-area-inset-bottom))' : 'env(safe-area-inset-bottom)' }}>
         <TopProgress />
-        {chrome && <TopBar phone owner={variant === 'owner'} title={barTitle} unread={unread} />}
+        {chrome && <TopBar phone owner={variant === 'owner'} title={barTitle} unread={unread} hideSearch={/^\/(stock|purchase|search|contacts|staff\/(stock|search))/.test(loc)} onBack={primaryRoots.has(loc) ? undefined : goBack} />}
         <OfflineBanner />
         <UpdateBanner />
         <main key={loc} ref={contentRef} data-chrome={fullScreen ? 'none' : chrome ? 'root' : 'push'} className={clsx('shell-main page-in flex-1 px-4', chrome ? 'pt-2 pb-[calc(4.5rem+env(safe-area-inset-bottom))]' : 'pt-2 pb-[calc(1.5rem+env(safe-area-inset-bottom))]')}>
@@ -82,14 +87,14 @@ export function AppShell({ variant }: { variant: 'owner' | 'staff' }) {
               const active = isActive(loc, t.to)
               return (
                 <NavLink key={t.to} to={t.to} className={clsx('flex flex-1 flex-col items-center justify-center text-[11px] font-medium', active ? 'text-text' : 'text-text')}>
-                  <Icon className="size-6" filled={active} />
-                  <span className="sr-only">{t.label}</span>
+                  <Icon className="size-[22px]" filled={active} />
+                  <span className={clsx('text-[11px] leading-3', active ? 'font-semibold' : 'font-medium text-muted')}>{t.label}</span>
                 </NavLink>
               )
             })}
             {variant === 'owner' && (
               <button type="button" aria-label="New purchase" onClick={() => setQuick(true)} className="flex flex-1 items-center justify-center">
-                <span className="grid size-10 place-items-center rounded-xl bg-primary text-white active:scale-95"><Plus className="size-5" strokeWidth={2.4} /></span>
+                <span className="grid size-11 place-items-center rounded-xl bg-primary text-white active:scale-95"><Plus className="size-5" strokeWidth={2.4} /></span>
               </button>
             )}
             {bottomRight.map((t) => {
@@ -97,27 +102,28 @@ export function AppShell({ variant }: { variant: 'owner' | 'staff' }) {
               const active = isActive(loc, t.to)
               return (
                 <NavLink key={t.to} to={t.to} className="flex flex-1 flex-col items-center justify-center text-[11px] font-medium text-text">
-                  <Icon className="size-6" filled={active} />
-                  <span className="sr-only">{t.label}</span>
+                  <Icon className="size-[22px]" filled={active} />
+                  <span className={clsx('text-[11px] leading-3', active ? 'font-semibold' : 'font-medium text-muted')}>{t.label}</span>
                 </NavLink>
               )
             })}
             <button type="button" onClick={() => setMore(true)} className="flex flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-medium text-text">
-              <MoreHorizontal className="size-6" strokeWidth={2} />
-              <span className="sr-only">More</span>
+              <MoreHorizontal className="size-[22px]" strokeWidth={2} />
+              <span className="text-[11px] leading-3 font-medium text-muted">More</span>
             </button>
           </nav>
         )}
         <Sheet open={more} onClose={() => setMore(false)} title="More">
-          <div className="flex flex-col gap-1 pb-[max(1rem,env(safe-area-inset-bottom))]" onClick={() => setMore(false)}>
+          <div className="flex flex-col gap-0.5 pb-[max(1rem,env(safe-area-inset-bottom))]" onClick={() => setMore(false)}>
             {overflow.map((i) => (
               <MoreLink key={i.to} item={i} />
             ))}
-            <button type="button" onClick={logout} className="flex min-h-12 items-center gap-3 rounded-lg px-3 font-medium text-error hover:bg-error/5">
-              <LogOut className="size-5" strokeWidth={1.75} /> Sign out
+            <button type="button" onClick={logout} className="mt-2 flex min-h-14 items-center gap-3 rounded-xl border-t border-border px-2 pt-1 text-[15px] font-medium text-error active:bg-error/5">
+              <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-error/10"><LogOut className="size-5" strokeWidth={1.75} /></span> Sign out
             </button>
           </div>
         </Sheet>
+        {chrome && variant === 'owner' && !loc.startsWith('/assistant') && <AssistantFab />}
         <QuickActions open={quick} onClose={() => setQuick(false)} />
       </div>
     )
@@ -131,11 +137,11 @@ export function AppShell({ variant }: { variant: 'owner' | 'staff' }) {
     <div className="flex min-h-dvh">
       <Sidebar variant={variant} expanded={side.expanded} onToggle={side.toggle} onSignOut={logout} />
       <main className="flex min-w-0 flex-1 flex-col">
-        <TopBar title={atHome ? title : (h1 || deskLabel || title)} unread={unread} onBack={isRoot || /^\/purchase\/(new|[^/]+\/edit)/.test(loc) ? undefined : goBack} onNew={variant === 'owner' ? () => setQuick(true) : undefined} />
+        <TopBar title={atHome ? 'Home' : (h1 || deskLabel || title)} unread={unread} onBack={isRoot || /^\/purchase\/(new|[^/]+\/edit)/.test(loc) ? undefined : goBack} onNew={variant === 'owner' && !fullScreen ? () => setQuick(true) : undefined} />
         <TopProgress />
         <OfflineBanner />
         <UpdateBanner />
-        <div key={loc} ref={contentRef as React.RefObject<HTMLDivElement>} data-chrome="desk" className={clsx('shell-main page-in w-full flex-1 px-6 py-4', narrowForm ? 'max-w-[880px]' : 'max-w-[1400px]')}>
+        <div key={loc} ref={contentRef as React.RefObject<HTMLDivElement>} data-chrome="desk" className={clsx('shell-main page-in mx-auto w-full flex-1 px-6 py-4', narrowForm ? 'max-w-[880px]' : 'max-w-[1400px]')}>
           <Outlet />
         </div>
       </main>

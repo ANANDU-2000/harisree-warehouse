@@ -1,5 +1,5 @@
 import { GGear as GSettings } from '@/ui/icons'
-import { GBell, GCatalog, GContacts, GHelp, GHome, GPurchases, GReceipt, GReports, GScan, GSearch, GSparkle, GStock, GTasks, GTruck, type Glyph } from '@/ui/Glyph'
+import { GBell, GCatalog, GContacts, GHelp, GHome, GInsights, GPurchases, GReceipt, GReports, GScan, GSearch, GSparkle, GStock, GTasks, GTruck, type Glyph } from '@/ui/Glyph'
 
 export interface NavItem {
   label: string
@@ -19,7 +19,7 @@ export const OWNER_TABS: NavItem[] = [
 /** owner_shell_nav.dart ownerShellSecondaryDestinations (caption "Manage"). */
 export const OWNER_MANAGE: NavItem[] = [
   { label: 'Assistant', to: '/assistant', icon: GSparkle },
-  { label: 'AI report', to: '/reports/ai', icon: GSparkle },
+  { label: 'AI report', to: '/reports/ai', icon: GInsights },
   { label: 'Sales', to: '/sales', icon: GReceipt },
   { label: 'Catalog', to: '/catalog', icon: GCatalog },
   { label: 'Contacts', to: '/contacts', icon: GContacts },

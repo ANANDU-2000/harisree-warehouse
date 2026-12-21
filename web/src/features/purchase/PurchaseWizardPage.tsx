@@ -455,7 +455,7 @@ function Wizard({ purchaseId }: { purchaseId: string | null }) {
 
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 pb-28" data-testid="purchase-wizard">
-      <header className="flex items-center gap-2">
+      <header data-keep-back className="flex items-center gap-2">
         <button type="button" aria-label="Back" disabled={saving} onClick={onBack} className="grid size-11 place-items-center rounded-full hover:bg-surface2"><ArrowLeft className="size-5" /></button>
         <h1 className="min-w-0 flex-1 truncate text-xl font-bold leading-tight text-text tablet:text-[1.375rem]">{title}</h1>
         {!isEdit && (
