@@ -7,7 +7,7 @@ import { ApiError, api, bizPath } from '@/api/client'
 import { useBusinessId } from '@/auth/session'
 import { friendlyApiError } from '@/lib/friendlyApiError'
 import { formatStockQtyForUnit } from '@/features/stock/stockList'
-import { Button, Card, Chip, EmptyState, ErrorState, Input, PageHeader, SkeletonList, toast } from '@/ui'
+import { Button, EmptyState, ErrorState, ListCard, PageHeader, RowText, SectionTitle, Segmented, SkeletonList, StickyActions, toast } from '@/ui'
 
 type Obj = Record<string, unknown>
 const s = (v: unknown) => (v == null ? '' : String(v))
@@ -43,21 +43,21 @@ export function ChecklistPage() {
   }
   const p = checklistProgress(tasks, opt)
   return (
-    <div data-testid="checklist-page">
-      <PageHeader title="My tasks" subtitle="Complete these first" />
+    <div data-testid="checklist-page" className="mx-auto max-w-3xl">
+      <PageHeader title="My tasks" />
       {today.isLoading ? <SkeletonList rows={5} /> : today.isError ? <ErrorState message={friendlyApiError(today.error)} onRetry={() => void today.refetch()} />
         : tasks.length === 0 ? <EmptyState title="No tasks configured" message="Ask the owner to set Morning / Midday / Evening tasks." action={<Button onClick={() => void today.refetch()}>Refresh</Button>} />
         : <>
-          <div className="mb-1 h-1.5 overflow-hidden rounded bg-surface2"><div className="h-full bg-primary" style={{ width: `${p.pct}%` }} /></div>
-          <p className="mb-2 font-extrabold" data-testid="checklist-progress">{p.done} / {p.total} complete · {p.pct}%</p>
-          <div className="mb-3 flex gap-2" role="group">{SLOTS.map((x) => <Chip key={x} selected={slot === x} onClick={() => setSlot(x)}>{cap(x)}</Chip>)}</div>
+          <p className="mb-1.5 text-sm font-semibold" data-testid="checklist-progress">{p.done} / {p.total} complete · {p.pct}%</p>
+          <div className="mb-4 h-1.5 overflow-hidden rounded-full bg-surface2"><div className="h-full rounded-full bg-primary" style={{ width: `${p.pct}%` }} /></div>
+          <Segmented className="mb-3" label="Time of day" value={slot} options={SLOTS.map((x) => [x, cap(x)] as const)} onChange={setSlot} />
           {tasks.filter((t) => t.slot === slot).length === 0 ? <EmptyState title={`No ${cap(slot)} tasks`} message="Ask the owner to add tasks for this slot." />
-            : <ul className="space-y-2">{tasks.filter((t) => t.slot === slot).map((t) => {
+            : <ListCard>{tasks.filter((t) => t.slot === slot).map((t) => {
               const id = `${s(t.slot)}:${s(t.task_key)}`; const done = t.completed === true || opt.has(id)
-              return (<li key={id}><label className={`flex min-h-14 items-center gap-3 rounded-lg border p-3 ${done ? 'border-primary bg-primary-soft' : 'border-border bg-card'}`} data-testid="checklist-task">
-                <span className={`min-w-0 flex-1 ${done ? 'font-semibold text-body line-through' : 'font-extrabold'}`}>{s(t.label)}</span>
-                <input type="checkbox" className="size-6" aria-label={s(t.label)} checked={done} disabled={done || busy.has(id)} onChange={() => void complete(t)} /></label></li>)
-            })}</ul>}
+              return (<li key={id}><label className="flex min-h-14 cursor-pointer items-center gap-3 px-4 py-2 hover:bg-surface2" data-testid="checklist-task">
+                <input type="checkbox" className="size-6 shrink-0" aria-label={s(t.label)} checked={done} disabled={done || busy.has(id)} onChange={() => void complete(t)} />
+                <span className={`min-w-0 flex-1 text-[15px] ${done ? 'text-muted line-through' : 'font-semibold text-text'}`}>{s(t.label)}</span></label></li>)
+            })}</ListCard>}
         </>}
     </div>
   )
@@ -83,19 +83,19 @@ export function UsagePage() {
     setErr(null); save.mutate(payload)
   }
   return (
-    <div data-testid="usage-page">
+    <div data-testid="usage-page" className="mx-auto max-w-3xl">
       <PageHeader title="Log today's usage" />
       {usage.isLoading ? <SkeletonList rows={6} /> : usage.isError ? <ErrorState message="Unable to load data" onRetry={() => void usage.refetch()} />
         : lines.length === 0 ? <EmptyState title="Nothing to log today" message="All items are up to date — no usage lines pending." action={<Button onClick={() => nav('/stock')}>Open stock</Button>} />
         : <>
-          {Number(usage.data?.missing_count ?? 0) > 0 && <p className="mb-3 rounded-lg bg-warning-bg p-3 font-semibold">{s(usage.data?.missing_count)} items still need usage logged</p>}
-          <ul className="space-y-2">{lines.map((l) => { const id = s(l.item_id); const unit = s(l.unit); return (
-            <li key={id} data-testid="usage-line"><Card className="flex items-center gap-3 p-3">
-              <div className="min-w-0 flex-1"><span className="block font-extrabold">{s(l.item_name)}</span><span className="block text-body">Open {formatStockQtyForUnit(unit, Number(l.opening_qty ?? 0))} · Bought {formatStockQtyForUnit(unit, Number(l.purchased_qty ?? 0))} {unit}</span></div>
-              <div className="w-28"><Input label="Used" value={used[id] ?? ''} inputMode="decimal" onChange={(e) => { setUsed((u) => ({ ...u, [id]: e.target.value })); setErr(null) }} /></div>
-            </Card></li>) })}</ul>
-          {err && <p role="alert" className="mt-3 rounded-lg bg-error-bg p-3 font-semibold text-error">{err}</p>}
-          <div className="mt-3"><Button block loading={save.isPending} onClick={submit}>Save usage</Button></div>
+          {Number(usage.data?.missing_count ?? 0) > 0 && <p className="mb-3 rounded-xl bg-warning-bg px-4 py-3 text-sm font-semibold">{s(usage.data?.missing_count)} items still need usage logged</p>}
+          <ListCard className="mb-3">{lines.map((l) => { const id = s(l.item_id); const unit = s(l.unit); return (
+            <li key={id} data-testid="usage-line" className="flex min-h-16 items-center gap-3 px-4 py-2">
+              <RowText wrap title={s(l.item_name)} sub={`Open ${formatStockQtyForUnit(unit, Number(l.opening_qty ?? 0))} · Bought ${formatStockQtyForUnit(unit, Number(l.purchased_qty ?? 0))} ${unit}`} />
+              <input aria-label={`Used ${s(l.item_name)}`} placeholder="Used" className="field !w-20 shrink-0 text-right" value={used[id] ?? ''} inputMode="decimal" onChange={(e) => { setUsed((u) => ({ ...u, [id]: e.target.value })); setErr(null) }} />
+            </li>) })}</ListCard>
+          {err && <p role="alert" className="mb-3 rounded-xl bg-error-bg px-4 py-3 text-sm font-semibold text-error">{err}</p>}
+          <StickyActions><Button block loading={save.isPending} onClick={submit}>Save usage</Button></StickyActions>
         </>}
     </div>
   )
@@ -128,29 +128,30 @@ export function OwnerTasksPage() {
     onSuccess: () => { void qc.invalidateQueries({ queryKey: ['ops', bid] }) }, onError: (e) => toast.error(friendlyApiError(e)),
   })
   return (
-    <div data-testid="owner-tasks-page">
-      <PageHeader title="Staff tasks" actions={tab === 'Arrange list' && <Button small loading={save.isPending} disabled={!dirty} onClick={doSave}>Save</Button>} />
-      <div className="mb-3 flex gap-2" role="group">{(['Arrange list', 'Check today'] as const).map((t) => <Chip key={t} selected={tab === t} onClick={() => setTab(t)}>{t}</Chip>)}</div>
+    <div data-testid="owner-tasks-page" className="mx-auto max-w-3xl">
+      <PageHeader title="Staff tasks" />
+      <Segmented className="mb-3" label="View" value={tab} options={[['Arrange list', 'Arrange list'], ['Check today', 'Check today']] as const} onChange={setTab} />
       {tab === 'Arrange list' ? (templates.isLoading ? <SkeletonList rows={5} /> : templates.isError ? <ErrorState message="Could not load task templates" onRetry={() => void templates.refetch()} /> : (
         <div className="space-y-4">
-          <p className="text-body">These tasks appear on every staff phone (Morning / Midday / Evening).</p>
+          <p className="px-1 text-sm text-muted">These tasks appear on every staff phone.</p>
           {SLOTS.map((slot) => (
-            <section key={slot} data-testid={`slot-${slot}`}>
-              <div className="mb-1 flex items-center"><h2 className="flex-1 font-extrabold">{cap(slot)}</h2><Button small variant="secondary" icon={<Plus className="size-4" />} onClick={() => { setDraft((d) => [...d, { slot, taskKey: '', label: '' }]); setDirty(true) }}>Add</Button></div>
-              <div className="space-y-2">{draft.map((t, i) => t.slot !== slot ? null : (
-                <div key={i} className="flex items-end gap-2"><div className="flex-1"><Input label="Task label" value={t.label} onChange={(e) => edit(i, e.target.value)} /></div>
-                  <button aria-label="Remove" className="grid size-12 place-items-center" onClick={() => { setDraft((d) => d.filter((_, k) => k !== i)); setDirty(true) }}><Trash2 className="size-5" /></button></div>))}</div>
+            <section key={slot} data-testid={`slot-${slot}`} className="overflow-hidden rounded-2xl border border-border bg-card">
+              <div className="flex min-h-12 items-center bg-surface2 pr-1 pl-4"><h2 className="flex-1 text-[15px] font-bold">{cap(slot)}</h2><Button small variant="ghost" className="px-3" icon={<Plus className="size-4" />} onClick={() => { setDraft((d) => [...d, { slot, taskKey: '', label: '' }]); setDirty(true) }}>Add</Button></div>
+              {draft.every((t) => t.slot !== slot) && <p className="px-4 py-3 text-sm text-muted">No tasks yet</p>}
+              {draft.map((t, i) => t.slot !== slot ? null : (
+                <div key={i} className="flex items-center border-t border-border pr-1 pl-4 focus-within:bg-primary-soft"><input aria-label="Task label" placeholder="What should staff do?" value={t.label} onChange={(e) => edit(i, e.target.value)} className="min-h-12 min-w-0 flex-1 bg-transparent text-base text-text outline-none placeholder:text-muted" />
+                  <button type="button" aria-label="Remove" className="grid size-11 shrink-0 place-items-center text-muted hover:text-error" onClick={() => { setDraft((d) => d.filter((_, k) => k !== i)); setDirty(true) }}><Trash2 className="size-5" /></button></div>))}
             </section>))}
-          <Button block loading={save.isPending} onClick={doSave}>Save task list for all staff</Button>
+          <StickyActions><Button block loading={save.isPending} disabled={!dirty} onClick={doSave}>Save task list for all staff</Button></StickyActions>
         </div>)) : (
         <div className="space-y-3">
           {summary.isError ? <ErrorState message="Could not load team progress" onRetry={() => void summary.refetch()} /> : summary.data && (
-            <Card className="p-3.5" data-testid="team-progress"><div className="text-lg font-extrabold">Team progress {Number(summary.data.completion_pct ?? 0).toFixed(0)}%</div><div className="text-body">Completed {Number(summary.data.tasks_completed ?? 0)} / {Number(summary.data.tasks_total ?? 0)} task keys today</div></Card>)}
-          <h2 className="font-extrabold">Your checklist today</h2>
+            <section className="rounded-2xl border border-border bg-card p-4" data-testid="team-progress"><p className="text-lg font-bold">Team progress {Number(summary.data.completion_pct ?? 0).toFixed(0)}%</p><div className="my-2 h-1.5 overflow-hidden rounded-full bg-surface2"><div className="h-full rounded-full bg-primary" style={{ width: `${Math.min(100, Number(summary.data.completion_pct ?? 0))}%` }} /></div><p className="text-sm text-muted">{Number(summary.data.tasks_completed ?? 0)} of {Number(summary.data.tasks_total ?? 0)} tasks completed today</p></section>)}
+          <SectionTitle>Your checklist today</SectionTitle>
           {((today.data?.tasks as Obj[]) ?? []).length === 0 ? <EmptyState title="No tasks for today" message="Save a Morning / Midday / Evening list in Arrange first." action={<Button onClick={() => setTab('Arrange list')}>Edit task list</Button>} />
-            : <ul className="space-y-2">{((today.data?.tasks as Obj[]) ?? []).map((t) => (
-              <li key={`${s(t.slot)}:${s(t.task_key)}`}><label className="flex min-h-14 items-center gap-3 rounded-lg border border-border bg-card p-3"><span className="flex-1"><span className="block font-extrabold">{s(t.label)}</span><span className="block text-body">{cap(s(t.slot))}</span></span>
-                <input type="checkbox" className="size-6" aria-label={s(t.label)} checked={t.completed === true} disabled={t.completed === true} onChange={() => doneComplete.mutate(t)} /></label></li>))}</ul>}
+            : <ListCard>{((today.data?.tasks as Obj[]) ?? []).map((t) => (
+              <li key={`${s(t.slot)}:${s(t.task_key)}`}><label className="flex min-h-14 cursor-pointer items-center gap-3 px-4 py-2 hover:bg-surface2">
+                <input type="checkbox" className="size-6 shrink-0" aria-label={s(t.label)} checked={t.completed === true} disabled={t.completed === true} onChange={() => doneComplete.mutate(t)} /><RowText wrap title={s(t.label)} sub={cap(s(t.slot))} /></label></li>))}</ListCard>}
         </div>)}
     </div>
   )

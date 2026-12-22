@@ -8,7 +8,8 @@ import { PERMISSION_KEYS } from '@/auth/permissions'
 import { staffActivityLabel } from '@/features/staff/StaffHomePage'
 import { BackBtn } from '@/features/contacts/BackBtn'
 import { friendlyApiError } from '@/lib/friendlyApiError'
-import { Button, Card, Chip, EmptyState, ErrorState, formatDateTime, Input, PageHeader, Select, Sheet, SkeletonList, confirm, toast } from '@/ui'
+import { Pencil } from '@/ui/icons'
+import { Button, EmptyState, ErrorState, formatDateTime, HeaderAction, Input, ListCard, PageHeader, RowText, SectionTitle, Segmented, Select, Sheet, SkeletonList, StatStrip, confirm, toast } from '@/ui'
 import { deleteUser, patchUser, resetPassword, usersKey, type Obj } from './usersApi'
 import { userStatus } from './UsersPage'
 
@@ -54,30 +55,34 @@ export default function UserProfilePage() {
   const effective = (perms.data?.permissions ?? {}) as Record<string, boolean>
   const cur = draft ?? effective
 
+  const action = (label: string, sub: string, run: () => void, danger?: boolean) => <li><button type="button" aria-label={label} onClick={run} className="block min-h-14 w-full px-4 py-2.5 text-left hover:bg-surface2 active:bg-surface2"><span className={`block text-[15px] font-semibold ${danger ? 'text-error' : 'text-text'}`}>{label}</span><span className="block text-sm text-muted">{sub}</span></button></li>
   return (
-    <div data-testid="user-profile-page">
-      <PageHeader title={s(u.name) || s(u.email)} subtitle={`${s(u.role)} · ${userStatus(u)}`} back={<BackBtn to="/settings/users" />} actions={canAdmin && <Button small variant="secondary" onClick={() => setEdit(true)}>Edit</Button>} />
-      <div className="mb-3 flex gap-2">{(['Overview', 'Activity', 'Permissions'] as const).map((t) => <Chip key={t} selected={tab === t} onClick={() => setTab(t)}>{t}</Chip>)}</div>
+    <div data-testid="user-profile-page" className="mx-auto max-w-3xl">
+      <PageHeader title={s(u.name) || s(u.email)} subtitle={`${s(u.role)} · ${userStatus(u)}`} back={<BackBtn to="/settings/users" />} actions={canAdmin && <HeaderAction variant="secondary" className="max-tablet:border-0 max-tablet:shadow-none" label="Edit" icon={<Pencil className="size-5" />} onClick={() => setEdit(true)} />} />
+      <Segmented className="mb-3" label="User section" value={tab} options={(['Overview', 'Activity', 'Permissions'] as const).map((t) => [t, t] as const)} onChange={setTab} />
       {tab === 'Overview' && (
-        <div className="space-y-3">
-          <Card className="grid grid-cols-2 gap-3 p-3.5" data-testid="user-kpis">
-            {([['Purchases', stats.purchases_total], ['Stock updates', stats.stock_edits_total], ['Items created', stats.items_created_total], ['Scans', stats.scans_total]] as [string, unknown][]).map(([l, v]) => <div key={l}><div className="text-sm text-muted">{l}</div><div className="font-extrabold">{Number(v ?? 0)}</div></div>)}
-          </Card>
-          <Card className="space-y-1 p-3.5"><div>{s(u.email)}</div><div>{s(u.phone)}</div>{u.last_login_at != null && <div className="text-body">Last login {formatDateTime(s(u.last_login_at))}</div>}</Card>
-          {s(u.notes) && <Card className="p-3.5"><div className="text-sm font-bold text-muted uppercase">Notes</div>{s(u.notes)}</Card>}
+        <div>
+          <StatStrip data-testid="user-kpis" items={([['Purchases', stats.purchases_total], ['Stock updates', stats.stock_edits_total], ['Items created', stats.items_created_total], ['Scans', stats.scans_total]] as [string, unknown][]).map(([label, v]) => ({ label, value: Number(v ?? 0) }))} />
+          <ListCard className="mt-3">
+            {([['Email', s(u.email)], ['Phone', s(u.phone)], ['Status', userStatus(u)], ['Last login', u.last_login_at != null ? formatDateTime(s(u.last_login_at)) : ''], ['Notes', s(u.notes)]] as const).filter(([, v]) => v).map(([k, v]) => (
+              <li key={k} className="flex min-h-12 items-center justify-between gap-4 px-4 py-2.5 text-[15px]"><span className="shrink-0 text-muted">{k}</span><span className="min-w-0 text-right font-medium break-words text-text">{v}</span></li>))}
+          </ListCard>
           {canAdmin && !isOwnerRole && (
-            <div className="flex flex-wrap gap-2">
-              <Button small variant="secondary" onClick={() => void reset()}>Reset password</Button>
-              <Button small variant="secondary" onClick={() => patch.mutate({ is_active: !active })}>{active ? 'Deactivate' : 'Activate'}</Button>
-              <Button small variant="secondary" onClick={() => patch.mutate({ is_blocked: !blocked })}>{blocked ? 'Unblock' : 'Block'}</Button>
-              <Button small variant="danger" onClick={() => void remove()}>Delete</Button>
-            </div>)}
+            <>
+              <SectionTitle>Account</SectionTitle>
+              <ListCard>
+                {action('Reset password', 'Makes a new password and copies it', () => void reset())}
+                {action(active ? 'Deactivate' : 'Activate', active ? 'Stops sign-in, keeps the history' : 'Lets this user sign in again', () => patch.mutate({ is_active: !active }))}
+                {action(blocked ? 'Unblock' : 'Block', blocked ? 'Removes the block' : 'Locks the account right away', () => patch.mutate({ is_blocked: !blocked }))}
+                {action('Delete', 'Deactivates the user, audit history is kept', () => void remove(), true)}
+              </ListCard>
+            </>)}
         </div>)}
       {tab === 'Activity' && (act.isLoading ? <SkeletonList rows={5} /> : rows.length === 0 ? <EmptyState title="No activity" message="Nothing recorded in the last 30 days." /> : (
-        <ul className="space-y-2" data-testid="user-activity">{rows.map((r, i) => <li key={i}><Card className="p-3"><span className="block font-semibold">{staffActivityLabel(s(r.action_type))}{s(r.item_name) ? ' · ' + s(r.item_name) : ''}</span><span className="block text-body">{formatDateTime(s(r.created_at))}</span></Card></li>)}</ul>))}
+        <ListCard data-testid="user-activity">{rows.map((r, i) => <li key={i} className="flex min-h-14 items-center px-4 py-2.5"><RowText wrap title={`${staffActivityLabel(s(r.action_type))}${s(r.item_name) ? ' · ' + s(r.item_name) : ''}`} sub={formatDateTime(s(r.created_at))} /></li>)}</ListCard>))}
       {tab === 'Permissions' && (perms.isLoading ? <SkeletonList rows={5} /> : perms.isError ? <ErrorState message="Could not load permissions" onRetry={() => void perms.refetch()} /> : (
-        <div className="space-y-1" data-testid="user-perms">
-          {PERMISSION_KEYS.map((k) => <label key={k} className="flex min-h-12 items-center gap-3"><input type="checkbox" className="size-5" disabled={!canAdmin || isOwnerRole} checked={!!cur[k]} onChange={(e) => setDraft({ ...cur, [k]: e.target.checked })} /><span>{PERM_LABEL[k] ?? k}</span></label>)}
+        <div className="space-y-3" data-testid="user-perms">
+          <div className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card">{PERMISSION_KEYS.map((k) => <label key={k} className="flex min-h-12 items-center gap-3 px-4 text-[15px]"><input type="checkbox" className="size-5" disabled={!canAdmin || isOwnerRole} checked={!!cur[k]} onChange={(e) => setDraft({ ...cur, [k]: e.target.checked })} /><span>{PERM_LABEL[k] ?? k}</span></label>)}</div>
           {canAdmin && !isOwnerRole && <Button block loading={savePerms.isPending} disabled={!draft} onClick={() => draft && savePerms.mutate(draft)}>Save permissions</Button>}
         </div>))}
       <EditUser open={edit} u={u} onClose={() => setEdit(false)} onSaved={refresh} />

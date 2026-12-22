@@ -1,7 +1,7 @@
 /** Port of barcode_scan_page.dart (+ result panel, scan session): camera, USB/BT wedge, manual lookup. */
 import { useQuery } from '@tanstack/react-query'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ScanLine } from '@/ui/icons'
+import { ChevronRight, ScanLine } from '@/ui/icons'
 import { useNavigate, useSearchParams } from 'react-router'
 import { useBusinessId, useIsStaff, usePermission } from '@/auth/session'
 import { api, bizPath } from '@/api/client'
@@ -9,7 +9,7 @@ import { friendlyApiError } from '@/lib/friendlyApiError'
 import { feedback } from '@/lib/feedback'
 import { Illustration } from '@/ui/Illustrations'
 import { formatStockQtyForUnit } from '@/features/stock/stockList'
-import { Button, Card, Chip, Input, PageHeader, Sheet, toast, formatMoney } from '@/ui'
+import { Button, Card, Chip, EmptyState, Input, ListCard, PageHeader, RowText, SearchField, SectionTitle, Sheet, toast, formatMoney } from '@/ui'
 import { purchaseLink } from '@/features/purchase/links'
 import { assignBarcode, isNotFound, loadRecentScans, lookupBarcode, pushRecentScan, type Obj, type RecentScan } from './barcodeApi'
 
@@ -85,9 +85,9 @@ function AssignSheet({ code, onClose, onAssigned }: { code: string; onClose: () 
   const pick = async (it: Obj) => { try { await assignBarcode(bid, s(it.id), code); toast.success(`Barcode ${code} assigned`); onAssigned(s(it.id)) } catch (e) { toast.error(friendlyApiError(e)) } }
   return (
     <Sheet open onClose={onClose} title={`Assign barcode ${code}`}>
-      <Input label="Search items" value={q} onChange={(e) => setQ(e.target.value)} />
-      <ul className="mt-2 max-h-80 space-y-1 overflow-auto">{(list.data?.items ?? []).map((it) => (
-        <li key={s(it.id)}><button className="w-full rounded-lg border border-border p-3 text-left" onClick={() => void pick(it)} data-testid="assign-option"><span className="block font-bold">{s(it.name)}</span><span className="text-body">{s(it.item_code)}</span></button></li>))}</ul>
+      <SearchField label="Search items" value={q} onChange={setQ} />
+      <ul className="mt-2 max-h-80 divide-y divide-border overflow-auto">{(list.data?.items ?? []).map((it) => (
+        <li key={s(it.id)}><button className="flex min-h-14 w-full items-center px-1 py-2 text-left hover:bg-surface2" onClick={() => void pick(it)} data-testid="assign-option"><RowText title={s(it.name)} sub={s(it.item_code)} /></button></li>))}</ul>
     </Sheet>
   )
 }
@@ -129,9 +129,9 @@ export default function ScanPage() {
   const it = phase.kind === 'found' ? phase.item : null
   const unit = s(it?.unit)
   return (
-    <div data-testid="scan-page" className="pb-24">
-      <PageHeader title="Scan barcode" actions={<Button small variant="secondary" onClick={() => nav(staff ? '/staff/home' : '/barcode/scan-history')}>{staff ? 'Home' : 'History'}</Button>} />
-      <Card className="mb-3 overflow-hidden p-0">
+    <div data-testid="scan-page" className="mx-auto max-w-3xl">
+      <PageHeader title="Scan barcode" />
+      <section className="mb-3 overflow-hidden rounded-2xl border border-border bg-card">
         {cam.on ? (
           <div className="relative">
             <video ref={cam.videoRef} className="aspect-video max-h-80 w-full bg-black object-cover" muted playsInline data-testid="scan-video" />
@@ -141,17 +141,19 @@ export default function ScanPage() {
           </div>
         ) : (
           <button type="button" onClick={() => cam.setOn(true)} className="flex aspect-video max-h-80 w-full flex-col items-center justify-center gap-2 bg-surface2 text-body">
-            <ScanLine className="size-10 text-primary" /><span className="font-bold text-text">Tap to start camera</span><span className="text-sm">or type the code below</span>
+            <span className="grid size-16 place-items-center rounded-full bg-primary text-white"><ScanLine className="size-8" /></span><span className="font-bold text-text">Start camera</span><span className="text-sm">or type the code below</span>
           </button>
         )}
-        <div className="flex gap-2 p-2"><Button className="flex-1" variant={cam.on ? 'secondary' : 'primary'} onClick={() => cam.setOn(!cam.on)}>{cam.on ? 'Stop camera' : 'Start camera'}</Button>{cam.on && cam.torch != null && <Button className="flex-1" variant={cam.torch ? 'primary' : 'secondary'} onClick={() => void cam.toggleTorch()}>Torch {cam.torch ? 'on' : 'off'}</Button>}</div>
-        {cam.err && <p role="alert" className="px-3 pb-2 text-sm font-semibold text-error">{cam.err}</p>}
-      </Card>
+        {cam.on && <div className="flex gap-2 p-2"><Button className="flex-1" variant="secondary" onClick={() => cam.setOn(false)}>Stop camera</Button>{cam.torch != null && <Button className="flex-1" variant={cam.torch ? 'primary' : 'secondary'} onClick={() => void cam.toggleTorch()}>Torch {cam.torch ? 'on' : 'off'}</Button>}</div>}
+        {cam.err && <p role="alert" className="px-4 py-2.5 text-sm font-semibold text-error">{cam.err}</p>}
+      </section>
       <form className="mb-3 flex items-end gap-2" onSubmit={(e) => { e.preventDefault(); void run(manual) }}>
-        <div className="flex-1"><Input ref={inputRef} label="Barcode or item code" value={manual} onChange={(e) => setManual(e.target.value)} autoFocus autoComplete="off" /></div>
+        <div className="flex-1"><Input ref={inputRef} label="Barcode or item code" placeholder="Type or paste a code" value={manual} onChange={(e) => setManual(e.target.value)} autoFocus autoComplete="off" /></div>
         <Button type="submit" loading={phase.kind === 'looking'}>Look up</Button>
       </form>
-      {phase.kind === 'idle' && recent.length > 0 && <div className="mb-3 chip-row" data-testid="scan-recent">{recent.map((r) => <Chip key={r.code} onClick={() => void run(r.code)}>{r.name || r.code}</Chip>)}</div>}
+      {phase.kind === 'idle' && recent.length > 0 && <>
+        <SectionTitle action={!staff && <Button small variant="ghost" className="px-2" onClick={() => nav('/barcode/scan-history')}>History</Button>}>Recent scans</SectionTitle>
+        <div className="mb-3 chip-row" data-testid="scan-recent">{recent.map((r) => <Chip key={r.code} onClick={() => void run(r.code)}>{r.name || r.code}</Chip>)}</div></>}
       {phase.kind === 'error' && <Card className="space-y-2 p-3.5" data-testid="scan-error"><p className="font-extrabold">Lookup failed</p><p className="text-body">{phase.message}</p><Button onClick={() => void run(phase.code)}>Retry</Button></Card>}
       {phase.kind === 'notfound' && (
         <Card className="space-y-2 p-3.5" data-testid="scan-notfound"><Illustration kind="scan" size={64} /><p className="font-extrabold">No item for {phase.code}</p><p className="text-body">Create an item with this barcode or assign it to an existing one.</p>
@@ -171,11 +173,11 @@ export default function ScanPage() {
           </div>
         </Card>)}
       {phase.kind === 'idle' && !staff && (
-        <section className="mt-4" data-testid="scan-tools"><h2 className="mb-2 font-extrabold">More barcode tools</h2>
-          <div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface">
+        <section data-testid="scan-tools"><SectionTitle>More barcode tools</SectionTitle>
+          <ListCard>
             {([['/barcode/bulk-print', 'Print labels in bulk', 'Choose items and print a sheet of labels'], ['/stock/missing-barcodes', 'Items missing labels', 'Find items with no barcode yet'], ['/barcode/audit-session', 'Stock audit by scanning', 'Scan shelves to check counts']] as const).map(([to, title, sub]) => (
-              <button key={to} type="button" onClick={() => nav(to)} className="block min-h-14 w-full px-3.5 py-2.5 text-left"><span className="block font-semibold">{title}</span><span className="block text-body">{sub}</span></button>))}
-          </div></section>)}
+              <li key={to}><button type="button" onClick={() => nav(to)} className="flex min-h-14 w-full items-center gap-2 px-4 py-2.5 text-left hover:bg-surface2 active:bg-surface2"><RowText wrap title={title} sub={sub} /><ChevronRight className="size-4 shrink-0 text-muted" /></button></li>))}
+          </ListCard></section>)}
       {assign && <AssignSheet code={assign} onClose={() => setAssign(null)} onAssigned={(id) => { setAssign(null); nav(`/catalog/item/${id}?source=scan`) }} />}
     </div>
   )
@@ -185,11 +187,11 @@ export function ScanHistoryPage() {
   const nav = useNavigate()
   const recent = loadRecentScans(30)
   return (
-    <div data-testid="scan-history-page">
+    <div data-testid="scan-history-page" className="mx-auto max-w-3xl">
       <PageHeader title="Scan history" />
-      <h2 className="mb-2 font-extrabold">Recent on device</h2>
-      {recent.length === 0 ? <Card className="space-y-2 p-4 text-center"><p className="font-extrabold">No recent scans yet</p><p className="text-body">Scan a barcode to start the on-device history.</p><Button onClick={() => nav('/barcode/scan')}>Scan barcode</Button></Card>
-        : <ul className="space-y-2">{recent.map((r) => <li key={r.code}><button className="block w-full text-left" onClick={() => nav(r.id ? `/catalog/item/${r.id}` : '/barcode/scan')}><Card className="p-3"><span className="block font-extrabold">{r.name || r.code}</span><span className="text-body">{r.code}</span></Card></button></li>)}</ul>}
+      {recent.length === 0 ? <EmptyState title="No recent scans yet" message="Scan a barcode to start the on-device history." action={<Button onClick={() => nav('/barcode/scan')}>Scan barcode</Button>} />
+        : <><p className="mb-2 px-1 text-sm text-muted">Recent on this device</p>
+          <ListCard>{recent.map((r) => <li key={r.code}><button className="flex min-h-14 w-full items-center gap-2 px-4 py-2 text-left hover:bg-surface2 active:bg-surface2" onClick={() => nav(r.id ? `/catalog/item/${r.id}` : '/barcode/scan')}><RowText title={r.name || r.code} sub={r.code} /><ChevronRight className="size-4 shrink-0 text-muted" /></button></li>)}</ListCard></>}
     </div>
   )
 }

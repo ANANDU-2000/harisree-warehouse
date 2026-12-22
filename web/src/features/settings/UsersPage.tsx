@@ -1,12 +1,13 @@
 /** Port of user_management_page.dart: list, filter, add, bulk actions. */
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Plus } from '@/ui/icons'
+import { ChevronRight, Plus } from '@/ui/icons'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { useBusinessId } from '@/auth/session'
 import { BackBtn } from '@/features/contacts/BackBtn'
 import { friendlyApiError } from '@/lib/friendlyApiError'
-import { Button, Card, Chip, EmptyState, ErrorState, Input, PageHeader, Select, Sheet, SkeletonList, Textarea, confirm, toast } from '@/ui'
+import { avatarColor, initials } from '@/features/contacts/contactsApi'
+import { Button, Chip, EmptyState, ErrorState, Input, ListCard, PageHeader, RowText, SearchField, Select, Sheet, SkeletonList, StatusBadge, Textarea, confirm, toast } from '@/ui'
 import { bulkUsers, createUser, useUsers, usersKey, validateUserForm, type Obj } from './usersApi'
 
 const s = (v: unknown) => (v == null ? '' : String(v))
@@ -71,26 +72,31 @@ export default function UsersPage() {
     bulk.mutate(action)
   }
   return (
-    <div data-testid="users-page">
-      <PageHeader title={select ? `${picked.length} selected` : 'Users'} back={<BackBtn to="/settings" />} actions={<>
-        <Button small variant="secondary" onClick={() => { setSelect((x) => !x); setPicked([]) }}>{select ? 'Exit selection' : 'Select users'}</Button>
-        <Button small icon={<Plus className="size-4" />} onClick={() => setAdding(true)}>Add user</Button>
-      </>} />
-      <div className="mb-2 chip-row">{['all', 'owner', 'admin', 'manager', 'staff'].map((r) => <Chip key={r} selected={role === r} onClick={() => setRole(r)}>{r === 'all' ? 'All roles' : r[0]!.toUpperCase() + r.slice(1)}</Chip>)}</div>
-      <div className="mb-3"><Input label="Search users" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name, email or phone" /></div>
+    <div data-testid="users-page" className="mx-auto max-w-4xl">
+      <PageHeader title={select ? `${picked.length} selected` : 'Users'} back={<BackBtn to="/settings" />} actions={select
+        ? <Button small variant="ghost" className="px-3" onClick={() => { setSelect(false); setPicked([]) }}>Exit selection</Button>
+        : <Button small variant="ghost" className="px-3" aria-label="Select users" onClick={() => { setSelect(true); setPicked([]) }}>Select</Button>} />
+      <div className="mb-3 flex items-center gap-2">
+        <SearchField label="Search users" value={q} onChange={setQ} placeholder="Name, email or phone" />
+        <Button className="h-12 !min-h-12 shrink-0 px-3 tablet:px-4" icon={<Plus className="size-5" />} onClick={() => setAdding(true)}><span className="max-tablet:sr-only">Add user</span></Button>
+      </div>
+      <div className="mb-3 chip-row">{['all', 'owner', 'admin', 'manager', 'staff'].map((r) => <Chip key={r} selected={role === r} onClick={() => setRole(r)}>{r === 'all' ? 'All roles' : r[0]!.toUpperCase() + r.slice(1)}</Chip>)}</div>
       {select && picked.length > 0 && <div className="mb-3 flex flex-wrap gap-2">{(['activate', 'deactivate', 'block', 'delete'] as const).map((a) => <Button key={a} small variant={a === 'delete' ? 'danger' : 'secondary'} loading={bulk.isPending} onClick={() => void doBulk(a)}>{a[0]!.toUpperCase() + a.slice(1)}</Button>)}</div>}
       {users.isLoading ? <SkeletonList rows={6} /> : users.isError ? <ErrorState message="Could not load users" onRetry={() => void users.refetch()} />
         : list.length === 0 ? <EmptyState title={(users.data ?? []).length ? 'No users match filters' : 'No users yet'} message={(users.data ?? []).length ? 'Clear search or role filters to see more users.' : 'Add a warehouse user to get started.'} />
-        : <ul className="space-y-2" data-testid="users-list">{list.map((u) => {
-          const id = s(u.id)
+        : <ListCard data-testid="users-list">{list.map((u) => {
+          const id = s(u.id); const nm = s(u.name) || s(u.email); const st = userStatus(u); const cls = 'flex min-h-16 items-center gap-3 px-4 py-2.5 hover:bg-surface2 active:bg-surface2'
           const row = (
-            <Card className="flex items-center gap-3 p-3.5">
+            <>
               {select && <input type="checkbox" className="size-5" aria-label={`Select ${s(u.name)}`} checked={picked.includes(id)} onChange={() => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]))} />}
-              <span className="min-w-0 flex-1"><span className="block font-extrabold">{s(u.name) || s(u.email)}</span><span className="block break-all text-body">{s(u.email)}</span></span>
-              <span className="text-right text-sm"><span className="block font-semibold capitalize">{s(u.role)}</span><span className={`block ${userStatus(u) === 'Active' ? 'text-success' : 'text-error'}`}>{userStatus(u)}</span></span>
-            </Card>)
-          return <li key={id} data-testid="user-row">{select ? <div>{row}</div> : <Link to={`/settings/users/${id}`}>{row}</Link>}</li>
-        })}</ul>}
+              <span className="grid size-10 shrink-0 place-items-center rounded-full text-sm font-bold text-white" style={{ background: avatarColor(nm) }}>{initials(nm)}</span>
+              <RowText title={nm} sub={s(u.email)} />
+              <span className="shrink-0 text-sm font-medium text-body capitalize">{s(u.role)}</span>
+              {st !== 'Active' && <StatusBadge tone="error">{st}</StatusBadge>}
+              {!select && <ChevronRight className="size-4 shrink-0 text-muted" />}
+            </>)
+          return <li key={id} data-testid="user-row">{select ? <label className={cls}>{row}</label> : <Link to={`/settings/users/${id}`} className={cls}>{row}</Link>}</li>
+        })}</ListCard>}
       <AddUser open={adding} onClose={() => setAdding(false)} />
     </div>
   )

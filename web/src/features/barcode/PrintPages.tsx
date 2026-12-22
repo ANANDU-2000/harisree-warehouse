@@ -6,7 +6,7 @@ import { api, bizPath } from '@/api/client'
 import { useBusinessId } from '@/auth/session'
 import { downloadBlob } from '@/features/purchase/pdf/purchasePdf'
 import { friendlyApiError } from '@/lib/friendlyApiError'
-import { Button, Card, Chip, EmptyState, ErrorState, Input, PageHeader, Select, SkeletonList, toast } from '@/ui'
+import { Button, EmptyState, ErrorState, Input, ListCard, PageHeader, RowText, SearchField, Segmented, Select, SkeletonList, StickyActions, toast } from '@/ui'
 import { barcodeLabel, barcodeLabelBatch, type Obj } from './barcodeApi'
 import { buildRollPdf, buildSheetPdf, expandCopies, labelFileName, symbolImage, type LabelData, type LabelSize, type SymbolMode } from './labelPdf'
 
@@ -17,7 +17,7 @@ export const labelFrom = (l: Obj): LabelData => ({ code: s(l.barcode) || s(l.ite
 
 function Options({ size, setSize, mode, setMode, copies, setCopies }: { size: LabelSize; setSize: (v: LabelSize) => void; mode: SymbolMode; setMode: (v: SymbolMode) => void; copies: string; setCopies: (v: string) => void }) {
   return (
-    <div className="grid gap-3 sm:grid-cols-3">
+    <div className="grid grid-cols-2 gap-3 tablet:grid-cols-3 [&>:first-child]:max-tablet:col-span-2">
       <Select label="Label size" value={size} onChange={(e) => setSize(e.target.value as LabelSize)} options={SIZES.map(([v, l]) => ({ value: v, label: l }))} />
       <Select label="Symbol" value={mode} onChange={(e) => setMode(e.target.value as SymbolMode)} options={MODES.map(([v, l]) => ({ value: v, label: l }))} />
       <Input label="Copies" value={copies} inputMode="numeric" onChange={(e) => setCopies(e.target.value.replace(/\D/g, ''))} />
@@ -42,13 +42,13 @@ export function BarcodePrintPage() {
   }
   if (!itemId) return <EmptyState title="No item selected for label print." message="Open an item and choose Print label." action={<Button onClick={() => nav('/stock')}>Open stock</Button>} />
   return (
-    <div data-testid="print-page" className="pb-28">
+    <div data-testid="print-page" className="mx-auto max-w-2xl">
       <PageHeader title="Print label" />
       {q.isLoading ? <SkeletonList rows={3} /> : q.isError ? <ErrorState message="Could not load label data" onRetry={() => void q.refetch()} />
         : !label ? <EmptyState title="No label data" message="" />
         : !label.code ? <EmptyState title="Add an item code or barcode so this label can print." message={label.name} action={<Button onClick={() => nav(`/catalog/item/${itemId}/edit`)}>Edit item code</Button>} />
         : <div className="space-y-3">
-          <Card className="space-y-1 p-4 text-center" data-testid="label-preview"><p className="text-xs font-bold text-muted">LABEL PREVIEW</p><p className="font-extrabold">{label.name}</p>{preview && <img src={preview} alt="Barcode" className="mx-auto max-h-24" />}<p className="text-body">{label.code}</p></Card>
+          <section className="space-y-2 rounded-2xl border border-border bg-surface2 p-6 text-center" data-testid="label-preview"><p className="text-xs font-bold tracking-wide text-muted">LABEL PREVIEW</p><div className="mx-auto max-w-xs space-y-1 rounded-lg bg-card p-4 shadow-sm"><p className="font-extrabold">{label.name}</p>{preview && <img src={preview} alt="Barcode" className="mx-auto max-h-24" />}<p className="text-body">{label.code}</p></div></section>
           <Options size={size} setSize={setSize} mode={mode} setMode={setMode} copies={copies} setCopies={setCopies} />
           <Button block onClick={download}>Download label PDF</Button>
         </div>}
@@ -82,15 +82,19 @@ export function BulkPrintPage() {
   }
   const count = useMemo(() => ids.length, [ids])
   return (
-    <div data-testid="bulk-print-page" className="pb-28">
+    <div data-testid="bulk-print-page" className="mx-auto max-w-4xl">
       <PageHeader title="Bulk print labels" />
-      <Input label="Search items" value={text} onChange={(e) => setText(e.target.value)} />
-      <div className="chip-row my-2 items-center"><Chip selected={layout === 'sheet'} onClick={() => setLayout('sheet')}>A4 sheet</Chip><Chip selected={layout === 'roll'} onClick={() => setLayout('roll')}>Roll</Chip><Button small variant="ghost" onClick={selectAll}>Select all shown</Button><Button small variant="ghost" onClick={() => setSel({})}>Clear</Button><span className="font-bold" data-testid="bulk-count">{count} selected</span></div>
-      <Options size={size} setSize={setSize} mode={mode} setMode={setMode} copies={copies} setCopies={setCopies} />
+      <section className="mb-3 space-y-3 rounded-2xl border border-border bg-card p-4">
+        <Segmented label="Paper" value={layout} options={[['sheet', 'A4 sheet'], ['roll', 'Roll']] as const} onChange={setLayout} />
+        <Options size={size} setSize={setSize} mode={mode} setMode={setMode} copies={copies} setCopies={setCopies} />
+      </section>
+      <SearchField label="Search items" value={text} onChange={setText} />
+      <div className="flex min-h-12 items-center gap-1 pl-1"><span className="flex-1 text-sm font-semibold text-body" data-testid="bulk-count">{count} selected</span>{count > 0 && <Button small variant="ghost" className="px-3" onClick={() => setSel({})}>Clear</Button>}<Button small variant="ghost" className="px-3" onClick={selectAll}>Select all shown</Button></div>
       {list.isLoading ? <SkeletonList rows={6} /> : list.isError ? <ErrorState message="Could not load items" onRetry={() => void list.refetch()} />
-        : <ul className="my-3 space-y-1">{rows.map((r) => { const id = s(r.id); return (
-          <li key={id}><label className="flex min-h-12 items-center gap-3 rounded-lg border border-border bg-card p-2"><input type="checkbox" className="size-5" checked={id in sel} onChange={() => toggle(id, s(r.name))} aria-label={`Select ${s(r.name)}`} /><span className="flex-1"><span className="block font-bold">{s(r.name)}</span><span className="text-body">{s(r.barcode) || s(r.item_code) || 'No code'}</span></span></label></li>) })}</ul>}
-      <Button block loading={busy} onClick={() => void generate()}>Generate PDF</Button>
+        : rows.length === 0 ? <EmptyState title="No matches" message="Try another word, or clear search." />
+        : <ListCard className="mb-3">{rows.map((r) => { const id = s(r.id); return (
+          <li key={id}><label className="flex min-h-14 cursor-pointer items-center gap-3 px-4 py-2 hover:bg-surface2"><input type="checkbox" className="size-5 shrink-0" checked={id in sel} onChange={() => toggle(id, s(r.name))} aria-label={`Select ${s(r.name)}`} /><RowText wrap title={s(r.name)} sub={s(r.barcode) || s(r.item_code) || 'No code'} /></label></li>) })}</ListCard>}
+      <StickyActions><Button block loading={busy} onClick={() => void generate()}>{count ? `Generate PDF (${count})` : 'Generate PDF'}</Button></StickyActions>
     </div>
   )
 }

@@ -7,7 +7,8 @@ import { useBusinessId, useIsStaff } from '@/auth/session'
 import { friendlyApiError } from '@/lib/friendlyApiError'
 import { formatStockQtyForUnit } from '@/features/stock/stockList'
 import { parseKgFromName, normalizeItemCode, isValidItemCode, MODE_LABEL, PACKAGING_MODES, catalogUnitForMode } from '@/features/catalog/CatalogItemForm'
-import { Button, Card, Chip, EmptyState, ErrorState, formatDate, formatMoney, Input, PageHeader, Select, SkeletonList, toast } from '@/ui'
+import { Printer, ScanLine } from '@/ui/icons'
+import { Button, Card, EmptyState, ErrorState, formatDate, formatMoney, HeaderAction, Input, ListCard, PageHeader, RowText, SectionTitle, Segmented, Select, SkeletonList, StatStrip, StickyActions, toast } from '@/ui'
 import { assignBarcode, type Obj } from './barcodeApi'
 
 const s = (v: unknown) => (v == null ? '' : String(v))
@@ -15,7 +16,6 @@ const num = (v: unknown) => { const n = Number(v); return Number.isFinite(n) ? n
 
 /* ---------- stock audit ---------- */
 export const auditCounts = (lines: Obj[]) => { let matched = 0, mismatch = 0; for (const l of lines) { if (Math.abs(num(l.difference_qty)) < 0.01) matched++; else mismatch++ } return { matched, mismatch } }
-const Stat = ({ label, value, tone }: { label: string; value: number; tone?: string }) => <div className="flex-1 rounded-lg border-2 border-border bg-card py-2.5 text-center"><div className={`text-xl font-extrabold ${tone ?? ''}`}>{value}</div><div className="text-body">{label}</div></div>
 
 export function AuditSessionPage() {
   const bid = useBusinessId(); const nav = useNavigate(); const qc = useQueryClient()
@@ -26,15 +26,16 @@ export function AuditSessionPage() {
   const lines = ((audit?.items as Obj[]) ?? [])
   const { matched, mismatch } = auditCounts(lines)
   return (
-    <div data-testid="audit-session-page" className="pb-28">
-      <PageHeader title="Stock audit" actions={<Button small variant="secondary" onClick={() => nav('/barcode/scan')}>Scan next</Button>} />
+    <div data-testid="audit-session-page" className="mx-auto max-w-3xl">
+      <PageHeader title="Stock audit" actions={audit ? <HeaderAction label="Scan next" icon={<ScanLine className="size-5" />} onClick={() => nav('/barcode/scan')} /> : undefined} />
       {q.isLoading ? <SkeletonList rows={5} /> : q.isError ? <ErrorState message="Could not load audit" onRetry={() => void q.refetch()} />
         : !audit ? <EmptyState title="No active audit" message="Start a session to scan and match warehouse stock." action={<Button loading={start.isPending} onClick={() => start.mutate()}>Start audit session</Button>} />
         : <>
-          <div className="mb-3 flex gap-2"><Stat label="Scanned" value={lines.length} /><Stat label="Matched" value={matched} tone="text-success" /><Stat label="Mismatch" value={mismatch} tone="text-error" /></div>
-          <ul className="space-y-2">{lines.map((l, i) => { const d = num(l.difference_qty); return (
-            <li key={s(l.item_id) || i} data-testid="audit-line"><Card className="flex items-center gap-2 p-3"><div className="flex-1"><span className="block font-extrabold">{s(l.item_name) || `Item ${s(l.item_id).slice(0, 8)}`}</span><span className="text-body">System {s(l.system_qty)} → counted {s(l.counted_qty)}</span></div><span className={`font-extrabold ${d === 0 ? 'text-success' : 'text-error'}`}>{d === 0 ? 'OK' : `Difference ${d}`}</span></Card></li>) })}</ul>
-          <div className="mt-3"><Button block loading={end.isPending} onClick={() => end.mutate(s(audit.id))}>End audit &amp; review</Button></div></>}
+          <StatStrip className="mb-3" items={[{ label: 'Scanned', value: lines.length }, { label: 'Matched', value: matched, tone: 'text-success' }, { label: 'Mismatch', value: mismatch, tone: mismatch ? 'text-error' : undefined }]} />
+          {lines.length === 0 ? <p className="py-8 text-center text-sm text-muted">Nothing counted yet. Tap Scan next to count the first item.</p>
+            : <ListCard className="mb-3">{lines.map((l, i) => { const d = num(l.difference_qty); return (
+              <li key={s(l.item_id) || i} data-testid="audit-line" className="flex min-h-14 items-center gap-2 px-4 py-2"><RowText wrap title={s(l.item_name) || `Item ${s(l.item_id).slice(0, 8)}`} sub={`System ${s(l.system_qty)} → counted ${s(l.counted_qty)}`} /><span className={`shrink-0 text-sm font-bold ${d === 0 ? 'text-success' : 'text-error'}`}>{d === 0 ? 'OK' : `Difference ${d}`}</span></li>) })}</ListCard>}
+          <StickyActions><Button block loading={end.isPending} onClick={() => end.mutate(s(audit.id))}>End audit &amp; review</Button></StickyActions></>}
     </div>
   )
 }
@@ -42,18 +43,19 @@ export function AuditSessionPage() {
 export function AuditSummaryPage() {
   const bid = useBusinessId(); const nav = useNavigate(); const [sp] = useSearchParams(); const id = sp.get('id') ?? ''
   const q = useQuery({ queryKey: ['stock', bid, 'audit', id], enabled: !!bid && !!id, queryFn: () => api<Obj>(bizPath(bid, `/stock-audits/${id}`)) })
-  if (!id) return <EmptyState title="Could not load audit summary" message="Missing audit session." action={<Button onClick={() => nav(-1)}>Back</Button>} />
+  if (!id) return <div data-testid="audit-summary-page"><PageHeader title="Audit summary" /><EmptyState title="No audit chosen" message="Open a stock audit first, then finish it to see its summary." action={<Button onClick={() => nav('/barcode/audit-session')}>Open stock audit</Button>} /></div>
   const lines = ((q.data?.items as Obj[]) ?? [])
   const bad = lines.filter((l) => Math.abs(num(l.difference_qty)) >= 0.01); const ok = lines.filter((l) => Math.abs(num(l.difference_qty)) < 0.01)
   return (
-    <div data-testid="audit-summary-page" className="pb-28">
+    <div data-testid="audit-summary-page" className="mx-auto max-w-3xl">
       <PageHeader title="Audit summary" />
       {q.isLoading ? <SkeletonList rows={4} /> : q.isError ? <ErrorState message="Could not load audit summary" onRetry={() => void q.refetch()} /> : (
-        <div className="space-y-3">
-          <Card className="space-y-1 p-4"><p className="text-lg font-extrabold">Session complete</p><p>Items scanned: <b>{lines.length}</b></p><p>Matching: <b className="text-success">{ok.length}</b></p><p>Discrepancies: <b className="text-error">{bad.length}</b></p></Card>
-          {bad.length > 0 && <><h2 className="font-extrabold">Discrepant</h2>{bad.map((l, i) => <Card key={i} className="p-3"><span className="block font-bold">{s(l.item_name) || s(l.item_id)}</span><span className="text-body">System {s(l.system_qty)} → counted {s(l.counted_qty)} (Difference {s(l.difference_qty)})</span></Card>)}</>}
-          {ok.length > 0 && <><h2 className="font-extrabold">Matching</h2>{ok.map((l, i) => <Card key={i} className="p-3"><span className="block font-bold">{s(l.item_name) || s(l.item_id)}</span></Card>)}</>}
-          <div className="flex gap-2"><Button onClick={() => nav('/barcode/scan')}>Scan again</Button><Button variant="secondary" onClick={() => nav('/stock')}>Done</Button></div>
+        <div>
+          <p className="mb-2 text-lg font-bold">Session complete</p>
+          <StatStrip items={[{ label: 'Items scanned', value: lines.length }, { label: 'Matching', value: ok.length, tone: 'text-success' }, { label: 'Discrepancies', value: bad.length, tone: bad.length ? 'text-error' : undefined }]} />
+          {bad.length > 0 && <><SectionTitle>Discrepant</SectionTitle><ListCard>{bad.map((l, i) => <li key={i} className="flex min-h-14 items-center gap-2 px-4 py-2"><RowText wrap title={s(l.item_name) || s(l.item_id)} sub={`System ${s(l.system_qty)} → counted ${s(l.counted_qty)}`} /><b className="shrink-0 text-sm text-error">{s(l.difference_qty)}</b></li>)}</ListCard></>}
+          {ok.length > 0 && <><SectionTitle>Matching</SectionTitle><ListCard>{ok.map((l, i) => <li key={i} className="flex min-h-12 items-center px-4 py-2 text-[15px]">{s(l.item_name) || s(l.item_id)}</li>)}</ListCard></>}
+          <div className="mt-4 flex gap-2"><Button onClick={() => nav('/barcode/scan')}>Scan again</Button><Button variant="secondary" onClick={() => nav('/stock')}>Done</Button></div>
         </div>)}
     </div>
   )
@@ -71,21 +73,20 @@ export function MissingLabelsPage() {
   const assign = async (it: Obj) => { const code = window.prompt('Barcode to assign') ?? ''; if (!code.trim()) return; try { await assignBarcode(bid, s(it.id), code); toast.success(`Barcode ${code.trim()} assigned`); void qc.invalidateQueries({ queryKey: ['stock', bid] }) } catch (e) { toast.error(friendlyApiError(e)) } }
   const rows = q.data ?? []
   return (
-    <div data-testid="missing-labels-page" className="pb-28">
-      <PageHeader title="Missing labels" actions={!staff && <Button small variant="secondary" onClick={() => nav('/barcode/bulk-print')}>Bulk print labels</Button>} />
-      <div className="mb-3 flex gap-2" role="group"><Chip selected={tab === 'barcode'} onClick={() => setTab('barcode')}>Missing barcode</Chip><Chip selected={tab === 'code'} onClick={() => setTab('code')}>Missing item code</Chip></div>
+    <div data-testid="missing-labels-page" className="mx-auto max-w-4xl">
+      <PageHeader title="Missing labels" actions={!staff && <HeaderAction variant="secondary" className="max-tablet:border-0 max-tablet:shadow-none" label="Bulk print labels" icon={<Printer className="size-5" />} onClick={() => nav('/barcode/bulk-print')} />} />
+      <Segmented className="mb-3" label="Missing" value={tab} options={[['barcode', 'Missing barcode'], ['code', 'Missing item code']] as const} onChange={setTab} />
       {q.isLoading ? <SkeletonList rows={6} /> : q.isError ? <ErrorState message="Unable to load data" onRetry={() => void q.refetch()} />
         : rows.length === 0 ? <EmptyState title={tab === 'barcode' ? 'All items have packaging barcodes' : 'All items have internal codes'} message={tab === 'barcode' ? 'No packaging barcodes are missing right now.' : 'No internal item codes are missing right now.'} action={<Button onClick={() => nav(staff ? '/staff/stock' : '/stock')}>Open stock</Button>} />
         : <>
-          {staff && <p className="mb-2 rounded-lg bg-warning-bg p-3 font-semibold">Ask owner/manager to assign barcodes and print labels.</p>}
-          <ul className="space-y-2">{rows.map((it) => { const id = s(it.id); return (
-            <li key={id} data-testid="missing-label-row"><Card className="space-y-2 p-3"><span className="block font-extrabold">{s(it.name)}</span><span className="text-body">{s(it.category_name)}</span>
-              <div className="flex flex-wrap gap-2">
-                {staff ? <Button small variant="secondary" onClick={() => void inform(id)}>Inform owner</Button> : <>
-                  {tab === 'barcode' ? <Button small variant="secondary" onClick={() => void assign(it)}>Assign barcode</Button> : <Button small variant="secondary" onClick={() => nav(`/catalog/item/${id}/edit`)}>Edit item code</Button>}
-                  <Button small variant="ghost" onClick={() => nav(`/barcode/print/${id}`)}>Print label</Button></>}
-                <Button small variant="ghost" onClick={() => nav('/barcode/scan')}>Scan barcode</Button>
-              </div></Card></li>) })}</ul></>}
+          <p className="mb-2 px-1 text-sm text-muted">{rows.length} {rows.length === 1 ? 'item' : 'items'}</p>
+          {staff && <p className="mb-3 rounded-xl bg-warning-bg px-4 py-3 text-sm font-semibold">Ask owner/manager to assign barcodes and print labels.</p>}
+          <ListCard>{rows.map((it) => { const id = s(it.id); return (
+            <li key={id} data-testid="missing-label-row" className="flex min-h-16 items-center gap-1 py-1.5 pr-1 pl-4"><RowText wrap title={s(it.name)} sub={s(it.category_name)} />
+              {staff ? <Button small variant="secondary" className="shrink-0 px-3.5" onClick={() => void inform(id)}>Inform owner</Button> : <>
+                {tab === 'barcode' ? <Button small variant="secondary" className="shrink-0 px-3.5" aria-label={`Assign barcode to ${s(it.name)}`} onClick={() => void assign(it)}>Assign</Button> : <Button small variant="secondary" className="shrink-0 px-3.5" aria-label={`Edit item code of ${s(it.name)}`} onClick={() => nav(`/catalog/item/${id}/edit`)}>Add code</Button>}
+                <button type="button" aria-label={`Print label for ${s(it.name)}`} title="Print label" className="grid size-11 shrink-0 place-items-center text-muted" onClick={() => nav(`/barcode/print/${id}`)}><Printer className="size-5" /></button></>}
+            </li>) })}</ListCard></>}
     </div>
   )
 }
@@ -112,7 +113,7 @@ export function QuickCreateFromScanPage() {
     setErr(e); if (!Object.keys(e).length) save.mutate()
   }
   return (
-    <div data-testid="quick-create-scan-page" className="pb-28">
+    <div data-testid="quick-create-scan-page" className="mx-auto max-w-2xl">
       <PageHeader title="Create from barcode" />
       <div className="space-y-3">
         <Input label="Barcode" value={code} readOnly />

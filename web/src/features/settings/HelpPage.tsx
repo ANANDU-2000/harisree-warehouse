@@ -50,15 +50,15 @@ const SECTIONS: { title: string; body: ReactNode }[] = [
 
 export default function HelpPage() {
   return (
-    <div data-testid="help-page" className="pb-24">
+    <div data-testid="help-page" className="mx-auto max-w-3xl pb-8">
       <PageHeader title="Help & guide" back={<BackBtn to="/settings" />} />
-      <div className="space-y-2">
+      <div className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card">
         {SECTIONS.map((s, i) => (
-          <details key={s.title} open={i === 0} className="group rounded-xl border border-border bg-surface">
-            <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 px-3.5 font-extrabold [&::-webkit-details-marker]:hidden">
+          <details key={s.title} open={i === 0} className="group">
+            <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 px-4 text-[15px] font-semibold text-text hover:bg-surface2 [&::-webkit-details-marker]:hidden">
               {s.title}<ChevronDown className="size-5 shrink-0 text-muted transition-transform group-open:rotate-180" />
             </summary>
-            <div className="px-3.5 pb-3.5 text-body">{s.body}</div>
+            <div className="px-4 pb-4 text-[15px] leading-6 text-body">{s.body}</div>
           </details>
         ))}
       </div>

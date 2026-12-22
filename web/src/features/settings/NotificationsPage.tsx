@@ -2,12 +2,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router'
-import { Search } from '@/ui/icons'
 import { api, bizPath } from '@/api/client'
 import { useBusinessId, useIsStaff } from '@/auth/session'
 import { friendlyApiError } from '@/lib/friendlyApiError'
 import { BackBtn } from '@/features/contacts/BackBtn'
-import { Button, Card, Chip, EmptyState, ErrorState, formatDateTime, PageHeader, SkeletonList, confirm, toast } from '@/ui'
+import { Button, Card, Chip, EmptyState, ErrorState, formatDateTime, PageHeader, SearchField, SkeletonList, confirm, toast } from '@/ui'
 
 type Obj = Record<string, unknown>
 const s = (v: unknown) => (v == null ? '' : String(v))
@@ -51,10 +50,7 @@ export default function NotificationsPage() {
         <Button small variant="ghost" onClick={async () => { if (await confirm({ title: 'Clear notifications?', message: 'Stock alerts generated from live warehouse data will still appear until the stock issue is fixed.', confirmLabel: 'Clear', danger: true })) clear.mutate() }}>Clear</Button>
       </>} />
       <div className="mb-2 chip-row">{NOTIF_FILTERS.map(([k, l]) => <Chip key={k} selected={filter === k} onClick={() => setFilter(k)}>{l}</Chip>)}</div>
-      <label className="mb-3 flex h-12 items-center gap-2 rounded-xl border-2 border-border bg-card px-3">
-        <Search className="size-5 shrink-0 text-muted" />
-        <input aria-label="Search notifications" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search notifications" className="min-w-0 flex-1 bg-transparent text-base text-text placeholder:text-muted outline-none" />
-      </label>
+      <SearchField className="mb-3" label="Search notifications" value={q} onChange={setQ} />
       {list.isLoading ? <SkeletonList rows={6} /> : list.isError ? <ErrorState message="Could not refresh server notifications" onRetry={() => void list.refetch()} />
         : rows.length === 0 ? <EmptyState art="bell" title={q.trim() ? 'No matches' : filter === 'all' ? 'No alerts yet' : 'No alerts here'} message={q.trim() ? 'Try a different search or clear the search box.' : 'Stock, purchase, and system activity will appear here.'} action={<Button onClick={() => nav(staff ? '/staff/deliveries' : '/purchase/new')}>{staff ? 'Receive shipment' : 'New purchase'}</Button>} />
         : groupByDay(rows).map(([label, items]) => (
