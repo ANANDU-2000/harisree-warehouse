@@ -1,12 +1,12 @@
 /** Port of catalog_page.dart (route /catalog): category list with fuzzy search, rename, delete, add category. */
 import { useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, ChevronRight, Package, Plus, QrCode, Search, Shapes, X } from '@/ui/icons'
+import { ArrowLeft, ChevronRight, Package, Plus, QrCode, Shapes } from '@/ui/icons'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { useBusinessId } from '@/auth/session'
 import { friendlyApiError } from '@/lib/friendlyApiError'
 import { catalogFuzzyRank } from '@/lib/fuzzy'
-import { Button, confirm, EmptyState, ErrorState, Sheet, SkeletonList, toast } from '@/ui'
+import { Button, confirm, EmptyState, ErrorState, SearchField, Sheet, SkeletonList, toast } from '@/ui'
 import { deleteItemCategory, highlightParts, invalidateCatalogTaxonomy, typeCountForCategory, updateItemCategory, useCatalogItems, useCategoryTypesIndex, useItemCategories } from './catalogApi'
 import { QuickTaxonomySheet } from './QuickTaxonomySheet'
 
@@ -92,12 +92,7 @@ export default function CatalogPage() {
         <h1 className="min-w-0 flex-1 text-xl font-extrabold text-text">Catalog</h1>
       </header>
       <div className="flex items-center gap-2">
-        <label className="flex h-12 min-w-0 flex-1 items-center gap-2 rounded-xl border-2 border-border bg-card px-3">
-          <span className="sr-only">Search categories</span>
-          <Search className="size-5 shrink-0 text-muted" />
-          <input aria-label="Search categories" placeholder="Search categories…" value={typing} onChange={(e) => setTyping(e.target.value)} className="min-w-0 flex-1 bg-transparent text-base text-text placeholder:text-muted focus:outline-none" />
-          {typing && <button type="button" aria-label="Clear search" onClick={clear} className="-mr-2 grid size-11 shrink-0 place-items-center"><X className="size-5 text-muted" /></button>}
-        </label>
+        <SearchField label="Search categories" placeholder="Search categories…" value={typing} onChange={(v) => (v ? setTyping(v) : clear())} />
         <button type="button" data-testid="catalog-add-category" aria-label="Add category" onClick={() => setAdd(true)} className="inline-flex h-12 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-primary px-3 font-bold text-white active:opacity-90 tablet:px-4"><Plus className="size-5" /><span className="hidden tablet:inline">Add category</span></button>
       </div>
       <div className="chip-row pt-2">

@@ -2,7 +2,7 @@
 import { QuickPurchaseHost, useQuickPurchase } from '@/features/stock/QuickPurchase'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { clsx } from 'clsx'
-import { AlertTriangle, ArrowLeft, ClipboardCheck, Cpu, FileText, History, MoreVertical, PackagePlus, Plus, QrCode, ReceiptText, RefreshCw, Search, ShoppingCart, Truck } from '@/ui/icons'
+import { AlertTriangle, ArrowLeft, ClipboardCheck, Cpu, FileText, History, MoreVertical, PackagePlus, Plus, QrCode, ReceiptText, RefreshCw, ShoppingCart, Truck } from '@/ui/icons'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router'
 import { ApiError } from '@/api/client'
@@ -12,7 +12,7 @@ import { OpeningStockSheet, StockUpdateSheet, invalidateStockSurfaces } from '@/
 import { formatStockQtyNumber, type Obj } from '@/features/stock/stockList'
 import { patchStockItemWithRetry, STALE_STOCK_MESSAGE, StaleStockConflict, stockVersionOf, useStockUpdateUi } from '@/features/stock/stockUpdate'
 import { purchaseLink } from '@/features/purchase/links'
-import { Button, EmptyState, ErrorState, Sheet, Skeleton, SkeletonList, toast } from '@/ui'
+import { Button, EmptyState, ErrorState, SearchField, Sheet, Skeleton, SkeletonList, toast } from '@/ui'
 import {
   aggregateSuppliers, analyticsView, applyLedgerFilters, applyPurchaseRange, diffLabel, fetchItemActivity, fetchItemAudit, fetchItemBundle, fetchItemIntelligence,
   fetchItemPhysicalCounts, fetchItemPurchases, fmtQ, HISTORY_FILTERS, historyRows, historyRowView, itemDetailInitialTabIndex, itemDetailTabsForRole,
@@ -422,7 +422,7 @@ function Timeline({ itemId, activity, loading, error, onRetry }: { itemId: strin
   return (
     <Section title="Timeline" testid="item-timeline" action={<LinkBtn onClick={() => void navigate(`/catalog/item/${itemId}/timeline`)}>Full timeline</LinkBtn>}>
       {warehouse && <p className="pb-2 text-xs text-muted">Warehouse: {warehouse}</p>}
-      <div className="mb-2 flex min-h-11 items-center gap-2 rounded-xl border border-border bg-card px-3"><Search className="size-4 text-muted" /><input aria-label="Search movements" placeholder="Search movements…" value={text} onChange={(e) => setText(e.target.value)} className="min-w-0 flex-1 bg-transparent text-sm text-text placeholder:text-muted focus:outline-none" /></div>
+      <SearchField className="mb-2" label="Search movements" placeholder="Search movements…" value={text} onChange={setText} />
       <Chips items={TIMELINE_KINDS} value={kind} onPick={(k) => { setKind(k); setLimit(12) }} />
       {body}
     </Section>
@@ -493,14 +493,14 @@ export default function ItemDetailPage() {
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-3 pb-24 lg:pb-6" data-testid="item-detail">
       <header className="flex flex-col gap-1">
         <div className="flex items-center gap-1">
-          <button type="button" aria-label="Back" className="grid size-10 place-items-center rounded-full hover:bg-surface2" onClick={() => void navigate(-1)}><ArrowLeft className="size-5" strokeWidth={1.75} /></button>
-          <p className="min-w-0 flex-1 truncate text-sm text-muted">{categoryLabel ?? 'Item'}</p>
+          <button type="button" aria-label="Back" className="grid size-10 place-items-center rounded-full hover:bg-surface2 tablet:hidden" onClick={() => void navigate(-1)}><ArrowLeft className="size-5" strokeWidth={1.75} /></button>
+          <p className="min-w-0 flex-1 truncate px-1 text-sm text-muted">{categoryLabel ?? 'Item'}</p>
           <LinkBtn onClick={() => void navigate(`/catalog/item/${itemId}/edit`)}>Edit</LinkBtn>
           <button type="button" aria-label="Refresh" className="grid size-10 place-items-center rounded-full hover:bg-surface2" onClick={refresh}><RefreshCw className="size-5" strokeWidth={1.75} /></button>
           <button type="button" aria-label="More" className="grid size-10 place-items-center rounded-full hover:bg-surface2" onClick={() => setMore(true)}><MoreVertical className="size-5" strokeWidth={1.75} /></button>
         </div>
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-1">
-          <h1 data-testid="item-detail-title" className="min-w-0 break-words text-lg leading-tight font-extrabold text-text tablet:text-xl">{name}</h1>
+          <h1 data-testid="item-detail-title" className="min-w-0 break-words text-lg leading-tight font-extrabold text-text tablet:sr-only">{name}</h1>
           {status && <span data-testid="item-status-chip" className={clsx('shrink-0 rounded-full border border-current px-2 py-0.5 text-[11px] font-extrabold', TONE_TEXT[STATUS_TONE[status]])}>{STATUS_CHIP[status]}</span>}
         </div>
       </header>

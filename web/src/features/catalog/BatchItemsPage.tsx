@@ -6,7 +6,7 @@ import { api, bizPath } from '@/api/client'
 import { useBusinessId } from '@/auth/session'
 import { friendlyApiError } from '@/lib/friendlyApiError'
 import { BackBtn } from '@/features/contacts/BackBtn'
-import { Button, Card, Input, PageHeader, Select, toast } from '@/ui'
+import { Button, Card, Input, PageHeader, Select, StickyActions, toast } from '@/ui'
 import { catalogUnitForMode, MODE_LABEL, PACKAGING_MODES, packageTypeForMode, parseKgFromName } from './CatalogItemForm'
 
 type Obj = Record<string, unknown>
@@ -56,18 +56,19 @@ export default function BatchItemsPage() {
   })
   const submit = () => { const r = buildBatchPayload(lines, supplierId); if (r.error) toast.error(r.error); else save.mutate(r.items!) }
   return (
-    <div data-testid="batch-items-page">
+    <div data-testid="batch-items-page" className="mx-auto max-w-3xl">
       <PageHeader title="Batch add items" back={<BackBtn to={supplierId ? `/supplier/${supplierId}` : '/catalog'} />} />
-      <p className="mb-3 text-body">{supplierId ? 'New items are linked to this supplier. ' : ''}Duplicates in the same subcategory are skipped on the server.</p>
+      <p className="mb-3 text-sm text-muted">{supplierId ? 'New items are linked to this supplier. ' : ''}Duplicates in the same subcategory are skipped on the server.</p>
       <div className="space-y-3">{lines.map((l, i) => (
-        <Card key={i} className="space-y-2 p-3" data-testid="batch-line">
+        <Card key={i} className="space-y-3 p-4" data-testid="batch-line">
           <div className="flex items-center"><span className="flex-1 font-extrabold">Item {i + 1}</span>{lines.length > 1 && <Button small variant="ghost" onClick={() => setLines((ls) => ls.filter((_, k) => k !== i))}>Remove</Button>}</div>
           <Input label="Item name" value={l.name} onChange={(e) => set(i, { name: e.target.value })} />
-          <Select label="Category *" placeholder="Select" value={l.categoryId} onChange={(e) => set(i, { categoryId: e.target.value, typeId: '' })} options={(cats.data ?? []).map((c) => ({ value: String(c.id), label: String(c.name) }))} />
+          <div className="grid gap-3 tablet:grid-cols-3"><Select label="Category *" placeholder="Select" value={l.categoryId} onChange={(e) => set(i, { categoryId: e.target.value, typeId: '' })} options={(cats.data ?? []).map((c) => ({ value: String(c.id), label: String(c.name) }))} />
           <TypeSelect categoryId={l.categoryId} value={l.typeId} onChange={(v) => set(i, { typeId: v })} />
-          <Select label="Unit" value={l.mode} onChange={(e) => set(i, { mode: e.target.value })} options={PACKAGING_MODES.map((m) => ({ value: m, label: MODE_LABEL[m] ?? m }))} />
+          <Select label="Unit" value={l.mode} onChange={(e) => set(i, { mode: e.target.value })} options={PACKAGING_MODES.map((m) => ({ value: m, label: MODE_LABEL[m] ?? m }))} /></div>
         </Card>))}</div>
-      <div className="mt-3 flex gap-2"><Button variant="secondary" onClick={() => setLines((ls) => [...ls, blank()])}>Add another item</Button><Button loading={save.isPending} onClick={submit}>Save items</Button></div>
+      <Button block variant="ghost" className="my-3" onClick={() => setLines((ls) => [...ls, blank()])}>Add another item</Button>
+      <StickyActions><Button block loading={save.isPending} onClick={submit}>Save items</Button></StickyActions>
     </div>
   )
 }

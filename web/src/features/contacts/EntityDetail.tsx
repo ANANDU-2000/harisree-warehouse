@@ -1,18 +1,19 @@
 /** Ports of supplier_detail_page.dart and broker_detail_page.dart (core flow). */
 import { useQuery } from '@tanstack/react-query'
-import { Pencil, Phone } from '@/ui/icons'
+import { ChevronRight, Pencil, Phone, Plus } from '@/ui/icons'
 import { useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { useBusinessId } from '@/auth/session'
 import { chipRange, LEDGER_DATE_CHIPS, type LedgerDateChip, visibleLedgerPurchases } from '@/features/item/itemLedger'
-import { Button, Card, Chip, EmptyState, ErrorState, formatDate, formatMoney, Input, PageHeader, SkeletonList } from '@/ui'
+import { Button, Chip, EmptyState, ErrorState, formatDate, formatMoney, HeaderAction, ListCard, PageHeader, RowText, SearchField, SectionTitle, SkeletonList, StatStrip } from '@/ui'
 import { BackBtn } from './BackBtn'
 import { EditSheet } from './ContactForms'
-import { brokerCommissionLabel, brokerLinkedSuppliers, brokerMetrics, fmtKg, getBroker, getSupplier, isActiveBill, ledgerContainerHints, ledgerMoneyKgTotals, listEntityPurchases, type Obj } from './contactsApi'
+import { avatarColor, brokerCommissionLabel, brokerLinkedSuppliers, brokerMetrics, fmtKg, getBroker, getSupplier, initials, isActiveBill, ledgerContainerHints, ledgerMoneyKgTotals, listEntityPurchases, type Obj } from './contactsApi'
 
 const s = (v: unknown) => (v == null ? '' : String(v))
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-const Stat = ({ label, value }: { label: string; value: string }) => <div className="min-w-[8rem] flex-1"><div className="text-sm text-muted">{label}</div><div className="whitespace-nowrap font-bold">{value}</div></div>
+const Fact = ({ label, value }: { label: string; value: string }) => <div className="flex items-baseline justify-between gap-3 py-2 text-sm"><dt className="shrink-0 text-muted">{label}</dt><dd className="min-w-0 text-right font-semibold break-words text-text">{value}</dd></div>
+const NavRow = ({ to, children }: { to: string; children: string }) => <li><Link to={to} className="flex min-h-12 items-center gap-2 px-4 text-[15px] font-semibold text-text hover:bg-surface2 active:bg-surface2"><span className="min-w-0 flex-1">{children}</span><ChevronRight className="size-4 shrink-0 text-muted" /></Link></li>
 
 function Entity({ kind }: { kind: 'supplier' | 'broker' }) {
   const bid = useBusinessId()
@@ -45,59 +46,66 @@ function Entity({ kind }: { kind: 'supplier' | 'broker' }) {
   const extras = [ct.bags > 0 ? `${ct.bags} bags` : '', ct.boxes > 0 ? `${ct.boxes} boxes` : '', ct.tins > 0 ? `${ct.tins} tins` : ''].filter(Boolean).join(' · ')
 
   return (
-    <div data-testid={`${kind}-detail-page`}>
-      <PageHeader title={name} back={<BackBtn to="/contacts" />} actions={<>
-        <Button small variant="secondary" icon={<Pencil className="size-4" />} onClick={() => setEdit(true)}>Edit</Button>
-        <Button small onClick={() => nav('/purchase/new')}>New purchase</Button>
-      </>} />
-      <Card className="mb-3 space-y-2 p-3.5">
-        {s(sup.location) && <div className="text-body">{s(sup.location)}</div>}
-        {phone && <a href={`tel:${phone.replace(/\s/g, '')}`} className="inline-flex min-h-11 items-center gap-2 font-semibold text-primary"><Phone className="size-4" />Tap to call {phone}</a>}
-        {kind === 'supplier' && (s(sup.gst_number) || s(sup.gstin)) && <div className="text-body">GST {s(sup.gst_number) || s(sup.gstin)}</div>}
-        {kind === 'broker' && brokerCommissionLabel(sup) && <div className="text-body">{s(sup.commission_type) === 'flat' ? '₹ Fixed' : '% of deal'} · {brokerCommissionLabel(sup)}</div>}
-        {lastBuy && <div className="text-body">Last buy {formatDate(lastBuy.toISOString())}</div>}
-      </Card>
-      {kind === 'supplier' && s(sup.broker_id) && (
-        <Link to={`/broker/${s(sup.broker_id)}`} className="mb-3 block"><Card className="p-3.5 font-semibold">Linked broker →</Card></Link>
-      )}
-      <div className="chip-row mb-3" role="group" aria-label="Date range">
-        {LEDGER_DATE_CHIPS.filter((c) => c !== 'Custom').map((c) => <Chip key={c} selected={chip === c} onClick={() => setChip(c)}>{c}</Chip>)}
-      </div>
-      <Card className="mb-3 flex flex-wrap gap-3 p-3.5" data-testid="entity-stats">
-        <Stat label="Bills" value={String(st.bills)} />
-        <Stat label="Total amount" value={formatMoney(st.spend)} />
-        <Stat label="Unpaid" value={formatMoney(st.unpaid)} />
-        <Stat label="Weight" value={fmtKg(st.kg)} />
-        {extras && <div className="w-full text-body">{extras}</div>}
-      </Card>
-      {kind === 'broker' && (
-        <>
-          <Card className="mb-3 flex flex-wrap gap-3 p-3.5" data-testid="broker-metrics">
-            <Stat label="Deals" value={String(Number(m.deals ?? 0))} />
-            <Stat label="Commission" value={`₹${tc.toFixed(0)}`} />
-            <Stat label="Linked profit" value={`₹${tp.toFixed(0)}`} />
-            <Stat label="Net (profit − comm.)" value={`₹${(tp - tc).toFixed(0)}`} />
-          </Card>
-          <section className="mb-3"><h2 className="mb-1.5 font-extrabold">Suppliers on your bills</h2>
-            {(linked.data ?? []).length === 0 ? <p className="text-body">No linked suppliers.</p> : (linked.data ?? []).map((r) => (
-              <Link key={s(r.id)} to={`/supplier/${s(r.id)}`} className="block py-2 font-semibold" data-testid="linked-supplier">{s(r.name)}<span className="block font-normal text-body">{s(r.phone)}</span></Link>))}
+    <div data-testid={`${kind}-detail-page`} className="mx-auto max-w-5xl">
+      <PageHeader title={name} back={<BackBtn to="/contacts" />} actions={<HeaderAction variant="secondary" className="max-tablet:border-0 max-tablet:shadow-none" label="Edit" icon={<Pencil className="size-4" />} onClick={() => setEdit(true)} />} />
+      <div className="grid gap-4 desktop:grid-cols-[minmax(0,1fr)_300px] desktop:items-start">
+        <aside className="space-y-3 desktop:order-2">
+          <section className="rounded-2xl border border-border bg-card p-4">
+            <div className="flex items-center gap-3">
+              <span className="grid size-12 shrink-0 place-items-center rounded-full font-bold text-white" style={{ background: avatarColor(name) }}>{initials(name)}</span>
+              <RowText wrap title={name} sub={s(sup.location)} />
+            </div>
+            <div className="mt-3 flex gap-2">
+              {phone && <a href={`tel:${phone.replace(/\s/g, '')}`} aria-label={`Call ${phone}`} className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-primary-soft px-3 text-[15px] font-bold text-primary active:opacity-80"><Phone className="size-4" />Call</a>}
+              <Button small className="flex-1 px-3 whitespace-nowrap tablet:hidden" icon={<Plus className="size-4" />} onClick={() => nav('/purchase/new')}>New purchase</Button>
+            </div>
+            <dl className="mt-2 divide-y divide-border">
+              {phone && <Fact label="Phone" value={phone} />}
+              {kind === 'supplier' && (s(sup.gst_number) || s(sup.gstin)) && <Fact label="GST" value={s(sup.gst_number) || s(sup.gstin)} />}
+              {kind === 'broker' && brokerCommissionLabel(sup) && <Fact label={s(sup.commission_type) === 'flat' ? 'Commission (fixed)' : 'Commission (% of deal)'} value={brokerCommissionLabel(sup)} />}
+              {lastBuy && <Fact label="Last buy" value={formatDate(lastBuy.toISOString())} />}
+            </dl>
           </section>
-        </>
-      )}
-      <div className="mb-3"><Input label="Search purchases" value={text} onChange={(e) => setText(e.target.value)} placeholder="Search by invoice, item…" /></div>
-      <h2 className="mb-1.5 font-extrabold">Purchase history</h2>
-      {trades.isLoading ? <SkeletonList rows={4} /> : shown.length === 0
-        ? <EmptyState title={kind === 'supplier' ? 'No trade purchases in this view' : 'No PUR bills in this range'} action={<Button onClick={() => nav('/purchase/new')}>{kind === 'supplier' ? 'Add purchase' : 'New purchase'}</Button>} />
-        : (
-          <ul className="space-y-2" data-testid="entity-purchases">
-            {shown.map((p) => (
-              <li key={p.id}><Link to={`/purchase/detail/${p.id}`} data-testid="entity-purchase-row"><Card className="p-3">
-                <span className="block font-extrabold">{p.humanId} · {formatDate(p.purchaseDate.toISOString())}</span>
-                <span className="block text-body">{p.lines.map((l) => l.itemName).join(', ')}</span>
-                <span className="block text-body">{formatMoney(p.totalAmount)}{p.remaining > 0 ? ` · Due ${formatMoney(p.remaining)}` : ''}</span>
-              </Card></Link></li>))}
-          </ul>)}
-      <Link to={`/${kind}/${id}/ledger`} className="mt-3 block"><Card className="p-3.5 font-semibold">Full PUR ledger &amp; statement →</Card></Link>
+          <ListCard>
+            <NavRow to={`/${kind}/${id}/ledger`}>Full ledger and statement</NavRow>
+            {kind === 'supplier' && s(sup.broker_id) && <NavRow to={`/broker/${s(sup.broker_id)}`}>Linked broker</NavRow>}
+          </ListCard>
+        </aside>
+        <div className="min-w-0">
+          <div className="chip-row mb-3" role="group" aria-label="Date range">
+            {LEDGER_DATE_CHIPS.filter((c) => c !== 'Custom').map((c) => <Chip key={c} selected={chip === c} onClick={() => setChip(c)}>{c}</Chip>)}
+          </div>
+          <StatStrip data-testid="entity-stats" items={[
+            { label: 'Bills', value: st.bills }, { label: 'Total amount', value: formatMoney(st.spend) },
+            { label: 'Unpaid', value: formatMoney(st.unpaid), tone: st.unpaid > 0 ? 'text-warning' : undefined }, { label: 'Weight', value: fmtKg(st.kg) },
+          ]} />
+          {extras && <p className="mt-1.5 px-1 text-sm text-muted">{extras}</p>}
+          {kind === 'broker' && (
+            <>
+              <StatStrip className="mt-3" data-testid="broker-metrics" items={[
+                { label: 'Deals', value: Number(m.deals ?? 0) }, { label: 'Commission', value: `₹${tc.toFixed(0)}` },
+                { label: 'Linked profit', value: `₹${tp.toFixed(0)}` }, { label: 'Net (profit − comm.)', value: `₹${(tp - tc).toFixed(0)}` },
+              ]} />
+              <SectionTitle>Suppliers on your bills</SectionTitle>
+              {(linked.data ?? []).length === 0 ? <p className="text-sm text-muted">No linked suppliers.</p> : (
+                <ListCard>{(linked.data ?? []).map((r) => (
+                  <li key={s(r.id)}><Link to={`/supplier/${s(r.id)}`} className="flex min-h-14 items-center gap-2 px-4 py-2 hover:bg-surface2" data-testid="linked-supplier"><RowText title={s(r.name)} sub={s(r.phone)} /><ChevronRight className="size-4 shrink-0 text-muted" /></Link></li>))}</ListCard>)}
+            </>
+          )}
+          <SectionTitle>Purchase history</SectionTitle>
+          {(inRange.length > 0 || text) && <SearchField className="mb-3" label="Search purchases" value={text} onChange={setText} placeholder="Search by invoice, item…" />}
+          {trades.isLoading ? <SkeletonList rows={4} /> : shown.length === 0
+            ? <EmptyState title={text.trim() ? 'No matches' : 'No purchases in this period'} message={text.trim() ? 'Try another word, or clear search.' : 'Pick a longer period, or add a purchase.'} action={text.trim() ? undefined : <Button onClick={() => nav('/purchase/new')}>Add purchase</Button>} />
+            : (
+              <ListCard data-testid="entity-purchases">
+                {shown.map((p) => (
+                  <li key={p.id}><Link to={`/purchase/detail/${p.id}`} data-testid="entity-purchase-row" className="flex min-h-16 items-center gap-3 px-4 py-2.5 hover:bg-surface2 active:bg-surface2">
+                    <RowText wrap title={p.lines.map((l) => l.itemName).join(', ') || p.humanId} sub={`${p.humanId} · ${formatDate(p.purchaseDate.toISOString())}`} />
+                    <span className="shrink-0 text-right"><span className="block font-bold text-text">{formatMoney(p.totalAmount)}</span>{p.remaining > 0 && <span className="block text-sm font-semibold text-warning">Due {formatMoney(p.remaining)}</span>}</span>
+                  </Link></li>))}
+              </ListCard>)}
+        </div>
+      </div>
       <EditSheet open={edit} kind={kind} item={sup} onClose={() => { setEdit(false); void ent.refetch() }} />
     </div>
   )

@@ -1,12 +1,12 @@
 /** Port of contacts_page.dart (People hub: Suppliers / Brokers; Catalog hub links to /catalog). */
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { MoreVertical, Phone, Plus, Search, X } from '@/ui/icons'
+import { MoreVertical, Phone, Plus } from '@/ui/icons'
 import { clsx } from 'clsx'
 import { Fragment, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { useBusinessId, useSession } from '@/auth/session'
 import { friendlyApiError } from '@/lib/friendlyApiError'
-import { Button, EmptyState, ErrorState, PageHeader, SkeletonList, confirm, toast } from '@/ui'
+import { Button, EmptyState, ErrorState, PageHeader, SearchField, SkeletonList, confirm, toast } from '@/ui'
 import { EditSheet } from './ContactForms'
 import { avatarColor, brokerCommissionLabel, contactKeys, contactMatches, deleteBroker, deleteSupplier, initials, useBrokers, useSuppliers, type Obj } from './contactsApi'
 
@@ -69,11 +69,7 @@ export default function ContactsPage() {
         ))}
       </div>
       <div className="mb-3 flex items-center gap-2">
-        <label className="flex h-12 min-w-0 flex-1 items-center gap-2 rounded-xl border-2 border-border bg-card px-3">
-          <Search className="size-5 shrink-0 text-muted" />
-          <input aria-label="Search contacts" value={q} onChange={(e) => setQ(e.target.value)} placeholder={tab === 'suppliers' ? 'Search suppliers…' : 'Search brokers…'} className="min-w-0 flex-1 bg-transparent text-base text-text placeholder:text-muted outline-none" />
-          {q && <button type="button" aria-label="Clear search" onClick={() => setQ('')} className="-mr-2 grid size-11 shrink-0 place-items-center"><X className="size-5 text-muted" /></button>}
-        </label>
+        <SearchField label="Search contacts" value={q} onChange={setQ} placeholder={tab === 'suppliers' ? 'Search suppliers…' : 'Search brokers…'} />
         <button type="button" aria-label={tab === 'suppliers' ? 'Add supplier' : 'Add broker'} onClick={() => nav(tab === 'suppliers' ? '/contacts/supplier/new' : '/brokers/quick-create')}
           className="inline-flex h-12 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-primary px-3 font-bold text-white active:opacity-90 tablet:px-4"><Plus className="size-5" /><span className="hidden tablet:inline">{tab === 'suppliers' ? 'Add supplier' : 'Add broker'}</span></button>
       </div>

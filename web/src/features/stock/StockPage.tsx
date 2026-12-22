@@ -6,7 +6,7 @@
 import { QuickPurchaseHost } from '@/features/stock/QuickPurchase'
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { clsx } from 'clsx'
-import { ArrowDown, ArrowLeft, ArrowUp, Filter, Layers, MoreVertical, Package, RefreshCw, Search, ShoppingCart, TriangleAlert, Truck, X } from '@/ui/icons'
+import { ArrowDown, ArrowLeft, ArrowUp, Filter, Layers, MoreVertical, Package, RefreshCw, ShoppingCart, TriangleAlert, Truck } from '@/ui/icons'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { create } from 'zustand'
@@ -15,7 +15,7 @@ import { useBusinessId, useIsStaff, useSession } from '@/auth/session'
 import { purchaseLink } from '@/features/purchase/links'
 import type { HomePeriod } from '@/features/home/homeData'
 import { downloadBlob } from '@/features/purchase/pdf/purchasePdf'
-import { Button, SkeletonList, toast, useBreakpoint } from '@/ui'
+import { Button, SearchField, SkeletonList, toast, useBreakpoint } from '@/ui'
 import { buildStockChangesFeed, feedRowView, physicalCountsRecent, stockAuditRecent, type FeedFilter } from './stockChanges'
 import {
   activeFilterSummary, countActiveFilters, deliveryCue, deliveryIndicator, diffCellLabel, diffQty, diffTone, EMPTY_OP, fetchStockShellBundle,
@@ -199,11 +199,7 @@ export default function StockPage({ staffMode }: { staffMode?: boolean }) {
     <div className="flex flex-col gap-2">
       {searchOpen && (
         <div className="flex items-center gap-2">
-          <label className="flex h-12 min-w-0 flex-1 items-center gap-2 rounded-xl border-2 border-border bg-card px-3">
-            <Search className="size-5 shrink-0 text-muted" />
-            <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Search items…" aria-label="Search stock" className="min-w-0 flex-1 bg-transparent text-base text-text outline-none" />
-            {text && <button type="button" aria-label="Clear" onClick={() => setText('')} className="-mr-2 grid size-11 shrink-0 place-items-center"><X className="size-5 text-muted" /></button>}
-          </label>
+          <SearchField label="Search stock" placeholder="Search items…" value={text} onChange={setText} />
         {tab === 0 && <IconBtn boxed label="Filters" badge={filterCount > 0 ? String(filterCount) : null} onClick={() => setSheet('filters')}><Filter className="size-5" strokeWidth={1.75} /></IconBtn>}
         <div className="relative">
           <IconBtn boxed label="More" onClick={() => setSheet(sheet === 'more' ? null : 'more')}><MoreVertical className="size-5" strokeWidth={1.75} /></IconBtn>
@@ -230,8 +226,8 @@ export default function StockPage({ staffMode }: { staffMode?: boolean }) {
 
   return (
     <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-3 pb-20 tablet:pb-0" data-testid="stock-page">
-      <header className={clsx('flex items-center gap-1', tab === 0 && 'hidden')}>
-        {tab === 1 && <button type="button" aria-label="Back to stock" onClick={() => setTab(0)} className="grid size-10 place-items-center rounded-full hover:bg-surface2"><ArrowLeft className="size-6" /></button>}
+      <header data-keep-back className={clsx('flex items-center gap-1', tab === 0 && 'hidden')}>
+        {tab === 1 && <button type="button" aria-label="Back to stock" onClick={() => setTab(0)} className="-ml-2 inline-flex min-h-11 items-center gap-1 rounded-xl px-2 text-[15px] font-semibold text-primary hover:bg-primary-soft"><ArrowLeft className="size-5" />All stock</button>}
         <h1 className="sr-only">{tab === 1 ? 'Stock activity' : 'Stock'}</h1>
       </header>
       {tab === 0 ? (
@@ -424,7 +420,7 @@ function StockChangesTab({ bid, period, isStaff }: { bid: string; period: HomePe
           </div>
         ) : rows.length === 0 ? (
           <Empty title={filter === 'todayPhysical' ? 'No physical counts today' : 'No stock activity'}
-            sub={filter === 'todayPhysical' ? 'Floor remaining edits will show here after staff save Physical.' : `Nothing logged for ${label}. Try a wider period.`}
+            sub={filter === 'todayPhysical' ? 'Floor remaining edits will show here after staff save Physical.' : label.toLowerCase() === 'all time' ? 'Nothing logged yet.' : `Nothing logged for ${label}. Try a wider period.`}
             action="Refresh" onAction={() => void feed.refetch()} />
         ) : (
           <ul className="flex flex-col divide-y divide-border rounded-xl border-2 border-border bg-card">

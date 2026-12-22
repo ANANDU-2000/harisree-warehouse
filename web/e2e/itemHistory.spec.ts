@@ -41,7 +41,7 @@ test('item history lists the item purchase lines, searches, and matches the API'
   await expect(rows.first()).toContainText(p1.human_id)
   await box.fill('zzz-none')
   await expect(page.getByTestId('item-history-empty')).toContainText('No matching purchases')
-  await page.getByRole('button', { name: 'Clear search' }).click()
+  await page.getByRole('button', { name: 'Clear search' }).first().click()
   await expect(rows).toHaveCount(2)
   await rows.first().click()
   await expect(page).toHaveURL(new RegExp(`/purchase/detail/${p2.id}`))

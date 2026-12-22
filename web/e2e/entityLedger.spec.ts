@@ -17,7 +17,7 @@ test('supplier ledger lists lines, searches and opens the bill', async ({ page }
   await expect(page.getByText('No matches')).toBeVisible()
   await page.getByLabel('Search ledger').fill(p.human_id)
   await expect(row).toHaveCount(1)
-  await row.getByRole('button', { name: /LITEM/ }).click()
+  await row.getByRole('button', { name: /^LITEM/ }).click()
   await expect(page).toHaveURL(/\/purchase\/detail\//)
 })
 

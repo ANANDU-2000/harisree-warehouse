@@ -2,14 +2,14 @@
 import { QuickPurchaseHost } from '@/features/stock/QuickPurchase'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { clsx } from 'clsx'
-import { ChevronDown, ChevronUp, Search } from '@/ui/icons'
+import { ChevronDown, ChevronUp } from '@/ui/icons'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { api, ApiError, bizPath } from '@/api/client'
 import { useBusinessId, useIsStaff } from '@/auth/session'
 import { ReorderSheet } from '@/features/item/ItemDetailPage'
 import { friendlyApiError } from '@/lib/friendlyApiError'
-import { Button, Card, Chip, EmptyState, ErrorState, PageHeader, Sheet, SkeletonList, toast } from '@/ui'
+import { Button, Card, Chip, EmptyState, ErrorState, PageHeader, SearchField, Sheet, SkeletonList, toast } from '@/ui'
 import { purchaseLink } from '@/features/purchase/links'
 import { formatStockQtyForUnit, formatStockQtyNumber, suggestOrderQty } from './stockList'
 import { useStockUpdateUi } from './stockUpdate'
@@ -125,10 +125,7 @@ export default function LowStockPage() {
     <div data-testid="low-stock-page">
       <PageHeader title="Low stock" />
       <div className="mb-2 flex items-center gap-2">
-        <div className="relative flex-1">
-          <Search className="absolute top-1/2 left-3 size-5 -translate-y-1/2 text-muted" />
-          <input aria-label="Search low stock" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search item, subcategory, supplier…" className="min-h-12 w-full rounded-lg border border-border bg-card pr-3 pl-10 text-base" />
-        </div>
+        <SearchField label="Search low stock" value={search} onChange={setSearch} placeholder="Search item, subcategory, supplier…" />
         {subs.length > 1 && (
           <select aria-label="Subcategory" value={sub} onChange={(e) => setSub(e.target.value)} className="min-h-12 max-w-40 rounded-lg border border-border bg-card px-2">
             <option value="">All subcategories</option>

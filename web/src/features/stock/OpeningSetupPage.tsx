@@ -5,7 +5,7 @@ import { Link } from 'react-router'
 import { api, bizPath } from '@/api/client'
 import { useBusinessId } from '@/auth/session'
 import { friendlyApiError } from '@/lib/friendlyApiError'
-import { Button, Card, Chip, EmptyState, ErrorState, Input, PageHeader, Sheet, SkeletonList, Textarea, toast } from '@/ui'
+import { Button, Chip, EmptyState, ErrorState, Input, ListCard, PageHeader, RowText, SearchField, Sheet, SkeletonList, Textarea, toast } from '@/ui'
 import { setOpeningStock } from './stockUpdate'
 import { OpeningStockSheet } from './StockUpdateSheet'
 import { formatStockQtyForUnit } from './stockList'
@@ -81,24 +81,28 @@ export default function OpeningSetupPage() {
   const picked = items.filter((i) => sel.includes(s(i.id)))
   const openBulk = () => { const e = bulkSelectionError(picked); if (e) toast.error(e); else setBulk(true) }
   return (
-    <div data-testid="opening-setup-page">
-      <PageHeader title="Opening stock setup" subtitle={`${Number(summary.completed_count ?? 0)} of ${Number(summary.total_count ?? 0)} set · ${Number(summary.pending_count ?? 0)} pending`} />
-      <div className="mb-2 chip-row">{FILTERS.map(([k, l]) => <Chip key={k} selected={filter === k} onClick={() => { setFilter(k); setPage(1) }}>{l}</Chip>)}</div>
-      <div className="mb-3"><Input label="Search opening items" value={text} onChange={(e) => setText(e.target.value)} placeholder="Search items" /></div>
-      {sel.length > 0 && <div className="mb-3 flex items-center gap-2"><Chip>{sel.length} selected</Chip><Button small onClick={openBulk}>Set opening qty</Button><Button small variant="ghost" onClick={() => setSel([])}>Cancel selection</Button></div>}
+    <div data-testid="opening-setup-page" className="mx-auto max-w-4xl">
+      <PageHeader title="Opening stock setup" />
+      {Number(summary.total_count ?? 0) > 0 && (
+        <div className="mb-3">
+          <p className="mb-1.5 flex justify-between text-sm font-semibold text-text"><span>{Number(summary.completed_count ?? 0)} of {Number(summary.total_count ?? 0)} set</span><span className="text-muted">{Number(summary.pending_count ?? 0)} pending</span></p>
+          <div className="h-1.5 overflow-hidden rounded-full bg-surface2"><div className="h-full rounded-full bg-primary" style={{ width: `${(Number(summary.completed_count ?? 0) / Number(summary.total_count)) * 100}%` }} /></div>
+        </div>)}
+      <SearchField className="mb-3" label="Search opening items" value={text} onChange={setText} placeholder="Search items" />
+      <div className="mb-3 chip-row">{FILTERS.map(([k, l]) => <Chip key={k} selected={filter === k} onClick={() => { setFilter(k); setPage(1) }}>{l}</Chip>)}</div>
+      {sel.length > 0 && <div className="mb-3 flex items-center gap-1 rounded-xl bg-primary-soft py-1 pr-1 pl-4"><b className="flex-1 text-sm">{sel.length} selected</b><Button small variant="ghost" className="px-3" onClick={() => setSel([])}>Cancel</Button><Button small className="px-3.5" onClick={openBulk}>Set opening qty</Button></div>}
       {res.isLoading ? <SkeletonList rows={6} /> : res.isError ? <ErrorState message="Could not load opening stock" onRetry={() => void res.refetch()} />
         : items.length === 0 ? <EmptyState title={q.trim() || filter !== 'all' ? 'No items match filters' : 'No opening stock items'} message={q.trim() || filter !== 'all' ? 'Clear search or filters to see more items.' : 'Items needing opening stock will show here.'} action={<Button onClick={() => { if (q.trim() || filter !== 'all') { setText(''); setFilter('all') } else void res.refetch() }}>{q.trim() || filter !== 'all' ? 'Clear filters' : 'Refresh'}</Button>} />
         : <>
-          <ul className="space-y-2" data-testid="opening-list">{items.map((it) => {
+          <ListCard data-testid="opening-list">{items.map((it) => {
             const id = s(it.id); const unit = s(it.unit)
             return (
-              <li key={id} data-testid="opening-row"><Card className="flex items-center gap-3 p-3">
-                <input type="checkbox" className="size-6 shrink-0" aria-label={`Select ${s(it.name)}`} checked={sel.includes(id)} onChange={() => setSel((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]))} />
-                <div className="min-w-0 flex-1"><Link to={`/catalog/item/${id}`} className="block min-h-11 py-2 font-extrabold">{s(it.name)}</Link>
-                  <span className="block text-body">{it.opening_stock_qty == null ? 'Opening not set' : `Opening ${formatStockQtyForUnit(unit, Number(it.opening_stock_qty))} ${unit}`}{it.opening_stock_locked === true ? ' · locked' : ''} · {s(it.setup_status)}</span></div>
-                <Button small variant="secondary" onClick={() => setOne({ ...it, id })}>Set opening</Button>
-              </Card></li>)
-          })}</ul>
+              <li key={id} data-testid="opening-row" className="flex min-h-16 items-center gap-1 py-1.5 pr-2">
+                <label className="grid size-12 shrink-0 place-items-center"><input type="checkbox" className="size-5" aria-label={`Select ${s(it.name)}`} checked={sel.includes(id)} onChange={() => setSel((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]))} /></label>
+                <Link to={`/catalog/item/${id}`} className="flex min-h-11 min-w-0 flex-1 items-center"><RowText wrap title={s(it.name)} sub={`${it.opening_stock_qty == null ? 'Opening not set' : `Opening ${formatStockQtyForUnit(unit, Number(it.opening_stock_qty))} ${unit}`}${it.opening_stock_locked === true ? ' · locked' : ''}`} /></Link>
+                <Button small variant="secondary" className="shrink-0 px-3.5" aria-label={`Set opening for ${s(it.name)}`} onClick={() => setOne({ ...it, id })}>{it.opening_stock_qty == null ? 'Set' : 'Change'}</Button>
+              </li>)
+          })}</ListCard>
           <div className="mt-3 flex items-center justify-between"><Button small variant="secondary" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>Previous</Button><span className="text-body">Page {page} · {total} items</span><Button small variant="secondary" disabled={page * 50 >= total} onClick={() => setPage((p) => p + 1)}>Next</Button></div></>}
       <OpeningStockSheet item={one} onClose={() => setOne(null)} onSaved={refresh} />
       {bulk && <BulkSheet items={picked} onClose={() => setBulk(false)} onDone={() => { setBulk(false); refresh() }} />}

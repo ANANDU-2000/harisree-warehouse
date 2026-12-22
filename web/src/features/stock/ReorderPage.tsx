@@ -6,7 +6,8 @@ import { Link, useNavigate } from 'react-router'
 import { api, bizPath } from '@/api/client'
 import { useBusinessId } from '@/auth/session'
 import { friendlyApiError } from '@/lib/friendlyApiError'
-import { Button, Card, Chip, EmptyState, ErrorState, formatDate, formatMoney, Input, PageHeader, SkeletonList, confirm, toast } from '@/ui'
+import { Trash2 } from '@/ui/icons'
+import { Button, EmptyState, ErrorState, formatDate, formatMoney, ListCard, PageHeader, RowText, SearchField, Segmented, SkeletonList, confirm, toast } from '@/ui'
 import { formatStockQtyForUnit } from './stockList'
 
 type Obj = Record<string, unknown>
@@ -34,27 +35,27 @@ export default function ReorderPage() {
   const pendingN = status === 'pending' ? ((list.data?.items as Obj[]) ?? []).length : ((pending.data?.items as Obj[]) ?? []).length
   const remove = async (r: Obj) => { if (await confirm({ title: 'Remove from list?', message: s(r.item_name), confirmLabel: 'Remove', danger: true })) del.mutate(s(r.id)) }
   return (
-    <div data-testid="reorder-page">
+    <div data-testid="reorder-page" className="mx-auto max-w-4xl">
       <PageHeader title={`Reorder list${pendingN ? ` (${pendingN})` : ''}`} />
-      <div className="mb-2 flex gap-2" role="tablist">{STATUSES.map((st) => <Chip key={st} selected={status === st} onClick={() => setStatus(st)}>{LABEL[st]}</Chip>)}</div>
-      <div className="mb-3"><Input label="Search reorder items" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search reorder items..." /></div>
+      <Segmented className="mb-3" label="Status" value={status} options={STATUSES.map((st) => [st, LABEL[st]] as const)} onChange={setStatus} />
+      <SearchField className="mb-3" label="Search reorder items" value={q} onChange={setQ} />
       {list.isLoading ? <SkeletonList rows={5} /> : list.isError ? <ErrorState message="Could not load reorder list" onRetry={() => void list.refetch()} />
         : rows.length === 0 ? <EmptyState title={q.trim() ? 'No items match search' : status === 'pending' ? 'No pending reorders' : `No ${status} items`} message={q.trim() ? 'Try a different search term, or clear search.' : 'Add items from stock or item detail.'} action={<Button onClick={() => (q.trim() ? setQ('') : nav('/stock'))}>{q.trim() ? 'Clear search' : 'Open stock'}</Button>} />
-        : <ul className="space-y-2" data-testid="reorder-list">{rows.map((r) => {
+        : <ListCard data-testid="reorder-list">{rows.map((r) => {
           const unit = s(r.unit)
           const id = s(r.id), itemId = s(r.item_id)
           return (
-            <li key={id} data-testid="reorder-row"><Card className="space-y-1 p-3.5">
-              <Link to={`/catalog/item/${itemId}`} className="block font-extrabold">{s(r.item_name) || '—'}</Link>
-              <div className="text-body">Stock {qty(unit, r.current_stock)} · Reorder at {qty(unit, r.reorder_level)} {unit}</div>
-              <div className="text-body">{[s(r.supplier_name), Number(r.last_purchase_rate) > 0 ? formatMoney(Number(r.last_purchase_rate)) : '', `by ${s(r.added_by_name) || '—'}`, formatDate(s(r.created_at))].filter(Boolean).join(' · ')}</div>
-              <div className="flex flex-wrap gap-2 pt-1">
-                {status === 'pending' && <><Button small variant="secondary" onClick={() => nav(purchaseLink([itemId]))}>Order</Button><Button small variant="secondary" onClick={() => patch.mutate({ id, st: 'ordered' })}>Ordered</Button></>}
-                {status === 'ordered' && <Button small variant="secondary" onClick={() => patch.mutate({ id, st: 'done' })}>Mark done</Button>}
-                <Button small variant="ghost" onClick={() => void remove(r)}>Remove</Button>
+            <li key={id} data-testid="reorder-row" className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3 pr-2 pl-4 tablet:flex-nowrap">
+              <Link to={`/catalog/item/${itemId}`} className="flex min-w-0 basis-full tablet:basis-auto tablet:flex-1"><RowText wrap title={s(r.item_name) || '—'} sub={<>
+                <span className="block text-body">Stock {qty(unit, r.current_stock)} · Reorder at {qty(unit, r.reorder_level)} {unit}</span>
+                {[s(r.supplier_name), Number(r.last_purchase_rate) > 0 ? formatMoney(Number(r.last_purchase_rate)) : '', `by ${s(r.added_by_name) || '—'}`, formatDate(s(r.created_at))].filter(Boolean).join(' · ')}</>} /></Link>
+              <div className="flex w-full items-center gap-2 tablet:w-auto">
+                {status === 'pending' && <><Button small className="px-4" onClick={() => nav(purchaseLink([itemId]))}>Order</Button><Button small variant="secondary" className="px-3.5 whitespace-nowrap" onClick={() => patch.mutate({ id, st: 'ordered' })}>Mark ordered</Button></>}
+                {status === 'ordered' && <Button small variant="secondary" className="px-3.5" onClick={() => patch.mutate({ id, st: 'done' })}>Mark done</Button>}
+                <button type="button" aria-label={`Remove ${s(r.item_name)}`} className="ml-auto grid size-11 place-items-center text-muted hover:text-error" onClick={() => void remove(r)}><Trash2 className="size-5" /></button>
               </div>
-            </Card></li>)
-        })}</ul>}
+            </li>)
+        })}</ListCard>}
     </div>
   )
 }

@@ -2,7 +2,7 @@
 import { purchaseLink } from '@/features/purchase/links'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { clsx } from 'clsx'
-import { ArrowLeft, FileText, Pencil, RefreshCw, Search } from '@/ui/icons'
+import { ArrowLeft, FileText, Pencil, RefreshCw } from '@/ui/icons'
 import { useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { api, ApiError, bizPath } from '@/api/client'
@@ -14,7 +14,7 @@ import { parseTradePurchase, PURCHASE_STATUS_COLOR, statusOf, type TradePurchase
 import { PURCHASE_STATUS_LABEL } from '@/features/purchase/domain/tradePurchase'
 import { invalidatePurchases } from '@/features/purchase/queries'
 import { formatStockQtyNumber } from '@/features/stock/stockList'
-import { Button, confirm, EmptyState, ErrorState, Sheet, SkeletonList, toast } from '@/ui'
+import { Button, confirm, EmptyState, ErrorState, SearchField, Sheet, SkeletonList, toast } from '@/ui'
 import {
   buildItemStatementPdf, chipRange, dOnly, downloadItemStatement, itemLineBelongsToCatalog, itemStatementFilename, LEDGER_DATE_CHIPS, ledgerSummary,
   lineKgEstimate, reportLineAmountInr, visibleLedgerPurchases, type LedgerDateChip,
@@ -153,8 +153,7 @@ export default function ItemLedgerPage() {
       </header>
       {!q.isError && (
         <>
-          <div className="mt-2 flex min-h-11 items-center gap-2 rounded-xl border border-border bg-card px-3"><Search className="size-4 text-muted" />
-            <input aria-label="Search ledger" placeholder="Search invoice, item, supplier, date (e.g. Apr)…" value={search} onChange={(e) => setSearch(e.target.value)} className="min-w-0 flex-1 bg-transparent text-sm text-text placeholder:text-muted focus:outline-none" /></div>
+          <SearchField className="mt-2" label="Search ledger" placeholder="Search invoice, item, supplier, date (e.g. Apr)…" value={search} onChange={setSearch} />
           <section data-testid="ledger-summary" className="mt-3 rounded-2xl border border-border bg-card p-4">
             <h2 data-testid="ledger-entity" className="text-lg font-extrabold text-text">{name}</h2>
             {hsn && <p className="text-xs text-muted">HSN: {hsn}</p>}
@@ -166,7 +165,7 @@ export default function ItemLedgerPage() {
             {Math.abs(sum.profit) > 0.0001 && <p className="text-sm text-body">Line profit (est.) {inr(sum.profit)}</p>}
             <p data-testid="ledger-outstanding" className={clsx('text-sm font-semibold', sum.due > 0.5 ? 'text-warning' : 'text-muted')}>Outstanding (unpaid balance) {inr(sum.due)}</p>
           </section>
-          <div className="my-3 flex flex-wrap gap-2">
+          <div className="chip-row my-3">
             {LEDGER_DATE_CHIPS.map((c) => (
               <button key={c} type="button" aria-pressed={chip === c} onClick={() => applyChip(c)} className={clsx('min-h-11 rounded-full px-3.5 text-sm', chip === c ? 'bg-text font-extrabold text-white' : 'bg-surface2 font-semibold text-text')}>{c}</button>
             ))}

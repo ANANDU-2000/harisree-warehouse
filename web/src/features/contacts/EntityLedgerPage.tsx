@@ -1,6 +1,6 @@
 /** Ports of supplier_ledger_page.dart and broker_history_page.dart (line-level ledger per party). */
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { FileDown, RefreshCw } from '@/ui/icons'
+import { FileDown, MoreVertical, RefreshCw } from '@/ui/icons'
 import { useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { useBusinessId, useSession } from '@/auth/session'
@@ -10,7 +10,7 @@ import { friendlyApiError } from '@/lib/friendlyApiError'
 import { deleteTradePurchase } from '@/features/purchase/api'
 import { invalidatePurchases } from '@/features/purchase/queries'
 import type { TradePurchase } from '@/features/purchase/domain/tradePurchase'
-import { Button, Card, confirm, EmptyState, ErrorState, formatDate, formatMoney, Input, PageHeader, Sheet, SkeletonList, toast } from '@/ui'
+import { Button, confirm, EmptyState, ErrorState, formatDate, formatMoney, HeaderAction, ListCard, PageHeader, RowText, SearchField, Sheet, SkeletonList, toast } from '@/ui'
 import { BackBtn } from './BackBtn'
 import { getBroker, getSupplier, isActiveBill, listEntityPurchases } from './contactsApi'
 
@@ -64,24 +64,23 @@ export function EntityLedgerPage({ kind }: { kind: 'supplier' | 'broker' }) {
   const name = String(head.data?.name ?? head.data?.display_name ?? '').trim()
   const phone = String(head.data?.phone ?? head.data?.mobile ?? '').trim()
   return (
-    <div data-testid={`${kind}-ledger-page`}>
+    <div data-testid={`${kind}-ledger-page`} className="mx-auto max-w-4xl">
       <PageHeader title={kind === 'supplier' ? 'Supplier ledger' : 'Broker history'} back={<BackBtn to={`/${kind}/${id}`} />}
-        actions={<div className="flex gap-1"><Button small variant="ghost" icon={<FileDown className="size-4" />} onClick={statement}>Statement PDF</Button><Button small variant="ghost" icon={<RefreshCw className="size-4" />} onClick={() => void data.refetch()}>Refresh</Button></div>} />
-      {(name || phone) && <div className="mb-2"><p className="font-extrabold">{name}</p>{phone && <p className="text-body">{phone}</p>}</div>}
-      <Input label="Search ledger" value={q} onChange={(e) => { setQ(e.target.value); setShown(PAGE) }} placeholder={kind === 'supplier' ? 'Search item, invoice (PUR-…), id…' : 'Search item, supplier, invoice (PUR-…), id…'} />
-      <p className="my-2 flex gap-4 font-extrabold" data-testid="ledger-metrics"><span>Deals (filtered) {deals}</span><span>Amount {formatMoney(amount)}</span></p>
+        actions={<><HeaderAction variant="ghost" label="Refresh" icon={<RefreshCw className="size-5" />} onClick={() => void data.refetch()} /><HeaderAction variant="secondary" className="max-tablet:border-0 max-tablet:shadow-none" label="Statement PDF" icon={<FileDown className="size-5" />} onClick={statement} /></>} />
+      {(name || phone) && <div className="mb-3"><RowText wrap title={name} sub={phone} /></div>}
+      <SearchField label="Search ledger" value={q} onChange={(v) => { setQ(v); setShown(PAGE) }} placeholder={kind === 'supplier' ? 'Search item, invoice (PUR-…), id…' : 'Search item, supplier, invoice (PUR-…), id…'} />
+      <p className="my-3 flex justify-between gap-4 px-1 text-sm font-semibold text-body" data-testid="ledger-metrics"><span>Deals (filtered) {deals}</span><span>Amount {formatMoney(amount)}</span></p>
       {data.isLoading ? <SkeletonList rows={6} /> : data.isError ? <ErrorState message="Could not load ledger" onRetry={() => void data.refetch()} />
         : vis.length === 0 ? <EmptyState title={q.trim() ? 'No matches' : kind === 'broker' ? 'No broker purchases in this period' : 'No trade purchases yet'} message={q.trim() ? 'Try a different search.' : 'Purchases will appear here.'} action={q.trim() ? <Button onClick={() => setQ('')}>Clear search</Button> : <Button onClick={() => nav('/purchase/new')}>New purchase</Button>} />
         : <>
-          <ul className="space-y-2">{vis.slice(0, shown).map((r) => (
-            <li key={r.key} data-testid="ledger-row"><Card className="p-3.5">
-              <button className="block w-full text-left" onClick={() => nav(`/purchase/detail/${r.p.id}`)}>
-                <span className="flex"><span className="flex-1 font-extrabold">{r.item}</span><span className="font-black">{formatMoney(r.amount)}</span></span>
-                <span className="block text-body">{r.qty}{r.rate ? ` · ${r.rate}` : ''}</span>
-                <span className="block text-body">{r.p.humanId} · {formatDate(r.p.purchaseDate.toISOString())}{kind === 'broker' && r.p.supplierName ? ` · ${r.p.supplierName}` : ''}</span>
+          <ListCard>{vis.slice(0, shown).map((r) => (
+            <li key={r.key} data-testid="ledger-row" className="flex items-center pr-1">
+              <button className="flex min-h-16 min-w-0 flex-1 items-center gap-3 py-2.5 pl-4 text-left active:opacity-70" onClick={() => nav(`/purchase/detail/${r.p.id}`)}>
+                <RowText wrap title={r.item} sub={<>{r.p.humanId} · {formatDate(r.p.purchaseDate.toISOString())}{kind === 'broker' && r.p.supplierName ? ` · ${r.p.supplierName}` : ''}</>} />
+                <span className="shrink-0 text-right"><span className="block font-bold text-text">{formatMoney(r.amount)}</span><span className="block text-sm text-muted">{r.qty}{r.rate ? ` · ${r.rate}` : ''}</span></span>
               </button>
-              <div className="mt-1 text-right"><Button small variant="ghost" onClick={() => setMenu(r)}>Actions</Button></div>
-            </Card></li>))}</ul>
+              <button type="button" aria-label={`Actions for ${r.item}`} className="grid size-11 shrink-0 place-items-center text-muted" onClick={() => setMenu(r)}><MoreVertical className="size-5" /></button>
+            </li>))}</ListCard>
           {vis.length > shown && <div className="mt-3"><Button block variant="secondary" onClick={() => setShown((n) => n + PAGE)}>Load more</Button></div>}
         </>}
       <Sheet open={!!menu} onClose={() => setMenu(null)} title="Purchase actions">
@@ -106,14 +105,14 @@ export function CategoryItemsPage() {
   const q = useQuery({ queryKey: ['contacts', bid, 'category-items', name], enabled: !!bid, queryFn: ({ signal }) => api<Record<string, unknown>[]>(bizPath(bid, '/contacts/category-items'), { signal, query: { category: name, from: dstr(from), to: dstr(to) } }) })
   const rows = q.data ?? []
   return (
-    <div data-testid="category-items-page">
+    <div data-testid="category-items-page" className="mx-auto max-w-4xl">
       <PageHeader title={name || 'Category'} back={<BackBtn to="/contacts" />} />
       {q.isLoading ? <SkeletonList rows={6} /> : q.isError ? <ErrorState message="Could not load category items" onRetry={() => void q.refetch()} />
         : rows.length === 0 ? <EmptyState title="No line items in this period" message="No purchase lines in this category for the last 90 days." action={<Button onClick={() => nav('/contacts')}>Back to Contacts</Button>} />
-        : <ul className="space-y-2">{rows.map((r, i) => {
+        : <ListCard>{rows.map((r, i) => {
           const cid = String(r.catalog_item_id ?? '').trim(); const nm = String(r.item_name ?? '—')
-          return (<li key={i} data-testid="category-item-row"><button className="block w-full text-left" onClick={() => nav(cid ? `/catalog/item/${cid}/ledger` : `/search?q=${encodeURIComponent(nm)}`)}><Card className="p-3.5"><span className="block font-extrabold">{nm}</span><span className="block text-body">Lines: {Number(r.line_count ?? 0)} · Qty: {Number(r.total_qty ?? 0).toFixed(2)} · Profit: {Number(r.total_profit ?? 0).toFixed(2)}</span></Card></button></li>)
-        })}</ul>}
+          return (<li key={i} data-testid="category-item-row"><button className="flex min-h-14 w-full items-center px-4 py-2.5 text-left hover:bg-surface2 active:bg-surface2" onClick={() => nav(cid ? `/catalog/item/${cid}/ledger` : `/search?q=${encodeURIComponent(nm)}`)}><RowText title={nm} sub={`Lines: ${Number(r.line_count ?? 0)} · Qty: ${Number(r.total_qty ?? 0).toFixed(2)} · Profit: ${Number(r.total_profit ?? 0).toFixed(2)}`} /></button></li>)
+        })}</ListCard>}
     </div>
   )
 }

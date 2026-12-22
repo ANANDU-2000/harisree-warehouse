@@ -1,6 +1,6 @@
 /** Port of item_history_page.dart (route /catalog/item/:itemId/purchase-history): purchase lines of one catalog item. */
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, ChevronDown, RefreshCw, Search, Trash2, Pencil } from '@/ui/icons'
+import { ArrowLeft, ChevronDown, RefreshCw, Trash2, Pencil } from '@/ui/icons'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { api, ApiError, bizPath } from '@/api/client'
@@ -8,7 +8,7 @@ import { useBusinessId } from '@/auth/session'
 import { deleteTradePurchase } from '@/features/purchase/api'
 import { formatLineQtyWeight, formatPackagedQty } from '@/features/purchase/domain/packDisplay'
 import { invalidatePurchases } from '@/features/purchase/queries'
-import { Button, confirm, EmptyState, Sheet, SkeletonList, toast } from '@/ui'
+import { Button, confirm, EmptyState, SearchField, Sheet, SkeletonList, toast } from '@/ui'
 import {
   fetchLedgerChunk, filteredRows, LEDGER_SEARCH_DEBOUNCE_MS, LEDGER_TRADE_VISIBLE_STEP, type LedgerLineRow,
 } from './ledger'
@@ -105,10 +105,7 @@ export default function ItemHistoryPage() {
         <h1 className="flex-1 truncate text-[1.375rem] font-bold text-text">Item history</h1>
         <button type="button" aria-label="Refresh" disabled={st.loadingInitial} className="grid size-10 place-items-center rounded-full hover:bg-surface2 disabled:opacity-40" onClick={() => void load(true)}><RefreshCw className="size-5" /></button>
       </header>
-      <div className="flex min-h-12 items-center gap-2 rounded-xl border border-border bg-card px-3">
-        <Search className="size-5 text-muted" />
-        <input aria-label="Search item history" placeholder="Search supplier, invoice (PUR-…), id…" value={typing} onChange={(e) => setTyping(e.target.value)} className="min-w-0 flex-1 bg-transparent text-base text-text placeholder:text-muted focus:outline-none" />
-      </div>
+      <SearchField className="mb-3" label="Search item history" placeholder="Search supplier, invoice (PUR-…), id…" value={typing} onChange={setTyping} />
       {name && <p data-testid="item-history-name" className="px-1 pt-3 text-base font-bold text-text">{name}</p>}
       {st.error && <p role="alert" className="px-1 pt-2 text-sm text-error">{st.error}</p>}
       {st.loadingInitial && st.rows.length === 0 ? <SkeletonList rows={6} /> : (
