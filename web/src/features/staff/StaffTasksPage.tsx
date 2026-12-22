@@ -5,7 +5,7 @@ import { useState } from 'react'
 import { api, ApiError, bizPath } from '@/api/client'
 import { useBusinessId, useIsOwnerLike } from '@/auth/session'
 import { friendlyApiError } from '@/lib/friendlyApiError'
-import { Button, Card, EmptyState, ErrorState, Input, PageHeader, Select, Sheet, SkeletonList, toast } from '@/ui'
+import { Button, EmptyState, ErrorState, HeaderAction, Input, ListCard, PageHeader, RowText, Select, Sheet, SkeletonList, StatusBadge, toast } from '@/ui'
 
 type Obj = Record<string, unknown>
 const errText = (e: unknown, fb: string) => (e instanceof ApiError ? friendlyApiError(e) : fb)
@@ -37,36 +37,38 @@ export default function StaffTasksPage() {
   }
   const actions = (
     <>
-      {owner && <Button small variant="ghost" aria-label="Assign task" disabled={busy || q.isLoading} icon={<ListPlus className="size-4" />} onClick={() => setAssign(true)}>Assign</Button>}
-      <Button small variant="ghost" aria-label="Refresh" disabled={q.isLoading} icon={<RefreshCw className="size-4" />} onClick={() => void q.refetch()} />
+      <HeaderAction variant="ghost" label="Refresh" disabled={q.isLoading} icon={<RefreshCw className="size-5" />} onClick={() => void q.refetch()} />
+      {owner && <HeaderAction label="Assign task" disabled={busy || q.isLoading} icon={<ListPlus className="size-5" />} onClick={() => setAssign(true)} />}
     </>
   )
   return (
-    <div data-testid="staff-tasks-page">
+    <div data-testid="staff-tasks-page" className="mx-auto max-w-3xl">
       <PageHeader title="Staff tasks" actions={actions} />
       {q.isLoading ? <SkeletonList rows={4} />
         : q.isError ? <ErrorState message="Could not load tasks. Check your connection, then retry." onRetry={() => void q.refetch()} />
         : items.length === 0 ? <EmptyState title="No tasks assigned" message={owner ? 'Assign a task to staff, or refresh to check again.' : 'When a task is assigned to you, it will show here.'} action={owner ? <Button onClick={() => setAssign(true)}>Assign task</Button> : <Button onClick={() => void q.refetch()}>Refresh</Button>} />
         : (
-          <div className="flex flex-col gap-3">
+          <ListCard>
             {items.map((t) => {
               const id = String(t.id ?? ''), status = String(t.status ?? '')
               const open = status === 'assigned' || status === 'accepted'
               return (
-                <Card key={id} className="p-4" data-testid="staff-task">
-                  <p className="font-extrabold">{String(t.task_type ?? 'task')} · {status}</p>
-                  <p className="text-body">staff {String(t.staff_id ?? '')}{t.reference_id ? ` · ref ${String(t.reference_id)}` : ''}</p>
+                <li key={id} className="px-4 py-3" data-testid="staff-task">
+                  <div className="flex items-start gap-3">
+                    <RowText wrap title={String(t.task_type ?? 'task')} sub={[owner ? `Staff ${String(t.staff_id ?? '')}` : '', t.reference_id ? `Ref ${String(t.reference_id)}` : ''].filter(Boolean).join(' · ')} />
+                    <StatusBadge tone={status === 'completed' ? 'success' : status === 'rejected' ? 'error' : status === 'accepted' ? 'info' : 'neutral'}>{status}</StatusBadge>
+                  </div>
                   {open && !busy && (
                     <div className="mt-2 flex gap-2">
-                      {status === 'assigned' && <Button small variant="ghost" onClick={() => void act(() => api(bizPath(bid, `/staff/tasks/${id}/accept`), { method: 'POST', body: {} }), 'Task accepted')}>Accept</Button>}
-                      <Button small variant="ghost" onClick={() => void act(() => api(bizPath(bid, `/staff/tasks/${id}/complete`), { method: 'POST', body: { rejected: false } }), 'Task completed')}>Done</Button>
-                      <Button small variant="ghost" onClick={() => void act(() => api(bizPath(bid, `/staff/tasks/${id}/complete`), { method: 'POST', body: { rejected: true } }), 'Task rejected')}>Reject</Button>
+                      {status === 'assigned' && <Button small className="px-4" onClick={() => void act(() => api(bizPath(bid, `/staff/tasks/${id}/accept`), { method: 'POST', body: {} }), 'Task accepted')}>Accept</Button>}
+                      <Button small variant="secondary" className="px-4" onClick={() => void act(() => api(bizPath(bid, `/staff/tasks/${id}/complete`), { method: 'POST', body: { rejected: false } }), 'Task completed')}>Done</Button>
+                      <Button small variant="ghost" className="px-3 text-error" onClick={() => void act(() => api(bizPath(bid, `/staff/tasks/${id}/complete`), { method: 'POST', body: { rejected: true } }), 'Task rejected')}>Reject</Button>
                     </div>
                   )}
-                </Card>
+                </li>
               )
             })}
-          </div>
+          </ListCard>
         )}
       <Sheet open={assign} onClose={() => setAssign(false)} title="Assign task" footer={<Button block disabled={!staffId} loading={busy} onClick={create}>Create</Button>}>
         <div className="flex flex-col gap-3">

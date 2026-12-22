@@ -8,7 +8,7 @@ import { arrivePurchase, getTradePurchase, verifyPurchaseDelivery, type VerifyLi
 import { deliveryOf, deliveryReadyForOwnerCommit, isDeliveryCommitted, parseTradePurchase, type TradePurchase } from '@/features/purchase/domain/tradePurchase'
 import { invalidatePurchases, purchaseKeys } from '@/features/purchase/queries'
 import { friendlyApiError } from '@/lib/friendlyApiError'
-import { Button, Card, EmptyState, ErrorState, Input, PageHeader, SkeletonList, toast } from '@/ui'
+import { Button, Card, EmptyState, ErrorState, Input, PageHeader, SkeletonList, StickyActions, toast } from '@/ui'
 
 const dFull = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
 
@@ -72,35 +72,35 @@ export default function StaffReceivePage() {
   else if (isDeliveryCommitted(p)) body = <EmptyState title="Stock already committed" action={<Button onClick={back}>Back</Button>} />
   else if (deliveryReadyForOwnerCommit(deliveryOf(p))) body = <EmptyState title="Waiting for owner approval" message="You verified this shipment. Owner must commit to stock." action={<Button onClick={back}>Back</Button>} />
   else body = (
-    <div className="flex flex-col gap-3 pb-4">
-      <Card className="p-3.5">
-        <p className="font-black" data-testid="receive-human-id">{p.humanId}</p>
-        {p.supplierName && <p>{p.supplierName}</p>}
-        <p className="text-body">{dFull.format(p.purchaseDate)}</p>
+    <div className="flex flex-col gap-3">
+      <Card className="flex items-center gap-3 p-4">
+        <div className="min-w-0 flex-1"><p className="text-[15px] font-semibold break-words">{p.supplierName || 'Supplier'}</p><p className="text-sm text-muted">{dFull.format(p.purchaseDate)}</p></div>
+        <p className="shrink-0 text-sm font-bold" data-testid="receive-human-id">{p.humanId}</p>
       </Card>
-      <h2 className="font-extrabold">Verify each line</h2>
+      <p className="px-1 text-sm text-muted">Quantities match the order. Change them only when your count is different.</p>
       {p.lines.filter((l) => l.id).map((l) => (
-        <Card key={l.id} className="flex flex-col gap-2 p-3" data-testid="receive-line">
-          <p className="font-extrabold">{l.itemName}</p>
-          <p className="text-body">Ordered {l.qty.toFixed(0)} {l.unit}</p>
+        <Card key={l.id} className="flex flex-col gap-3 p-4" data-testid="receive-line">
+          <div className="flex items-start gap-3"><p className="min-w-0 flex-1 text-[15px] font-semibold break-words">{l.itemName}</p><p className="shrink-0 text-sm text-muted">Ordered {l.qty.toFixed(0)} {l.unit}</p></div>
           <div className="grid grid-cols-2 gap-2.5">
             <Input label={`Received (${l.unit})`} inputMode="decimal" value={recv[l.id] ?? ''} onChange={(e) => setRecv((s) => ({ ...s, [l.id]: e.target.value }))} />
             <Input label={`Damaged (${l.unit})`} inputMode="decimal" value={dmg[l.id] ?? ''} onChange={(e) => setDmg((s) => ({ ...s, [l.id]: e.target.value }))} />
           </div>
         </Card>
       ))}
-      <Input label="Truck number (optional)" value={truck} onChange={(e) => setTruck(e.target.value)} />
-      <Input label="Driver name / contact (optional)" value={driver} onChange={(e) => setDriver(e.target.value)} />
-      <Input label="Arrival notes (optional)" placeholder="Shortage, damage, partial receipt…" value={notes} onChange={(e) => setNotes(e.target.value)} />
-      <p className="rounded-md border border-border bg-primary-soft p-3">Enter received and damaged qty per line. Defaults match the PO — adjust only when counts differ.</p>
-      <div className="flex gap-2.5">
-        <Button variant="secondary" block disabled={saving} onClick={back}>Not yet</Button>
-        <Button block loading={saving} onClick={() => void submit(p)}>Arrive &amp; verify</Button>
+      <h2 className="mt-2 px-1 text-[15px] font-bold">Truck and notes</h2>
+      <div className="grid gap-3 tablet:grid-cols-2">
+        <Input label="Truck number (optional)" value={truck} onChange={(e) => setTruck(e.target.value)} />
+        <Input label="Driver name / contact (optional)" value={driver} onChange={(e) => setDriver(e.target.value)} />
       </div>
+      <Input label="Arrival notes (optional)" placeholder="Shortage, damage, partial receipt…" value={notes} onChange={(e) => setNotes(e.target.value)} />
+      <StickyActions>
+        <Button variant="secondary" className="shrink-0" disabled={saving} onClick={back}>Not yet</Button>
+        <Button block loading={saving} onClick={() => void submit(p)}>Arrive &amp; verify</Button>
+      </StickyActions>
     </div>
   )
   return (
-    <div data-testid="staff-receive-page">
+    <div data-testid="staff-receive-page" className="mx-auto max-w-3xl">
       <PageHeader title="Receive shipment" />
       {body}
     </div>

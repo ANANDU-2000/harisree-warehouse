@@ -2,7 +2,7 @@
 import { QuickPurchaseHost } from '@/features/stock/QuickPurchase'
 import { useQuery } from '@tanstack/react-query'
 import { clsx } from 'clsx'
-import { ChevronDown, ChevronUp, Search } from '@/ui/icons'
+import { ChevronDown, ChevronUp, Plus } from '@/ui/icons'
 import { useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { api, bizPath } from '@/api/client'
@@ -10,7 +10,7 @@ import { useBusinessId } from '@/auth/session'
 import { StockUpdateSheet } from '@/features/stock/StockUpdateSheet'
 import { formatStockQtyNumber } from '@/features/stock/stockList'
 import { useStockUpdateUi } from '@/features/stock/stockUpdate'
-import { Button, Card, Chip, EmptyState, ErrorState, PageHeader, SkeletonList } from '@/ui'
+import { Button, Chip, EmptyState, ErrorState, PageHeader, SearchField, SkeletonList } from '@/ui'
 
 type Obj = Record<string, unknown>
 export type GalleryFilter = 'all' | 'missingCode' | 'missingBarcode' | 'lowStock' | 'openingMissing'
@@ -90,35 +90,35 @@ export default function StaffItemGalleryPage() {
   const toggle = (c: string) => setOpen((p) => { const n = new Set(p); if (n.has(c)) n.delete(c); else n.add(c); return n })
 
   return (
-    <div data-testid="staff-gallery-page">
-      <PageHeader title="Item gallery" actions={<Button small onClick={() => void nav("/catalog/item/create")}>Add item</Button>} />
+    <div data-testid="staff-gallery-page" className="mx-auto max-w-4xl">
+      <PageHeader title="Item gallery" />
       {q.isLoading ? <SkeletonList rows={8} />
         : q.isError ? <ErrorState message="Could not load items. Check your connection, then retry." onRetry={() => void q.refetch()} />
         : (
           <>
-            <div className="relative mb-2">
-              <Search className="absolute top-1/2 left-3 size-5 -translate-y-1/2 text-muted" />
-              <input aria-label="Search items" value={text} onChange={(e) => setText(e.target.value)} placeholder="Name, item code, category, subcategory…" className="min-h-12 w-full rounded-lg border border-border bg-card pr-3 pl-10 text-base" />
+            <div className="mb-3 flex items-center gap-2">
+              <SearchField label="Search items" value={text} onChange={setText} placeholder="Name, code, category…" />
+              <Button className="h-12 !min-h-12 shrink-0 px-3 tablet:px-4" icon={<Plus className="size-5" />} onClick={() => void nav('/catalog/item/create')}><span className="max-tablet:sr-only">Add item</span></Button>
             </div>
-            <div className="chip-row mb-2">{FILTERS.map(([k, l]) => <Chip key={k} selected={filter === k} onClick={() => setFilter(k)}>{l}</Chip>)}</div>
-            <p className="mb-2 font-semibold text-body" data-testid="gallery-count">{filtered.length} items · {cats.length} categories</p>
+            <div className="chip-row mb-3">{FILTERS.map(([k, l]) => <Chip key={k} selected={filter === k} onClick={() => setFilter(k)}>{l}</Chip>)}</div>
+            <p className="mb-2 px-1 text-sm text-muted" data-testid="gallery-count">{filtered.length} items · {cats.length} categories</p>
             {filtered.length === 0 ? (
               <EmptyState title={active ? 'No items match' : 'No items yet'} message={active ? 'Clear the search or filter chips to see more items.' : 'Scan a barcode or open stock to start working items.'}
                 action={<Button onClick={() => (active ? (setFilter('all'), setText('')) : nav('/staff/scan'))}>{active ? 'Clear filters' : 'Scan barcode'}</Button>} />
-            ) : cats.map((cat) => {
+            ) : <div className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card">{cats.map((cat) => {
               const subMap = grouped.get(cat)!
               const subs = [...subMap.keys()].sort()
               const expanded = open.has(cat)
               const sel = subTab[cat] ?? null
               return (
-                <Card key={cat} className="mb-1.5 overflow-hidden p-0" data-testid="gallery-category">
-                  <button type="button" onClick={() => toggle(cat)} aria-expanded={expanded} className="flex min-h-12 w-full items-center justify-between px-3 font-extrabold">
-                    {cat}{expanded ? <ChevronUp className="size-5" /> : <ChevronDown className="size-5" />}
+                <div key={cat} data-testid="gallery-category">
+                  <button type="button" onClick={() => toggle(cat)} aria-expanded={expanded} className="flex min-h-14 w-full items-center gap-2 px-4 text-left text-[15px] font-semibold text-text hover:bg-surface2">
+                    <span className="min-w-0 flex-1 truncate">{cat}</span><span className="text-sm font-normal text-muted">{[...subMap.values()].reduce((a, l) => a + l.length, 0)}</span>{expanded ? <ChevronUp className="size-5" /> : <ChevronDown className="size-5" />}
                   </button>
                   {expanded && (
                     <div>
                       {subs.length > 1 && (
-                        <div className="flex flex-wrap gap-1.5 px-3 pb-2">
+                        <div className="flex flex-wrap gap-1.5 px-4 pb-2">
                           <Chip selected={sel === null} onClick={() => setSubTab((p) => ({ ...p, [cat]: null }))}>All</Chip>
                           {subs.map((sb) => <Chip key={sb} selected={sel === sb} onClick={() => setSubTab((p) => ({ ...p, [cat]: sb }))}>{sb}</Chip>)}
                         </div>
@@ -131,8 +131,8 @@ export default function StaffItemGalleryPage() {
                         const low = itemLowOrOut(it)
                         const hideSub = sel !== null || sb === '—'
                         return (
-                          <div key={id || String(it.name)} className="flex items-center border-t border-border" data-testid="gallery-item">
-                            <button type="button" disabled={!id} onClick={() => nav(`/catalog/item/${id}`)} className="min-w-0 flex-1 px-3 py-2 text-left">
+                          <div key={id || String(it.name)} className="flex items-center border-t border-border bg-bg" data-testid="gallery-item">
+                            <button type="button" disabled={!id} onClick={() => nav(`/catalog/item/${id}`)} className="min-w-0 flex-1 px-4 py-2 text-left">
                               <span className="block truncate font-semibold">{s(it.name) || 'Item'}</span>
                               {!hideSub && sub && <span className="block text-body">{sub}</span>}
                               <span className={clsx('block', low ? 'font-bold text-error' : 'text-body')}>Stock: {formatStockQtyNumber(num(it.current_stock))} {unit}{code ? ` · ${code}` : ' · No code'}{it.missing_barcode === true ? ' · No barcode' : ''}</span>
@@ -143,9 +143,9 @@ export default function StaffItemGalleryPage() {
                       }))}
                     </div>
                   )}
-                </Card>
+                </div>
               )
-            })}
+            })}</div>}
           </>
         )}
       <StockUpdateSheet req={updateReq} onClose={closeUpdate} />

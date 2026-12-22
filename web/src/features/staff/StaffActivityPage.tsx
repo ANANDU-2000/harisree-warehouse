@@ -6,7 +6,7 @@ import { useNavigate } from 'react-router'
 import { api, bizPath } from '@/api/client'
 import { useBusinessId } from '@/auth/session'
 import { BackBtn } from '@/features/contacts/BackBtn'
-import { Button, Card, Chip, EmptyState, ErrorState, PageHeader, SkeletonList } from '@/ui'
+import { Button, EmptyState, ErrorState, ListCard, PageHeader, RowText, Segmented, SkeletonList } from '@/ui'
 import { staffActivityLabel } from './StaffHomePage'
 
 type Row = Record<string, unknown>
@@ -32,28 +32,28 @@ export default function StaffActivityPage() {
   })
   const rows = q.data ?? []
   return (
-    <div data-testid="staff-activity-page">
+    <div data-testid="staff-activity-page" className="mx-auto max-w-3xl">
       <PageHeader title="My activity" back={<BackBtn to="/staff/home" />} />
-      <div className="mb-3 flex gap-1.5">{PERIODS.map(([k, l]) => <Chip key={k} selected={period === k} onClick={() => setPeriod(k)}>{l}</Chip>)}</div>
+      <Segmented className="mb-3" label="Period" value={period} options={PERIODS} onChange={setPeriod} />
       {q.isLoading ? <SkeletonList rows={10} />
         : q.isError ? <ErrorState message="Could not load activity" onRetry={() => void q.refetch()} />
         : rows.length === 0 ? <EmptyState title="No activity in this period" message="Scans, stock updates, and purchases appear here." action={<Button onClick={() => nav('/staff/scan')}>Scan barcode</Button>} />
         : (
-          <Card className="divide-y divide-border p-0" data-testid="staff-activity-list">
+          <ListCard data-testid="staff-activity-list">
             {rows.map((r, i) => {
               const raw = String(r.action_type ?? '')
               const d = new Date(String(r.created_at ?? ''))
               const when = Number.isNaN(d.getTime()) ? new Date() : d
               const Icon = raw.toUpperCase().includes('PURCHASE') ? ShoppingCart : History
               return (
-                <div key={i} className="flex items-center gap-3 p-3" data-testid="staff-activity-row">
-                  <span className="grid size-9 place-items-center rounded-full bg-primary-soft text-primary"><Icon className="size-[18px]" /></span>
-                  <span className="min-w-0 flex-1"><span className="block font-extrabold">{staffActivityLabel(raw)}</span><span className="block text-body">{r.item_name ? String(r.item_name) : ''}</span></span>
-                  <span className="text-right"><span className="block font-extrabold">{ago(when)}</span><span className="block text-muted">{hm.format(when)}</span></span>
-                </div>
+                <li key={i} className="flex min-h-16 items-center gap-3 px-4 py-2.5" data-testid="staff-activity-row">
+                  <span className="grid size-9 shrink-0 place-items-center rounded-full bg-primary-soft text-primary"><Icon className="size-[18px]" /></span>
+                  <RowText wrap title={staffActivityLabel(raw)} sub={r.item_name ? String(r.item_name) : ''} />
+                  <span className="shrink-0 text-right text-sm"><span className="block font-semibold text-text">{ago(when)}</span><span className="block text-muted">{hm.format(when)}</span></span>
+                </li>
               )
             })}
-          </Card>
+          </ListCard>
         )}
     </div>
   )

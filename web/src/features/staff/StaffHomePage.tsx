@@ -1,14 +1,14 @@
 /** Port of staff_home_page.dart + staff_home_dashboard_widgets.dart (/staff/home). */
 import { useAlertSound } from '@/lib/useAlertSound'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Bell, Boxes, ClipboardList, History, LayoutGrid, Layers, LogOut, PackageOpen, QrCode, Receipt, Search, Settings, Tag, Truck, TriangleAlert, Scale, type LucideIcon } from '@/ui/icons'
+import { Boxes, ClipboardList, History, LayoutGrid, Layers, LogOut, PackageOpen, QrCode, Receipt, Search, Settings, Tag, Truck, TriangleAlert, Scale, type LucideIcon } from '@/ui/icons'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { api, bizPath } from '@/api/client'
 import { useBusinessId, useSession } from '@/auth/session'
 import { statusCountsFromSummary } from '@/features/stock/stockList'
 import { openingStockMissing } from '@/features/home/homeData'
-import { Button, Card, confirm, EmptyState, ErrorState, Sheet, Skeleton } from '@/ui'
+import { Button, Card, confirm, EmptyState, ErrorState, ListCard, Sheet, Skeleton } from '@/ui'
 import { StaffDeliveryTile } from './StaffDeliveriesPage'
 import { staffSectionsTotal, useStaffDeliveries } from './staffDeliveries'
 
@@ -27,8 +27,8 @@ const dEEE = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric'
 
 export function staffActivityLabel(a: string): string {
   switch (a.toUpperCase()) {
-    case 'STAFF_LOGIN': return 'Signed in'
-    case 'STAFF_LOGOUT': return 'Signed out'
+    case 'STAFF_LOGIN': case 'LOGIN': return 'Signed in'
+    case 'STAFF_LOGOUT': case 'LOGOUT': return 'Signed out'
     case 'PURCHASE_CREATE': return 'Purchase saved'
     case 'SCAN': case 'BARCODE_SCAN': return 'Barcode scan'
     default: return a.replace(/_/g, ' ')
@@ -54,7 +54,7 @@ const timeAgo = (at: Date) => {
 }
 
 function Header({ title, subtitle }: { title: string; subtitle: string }) {
-  return <div className="mt-4 mb-2"><h2 className="text-lg font-extrabold">{title}</h2><p className="text-muted">{subtitle}</p></div>
+  return <div className="mt-5 mb-2"><h2 className="text-[15px] font-bold text-text">{title}</h2><p className="text-sm text-muted">{subtitle}</p></div>
 }
 function Kpi({ label, value, icon: Icon, tone, to }: { label: string; value: number | string; icon: LucideIcon; tone: string; to: string }) {
   return (
@@ -126,14 +126,10 @@ export default function StaffHomePage() {
   }
 
   return (
-    <div className="mx-auto max-w-[560px]" data-testid="staff-home-page">
+    <div className="mx-auto max-w-3xl" data-testid="staff-home-page">
       <div className="flex items-center gap-2">
-        <button type="button" aria-label="Profile" onClick={() => setProfileOpen(true)} className="grid size-9 shrink-0 place-items-center rounded-full bg-primary-soft font-black text-primary">{initials(name)}</button>
+        <button type="button" aria-label="Profile" onClick={() => setProfileOpen(true)} className="grid size-11 shrink-0 place-items-center rounded-full bg-primary-soft font-bold text-primary">{initials(name)}</button>
         <p className="min-w-0 flex-1 text-body"><b className="text-text" data-testid="staff-name">{name}</b> · STAFF · {dEEE.format(new Date())}</p>
-        <Link to="/notifications" aria-label="Notifications" className="relative hidden size-11 place-items-center tablet:grid">
-          <Bell className="size-6" />
-          {(unread.data ?? 0) > 0 && <span className="absolute top-1 right-1 rounded-full bg-error px-1.5 text-xs font-extrabold text-white" data-testid="staff-bell-count">{(unread.data ?? 0) > 99 ? '99+' : unread.data}</span>}
-        </Link>
       </div>
 
       <div className="mt-3 flex gap-2">
@@ -146,11 +142,14 @@ export default function StaffHomePage() {
         )}
       </div>
 
+      <Link to="/staff/scan" className="mt-3 flex h-13 items-center justify-center gap-2.5 rounded-xl bg-primary font-bold text-white active:opacity-90" data-testid="staff-scan-cta"><QrCode className="size-6" />Scan barcode</Link>
+
       {pendingP > 0 && (
         <>
           <Header title="Pending deliveries" subtitle="Verify arrivals on the floor" />
-          <div className="flex flex-col gap-2" data-testid="staff-home-deliveries">
-            {pendingList.slice(0, 3).map((p, i) => <StaffDeliveryTile key={p.id} index={i + 1} p={p} />)}
+          <div data-testid="staff-home-deliveries">
+            {deliveries.isPending && <Skeleton className="h-20 w-full" />}
+            {pendingList.length > 0 && <ListCard>{pendingList.slice(0, 3).map((p, i) => <li key={p.id}><StaffDeliveryTile index={i + 1} p={p} /></li>)}</ListCard>}
             {pendingList.length > 3 && <Button variant="ghost" onClick={() => nav('/staff/deliveries')}>View all {pendingList.length} deliveries</Button>}
           </div>
         </>
@@ -177,15 +176,6 @@ export default function StaffHomePage() {
         ))}
       </div>
 
-      <Header title="Quick actions" subtitle="Fast jump for floor work" />
-      <div className="flex gap-2.5">
-        <Kpi label="Deliveries" value={pendingP} icon={Truck} tone="text-primary" to="/staff/deliveries" />
-        <Kpi label="Low stock" value={lowCount} icon={TriangleAlert} tone="text-warning" to="/stock" />
-        <Kpi label="Scan" value="" icon={QrCode} tone="text-primary" to="/staff/scan" />
-      </div>
-
-      <Header title="Start here" subtitle="Scan and quick actions" />
-      <Link to="/staff/scan" className="flex h-13 items-center justify-center gap-2.5 rounded-2xl bg-primary font-black text-white shadow-md" data-testid="staff-scan-cta"><QrCode className="size-6" />Scan barcode</Link>
 
       {showAttention && (
         <>

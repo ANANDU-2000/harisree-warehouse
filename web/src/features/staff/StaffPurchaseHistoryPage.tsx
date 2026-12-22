@@ -1,7 +1,7 @@
 /** Port of staff_purchase_history_page.dart (/staff/purchase-history): Today / Week / All time / Low stock tabs. */
 import { useQuery } from '@tanstack/react-query'
 import { clsx } from 'clsx'
-import { AlertTriangle, CircleAlert, Search, X } from '@/ui/icons'
+import { AlertTriangle, CircleAlert } from '@/ui/icons'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { api, bizPath } from '@/api/client'
@@ -12,7 +12,7 @@ import { buildGroupedHistory } from '@/features/purchase/domain/historyPipeline'
 import { purchaseItemHeadline, purchasePackSummary } from '@/features/purchase/domain/packDisplay'
 import { deliveryOf, parseTradePurchase, PURCHASE_STATUS_COLOR, PURCHASE_STATUS_LABEL, statusOf, type TradePurchase } from '@/features/purchase/domain/tradePurchase'
 import { formatStockQtyNumber } from '@/features/stock/stockList'
-import { Button, Chip, EmptyState, ErrorState, PageHeader, SkeletonList } from '@/ui'
+import { Button, Chip, EmptyState, ErrorState, ListCard, PageHeader, RowText, SearchField, SkeletonList } from '@/ui'
 
 type Period = 'today' | 'week' | 'all'
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -85,32 +85,29 @@ export default function StaffPurchaseHistoryPage() {
       : lowQ.isError ? <ErrorState message="Could not load low stock. Check your connection, then retry." onRetry={() => void lowQ.refetch()} />
       : lows.length === 0 ? (searching ? noMatch : <EmptyState title="No low stock items" message="Nothing is below reorder level right now." action={<Button onClick={() => nav('/stock')}>Open stock</Button>} />)
       : (
-        <ul data-testid="staff-low-list">
+        <ListCard data-testid="staff-low-list">
           {lows.map((it, i) => {
             const cur = num(it.current_stock), re = num(it.reorder_level)
             const crit = re > 0 && cur <= re * 0.5
             const Icon = crit ? CircleAlert : AlertTriangle
             return (
-              <li key={`${it.name}-${i}`} className="flex items-center gap-2.5 border-b border-border bg-card p-3" data-testid="staff-low-row">
+              <li key={`${it.name}-${i}`} className="flex min-h-14 items-center gap-3 py-2 pr-1 pl-4" data-testid="staff-low-row">
                 <Icon className={clsx('size-5 shrink-0', crit ? 'text-error' : 'text-warning')} />
-                <span className="min-w-0 flex-1">
-                  <span className="block font-extrabold">{it.name ?? '—'}</span>
-                  <span className="block text-body">{formatStockQtyNumber(cur)} / {formatStockQtyNumber(re)} {it.unit ?? ''}</span>
-                </span>
-                <Button small variant="ghost" onClick={() => nav('/staff/low-stock')}>Inform owner</Button>
+                <RowText wrap title={it.name ?? '—'} sub={`${formatStockQtyNumber(cur)} / ${formatStockQtyNumber(re)} ${it.unit ?? ''}`} />
+                <Button small variant="ghost" className="shrink-0 px-3" onClick={() => nav('/staff/low-stock')}>Inform owner</Button>
               </li>
             )
           })}
-        </ul>
+        </ListCard>
       )
   } else {
     body = pq.isLoading ? <SkeletonList rows={10} />
       : pq.isError ? <ErrorState message="Could not load purchase history" onRetry={() => void pq.refetch()} />
       : rows.length === 0 ? (searching ? noMatch : <EmptyState title="No purchase orders in this period" message="Try another period tab, or refresh to check again." action={<Button onClick={() => void pq.refetch()}>Refresh</Button>} />)
       : (
-        <div data-testid="staff-history-list">
+        <div data-testid="staff-history-list" className="overflow-hidden rounded-2xl border border-border bg-card [&>button:last-child]:border-b-0">
           {grouped.map((e, i) => e.kind === 'header'
-            ? <p key={`h${i}`} className="bg-bg px-3 pt-2.5 pb-1 font-black text-body">{e.label}</p>
+            ? <p key={`h${i}`} className="bg-surface2 px-4 py-1.5 text-xs font-bold tracking-wide text-muted uppercase">{e.label}</p>
             : <StaffRow key={e.purchase.id} p={e.purchase} onOpen={() => nav(`/staff/purchase-history/${e.purchase.id}`)} />)}
         </div>
       )
@@ -118,22 +115,16 @@ export default function StaffPurchaseHistoryPage() {
 
   const lowLabel = lowQ.data ? `Low stock (${lowQ.data.length})` : 'Low stock'
   return (
-    <div data-testid="staff-history-page">
+    <div data-testid="staff-history-page" className="mx-auto max-w-4xl">
       <PageHeader title="Purchase orders" />
-      <div role="tablist" className="mb-2 flex gap-1 overflow-x-auto border-b border-border">
+      <div role="tablist" className="mb-3 flex gap-1 rounded-xl bg-surface2 p-1">
         {[...PERIODS.map(([k, l]) => [k, l] as [Period | 'low', string]), ['low', lowLabel] as [Period | 'low', string]].map(([k, l]) => (
           <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
-            className={clsx('min-h-12 shrink-0 px-4 font-bold', tab === k ? 'border-b-2 border-primary text-primary' : 'text-body')}>{l}</button>
+            className={clsx('min-h-10 flex-auto rounded-lg px-1.5 text-sm font-semibold whitespace-nowrap active:opacity-80', tab === k ? 'bg-card text-text shadow-sm' : 'text-body')}>{l}</button>
         ))}
       </div>
-      <div className="relative mb-2">
-        <Search className="absolute top-1/2 left-3 size-5 -translate-y-1/2 text-muted" />
-        <input value={text} onChange={(e) => setText(e.target.value)} aria-label="Search"
-          placeholder={tab === 'low' ? 'Search low stock items…' : 'Search supplier, ID, items…'}
-          className="min-h-12 w-full rounded-lg border border-border bg-card pr-10 pl-10 text-base" />
-        {text && <button aria-label="Clear search" onClick={clearSearch} className="absolute top-1/2 right-2 -translate-y-1/2 p-2"><X className="size-4" /></button>}
-      </div>
-      <div className="chip-row mb-2">
+      <SearchField className="mb-3" label="Search" value={text} onChange={(v) => (v ? setText(v) : clearSearch())} placeholder={tab === 'low' ? 'Search low stock items…' : 'Search supplier, ID, items…'} />
+      <div className="chip-row mb-3">
         {tab === 'low' ? (
           <>
             <Chip selected={!critical} onClick={() => setCritical(false)}>All low</Chip>
@@ -159,16 +150,16 @@ function StaffRow({ p, onOpen }: { p: TradePurchase; onOpen: () => void }) {
   const c = PURCHASE_STATUS_COLOR[st]
   const broker = (p.brokerName ?? '').trim()
   return (
-    <button type="button" onClick={onOpen} data-testid="staff-history-row" className="block w-full border-b border-border bg-card px-3 py-2 text-left">
-      <p className="truncate font-black tracking-tight uppercase">{p.supplierName ?? 'Supplier'}</p>
-      {headline && <p className="truncate font-bold">{headline}</p>}
-      <p className="mt-1 flex flex-wrap items-center gap-x-1.5 font-bold text-body">
-        {pack && <><span className="text-primary">{pack}</span><span>·</span></>}
+    <button type="button" onClick={onOpen} data-testid="staff-history-row" className="block w-full border-b border-border px-4 py-3 text-left hover:bg-surface2 active:bg-surface2">
+      <p className="truncate text-[15px] font-semibold text-text">{p.supplierName ?? 'Supplier'}</p>
+      {headline && <p className="truncate text-sm text-body">{headline}</p>}
+      <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-sm text-muted">
+        {pack && <><span className="font-semibold text-text">{pack}</span><span>·</span></>}
         <span>{p.humanId}</span>
-        {broker && <><span>·</span><span className="truncate font-semibold">{broker}</span></>}
+        {broker && <><span>·</span><span className="truncate">{broker}</span></>}
       </p>
       <p className="mt-1.5 flex items-center gap-1.5">
-        <span className="rounded-md border px-1.5 py-[3px] font-black uppercase" style={{ color: c, background: `${c}1f`, borderColor: `${c}73` }}>{PURCHASE_STATUS_LABEL[st]}</span>
+        <span className="rounded-full px-2.5 py-0.5 text-xs font-semibold" style={{ color: c, background: `${c}1f` }}>{PURCHASE_STATUS_LABEL[st]}</span>
         <DeliveryBadge status={deliveryOf(p)} compact />
       </p>
     </button>
