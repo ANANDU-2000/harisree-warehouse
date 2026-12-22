@@ -1,6 +1,6 @@
 /** Port of features/purchase/presentation/purchase_home_page.dart (Purchase History). */
 import { useQueryClient } from '@tanstack/react-query'
-import { CalendarDays, CheckCheck, ChevronRight, Filter, History, Home, ListChecks, MoreVertical, Plus, RefreshCw, Search, Share2, Trash2, Truck, X } from '@/ui/icons'
+import { CalendarDays, CheckCheck, ChevronRight, Download, Filter, History, Home, ListChecks, MoreVertical, Plus, RefreshCw, Search, Trash2, Truck, X } from '@/ui/icons'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { ApiError } from '@/api/client'
@@ -163,16 +163,13 @@ export default function PurchaseHistoryPage() {
   const exportSelected = async () => {
     const pick = visible.filter((p) => selected.has(p.id))
     if (!pick.length) return
-    const text = exportCsv(pick)
-    const subject = `Purchase export (${pick.length})`
-    if (navigator.share) {
-      try { await navigator.share({ title: subject, text }) } catch { /* user cancelled */ }
-      return
+    try {
+      const { downloadBlob } = await import('./pdf/purchasePdf')
+      downloadBlob(new Blob([exportCsv(pick)], { type: 'text/csv' }), 'purchases.csv')
+      toast.success(`Exported ${pick.length} ${pick.length === 1 ? 'purchase' : 'purchases'}`)
+    } catch {
+      toast.error('Could not export. Check your connection and try again.')
     }
-    const url = URL.createObjectURL(new Blob([text], { type: 'text/csv' }))
-    const a = Object.assign(document.createElement('a'), { href: url, download: 'purchases.csv' })
-    a.click()
-    URL.revokeObjectURL(url)
   }
   const share = async (p: TradePurchase) => {
     const run = async (): Promise<void> => {
@@ -210,7 +207,7 @@ export default function PurchaseHistoryPage() {
         <>
           <p className="flex-1 font-extrabold">{selected.size} selected</p>
           <IconBtn label="Select all (filtered list)" onClick={() => { if (visible.length) { setSelectMode(true); setSelected(new Set(visible.map((p) => p.id))) } }}><ListChecks /></IconBtn>
-          <IconBtn label="Export selected CSV" onClick={() => void exportSelected()}><Share2 /></IconBtn>
+          <IconBtn label="Export selected CSV" onClick={() => void exportSelected()}><Download /></IconBtn>
           <IconBtn label="Delete" onClick={() => void bulkDelete()}><Trash2 className="text-error" /></IconBtn>
           <IconBtn label="Cancel" onClick={() => { setSelectMode(false); setSelected(new Set()) }}><X /></IconBtn>
         </>
