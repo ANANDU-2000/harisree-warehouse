@@ -172,8 +172,13 @@ test('exit with unsaved changes asks to save the draft', async ({ page }) => {
 })
 
 test('save without supplier is blocked', async ({ page }) => {
-  test.skip(isPhone(), 'phone covered by Continue validation in the create test')
   await openNew(page)
-  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  // Phone has no Save until the last step, so the supplier check blocks Continue there.
+  await page.getByRole('button', { name: isPhone() ? 'Continue →' : 'Save', exact: true }).click()
   await expect(page.getByTestId('supplier-field')).toContainText('Select a supplier.')
+  if (isPhone()) {
+    await expect(page.getByRole('button', { name: 'Continue →' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Save', exact: true })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Add item' })).toHaveCount(0)
+  } else await expect(page.getByRole('dialog')).toHaveCount(0)
 })
