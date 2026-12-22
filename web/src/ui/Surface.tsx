@@ -17,12 +17,55 @@ export function Chip({ selected, onClick, children }: { selected?: boolean; onCl
       aria-pressed={selected}
       onClick={() => { play('tap'); onClick?.() }}
       className={clsx(
-        'min-h-9 rounded-lg border-[1.5px] px-3.5 text-sm font-semibold whitespace-nowrap transition active:scale-[0.96] active:shadow-[inset_0_2px_3px_rgba(0,0,0,.15)]',
-        selected ? 'border-text bg-text text-white' : 'border-field-border bg-glass-solid text-text hover:bg-surface2',
+        'min-h-10 rounded-full px-4 text-sm font-semibold whitespace-nowrap transition active:scale-[0.96]',
+        selected ? 'bg-text text-white' : 'bg-surface2 text-text hover:bg-border',
       )}
     >
       {children}
     </button>
+  )
+}
+
+/** Two to four views of one list, side by side. */
+export function Segmented<T extends string>({ label, value, options, onChange, className }: { label: string; value: T; options: readonly (readonly [T, string])[]; onChange: (v: T) => void; className?: string }) {
+  return (
+    <div role="group" aria-label={label} className={clsx('flex gap-1 rounded-xl bg-surface2 p-1', className)}>
+      {options.map(([k, l]) => (
+        <button key={k} type="button" aria-pressed={k === value} onClick={() => { play('tap'); onChange(k) }}
+          className={clsx('min-h-10 min-w-0 flex-1 truncate rounded-lg px-2 text-sm font-semibold active:opacity-80', k === value ? 'bg-card text-text shadow-sm' : 'text-body')}>{l}</button>
+      ))}
+    </div>
+  )
+}
+
+/** Grouped list: one bordered box with hairline rows. */
+export function ListCard({ className, ...rest }: HTMLAttributes<HTMLUListElement>) {
+  return <ul className={clsx('divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card', className)} {...rest} />
+}
+/** Two text lines of a list row: bold title, muted detail. */
+export function RowText({ title, sub, wrap }: { title: ReactNode; sub?: ReactNode; wrap?: boolean }) {
+  return (
+    <div className="min-w-0 flex-1">
+      <span className={clsx('block text-[15px] font-semibold text-text', wrap ? 'break-words' : 'truncate')}>{title}</span>
+      {sub && <span className={clsx('block text-sm text-muted', !wrap && 'truncate')}>{sub}</span>}
+    </div>
+  )
+}
+export function SectionTitle({ children, action }: { children: ReactNode; action?: ReactNode }) {
+  return <div className="mt-5 mb-2 flex min-h-8 items-center gap-2"><h2 className="min-w-0 flex-1 text-[15px] font-bold text-text">{children}</h2>{action}</div>
+}
+
+/** Key numbers in one box split by hairlines: 2 across on phones, all across from tablet up. */
+export function StatStrip({ items, className, ...rest }: { items: { label: string; value: ReactNode; tone?: string }[] } & HTMLAttributes<HTMLDListElement>) {
+  return (
+    <dl className={clsx('grid gap-px overflow-hidden rounded-2xl border border-border bg-border', items.length === 3 ? 'grid-cols-3' : 'grid-cols-2 tablet:grid-cols-4', className)} {...rest}>
+      {items.map((i) => (
+        <div key={i.label} className="min-w-0 bg-card px-3.5 py-3">
+          <dt className="text-xs font-medium text-muted">{i.label}</dt>
+          <dd className={clsx('mt-0.5 text-lg leading-6 font-bold break-words', i.tone ?? 'text-text')}>{i.value}</dd>
+        </div>
+      ))}
+    </dl>
   )
 }
 
@@ -123,8 +166,11 @@ export function FieldPair({ children }: { children: ReactNode }) {
 /** Save bar: pinned above the phone bottom nav, at the viewport bottom on larger screens. */
 export function StickyActions({ children }: { children: ReactNode }) {
   return (
-    <div className="sticky bottom-[var(--nav-h,0px)] z-10 -mx-4 flex gap-2 glass glass-blur border-x-0 border-b-0 px-4 py-3 tablet:bottom-0 tablet:mx-0 tablet:rounded-xl tablet:border">
-      {children}
-    </div>
+    <>
+      <div aria-hidden className="h-16 shrink-0 tablet:hidden" />
+      <div className="fixed inset-x-0 bottom-[var(--nav-h,0px)] z-10 flex gap-2 border-t border-border bg-card px-4 py-3 tablet:sticky tablet:inset-x-auto tablet:bottom-0 tablet:rounded-xl tablet:border">
+        {children}
+      </div>
+    </>
   )
 }

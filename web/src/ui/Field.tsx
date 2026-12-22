@@ -1,5 +1,5 @@
 import { clsx } from 'clsx'
-import { AlertCircle } from '@/ui/icons'
+import { AlertCircle, Search, X } from '@/ui/icons'
 import { forwardRef, useId, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react'
 
 interface FieldShellProps {
@@ -65,6 +65,17 @@ export const Input = forwardRef<HTMLInputElement, Common & InputHTMLAttributes<H
     </FieldShell>
   )
 })
+
+/** The one search box: magnifier, 16px text, clear button. `label` is its accessible name. */
+export function SearchField({ label, value, onChange, placeholder, className }: { label: string; value: string; onChange: (v: string) => void; placeholder?: string; className?: string }) {
+  return (
+    <label className={clsx('flex h-12 min-w-0 flex-1 items-center gap-2 rounded-xl border-2 border-border bg-card px-3 focus-within:border-primary', className)}>
+      <Search className="size-5 shrink-0 text-muted" />
+      <input aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder ?? label} autoComplete="off" className="min-w-0 flex-1 bg-transparent text-base text-text placeholder:text-muted outline-none" />
+      {value && <button type="button" aria-label="Clear search" onClick={() => onChange('')} className="-mr-2 grid size-11 shrink-0 place-items-center"><X className="size-5 text-muted" /></button>}
+    </label>
+  )
+}
 
 export const Select = forwardRef<
   HTMLSelectElement,

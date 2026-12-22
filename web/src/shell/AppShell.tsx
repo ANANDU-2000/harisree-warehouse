@@ -56,7 +56,7 @@ export function AppShell({ variant }: { variant: 'owner' | 'staff' }) {
   const fullScreen = /^\/purchase\/(new|edit\/)/.test(loc)
   const atHome = loc === '/home' || loc === '/staff/home'
   // The quick-add button lives on Home and Purchases only, so it never sits over rows elsewhere.
-  const narrowForm = /^\/(catalog\/(item\/create|quick-add|new-category)|contacts\/supplier\/new|suppliers\/quick-create|brokers\/quick-create|settings(\/(business|backup))?$)/.test(loc)
+  const narrowForm = /^\/(catalog\/(item\/(create|[^/]+\/edit)|quick-add|new-category)|contacts\/supplier\/new|suppliers\/quick-create|brokers\/quick-create|settings(\/(business|backup))?$)/.test(loc)
 
   if (bp === 'phone') {
     // Phone: bottom nav. Owner shows 5 tabs; staff shows 4 tabs + More (staff_shell_screen.dart).

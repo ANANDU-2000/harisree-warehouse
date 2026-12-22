@@ -23,6 +23,11 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   small?: boolean
 }
 
+/** Page header action: icon only on phones so the title keeps its room, icon and label from tablet up. */
+export function HeaderAction({ label, className, ...rest }: Omit<ButtonProps, 'children'> & { label: string; icon: ReactNode }) {
+  return <Button small title={label} className={clsx('max-tablet:size-11 max-tablet:px-0', className)} {...rest}><span className="max-tablet:sr-only">{label}</span></Button>
+}
+
 export function Button({ variant = 'primary', loading, icon, block, small, className, children, disabled, type = 'button', ...rest }: ButtonProps) {
   const off = disabled || loading
   return (
@@ -31,7 +36,7 @@ export function Button({ variant = 'primary', loading, icon, block, small, class
       disabled={off}
       aria-busy={loading || undefined}
       className={clsx(
-        'inline-flex items-center justify-center gap-2 rounded-xl px-5 font-bold transition duration-150 select-none active:scale-[0.98]',
+        'inline-flex items-center justify-center gap-2 [&>svg]:shrink-0 rounded-xl px-5 font-bold transition duration-150 select-none active:scale-[0.98]',
         small ? 'min-h-11 text-[15px]' : 'min-h-[50px] text-base',
         off && variant !== 'ghost'
           ? 'cursor-not-allowed bg-surface2 text-disabled'

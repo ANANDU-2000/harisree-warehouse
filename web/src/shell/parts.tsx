@@ -7,6 +7,7 @@ import { useSession } from '@/auth/session'
 import { feedback } from '@/lib/feedback'
 
 export function isActive(loc: string, to: string) {
+  if (to === '/settings' && loc.startsWith('/settings/help')) return false // Help has its own menu entry
   return loc === to || loc.startsWith(`${to}/`)
 }
 
