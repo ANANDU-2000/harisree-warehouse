@@ -73,6 +73,8 @@ test('staff settings hides workspace and system', async ({ page }) => {
 })
 
 test('notification settings: sound switch is remembered; push reports a server without keys', async ({ page }) => {
+  // Fixed answer, because a reused local backend may have real keys in its .env.
+  await page.route('**/v1/push/public-key', (r) => r.fulfill({ json: { public_key: null } }))
   await page.addInitScript((t) => localStorage.setItem('hx.refresh', t), s.owner.refresh)
   await page.goto('/settings')
   await page.getByRole('tab', { name: 'Notifications' }).click()
