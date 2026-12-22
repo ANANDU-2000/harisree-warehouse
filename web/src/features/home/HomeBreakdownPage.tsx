@@ -1,9 +1,9 @@
 /** Port of home/presentation/home_breakdown_list_page.dart (/home/breakdown-more?tab=category|subcategory|supplier|items). */
-import { ArrowLeft, Search, X } from '@/ui/icons'
+import { ArrowLeft } from '@/ui/icons'
 import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { useBusinessId } from '@/auth/session'
-import { Skeleton } from '@/ui'
+import { SearchField, Skeleton } from '@/ui'
 import { BREAKDOWN_LABEL, breakdownTabFromQuery, buildBreakdown, totalsLine } from './breakdown'
 import { homeInr } from './homeData'
 import { useHomeOverviewRaw } from './useHomeOverview'
@@ -33,22 +33,16 @@ export default function HomeBreakdownPage() {
         <div className="grid place-items-center py-16">{overview.isError ? <p className="text-muted">Could not load — check connection and retry.</p> : <div className="flex w-full flex-col gap-2"><Skeleton className="h-12" /><Skeleton className="h-12" /><Skeleton className="h-12" /></div>}</div>
       ) : (
         <>
-          {searchable && (
-            <label className="flex h-12 items-center gap-2 rounded-lg border-2 border-border bg-surface px-3">
-              <Search className="size-[22px] text-muted" />
-              <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Search title or quantity…" className="min-w-0 flex-1 bg-transparent text-base text-text outline-none" />
-              {text && <button type="button" aria-label="Clear search" onClick={() => { setText(''); setApplied('') }} className="-mr-2 grid size-11 shrink-0 place-items-center"><X className="size-5 text-muted" /></button>}
-            </label>
-          )}
+          {searchable && <SearchField label="Search breakdown" value={text} onChange={(v) => { setText(v); if (!v) setApplied('') }} placeholder="Search title or quantity…" />}
           {/* _totalHeader (hidden while searching, CollapsibleSearchChrome) */}
           {!(searchable && text.trim()) && (
-            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 rounded-xl border-2 border-border bg-card px-4 py-3" data-testid="breakdown-total">
+            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 rounded-2xl border border-border bg-card px-4 py-3" data-testid="breakdown-total">
               <span className="font-bold text-body">Total:</span>
               <span className="text-xl font-black text-text">{homeInr(data.totalPurchase)}</span>
               <span className="min-w-0 flex-1 text-right font-bold text-body">{totalsLine(data.totals)}</span>
             </div>
           )}
-          <div className="flex flex-col divide-y divide-border overflow-hidden rounded-xl border-2 border-border bg-card">
+          <div className="flex flex-col divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card">
             {data.rows.map((r, i) => (
               <button key={r.key} type="button" data-testid="breakdown-row" disabled={!r.target} onClick={() => r.target && void navigate(r.target)}
                 className="flex flex-col gap-0.5 px-4 py-3 text-left hover:bg-surface2 disabled:cursor-default">

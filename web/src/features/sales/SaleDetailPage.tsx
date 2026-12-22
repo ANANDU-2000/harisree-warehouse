@@ -35,7 +35,7 @@ export default function SaleDetailPage() {
   }
 
   return (
-    <div data-testid="sale-detail" className="space-y-3 pb-32">
+    <div data-testid="sale-detail" className="mx-auto max-w-3xl space-y-3 pb-8">
       <PageHeader title={s?.bill_number ?? 'Bill'} subtitle={s ? `${s.customer_name || 'Walk-in customer'} · ${formatDate(s.sale_date)}` : undefined} back={<Button variant="ghost" onClick={() => nav('/sales')} aria-label="Back" className="min-h-12"><ChevronLeft className="size-5" /></Button>} />
       {q.isLoading ? <SkeletonList rows={4} /> : q.isError || !s ? <ErrorState message={friendlyApiError(q.error)} onRetry={() => void q.refetch()} /> : (
         <>

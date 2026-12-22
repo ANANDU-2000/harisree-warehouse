@@ -455,9 +455,9 @@ function Wizard({ purchaseId }: { purchaseId: string | null }) {
 
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 pb-28" data-testid="purchase-wizard">
-      <header data-keep-back className="flex items-center gap-2">
-        <button type="button" aria-label="Back" disabled={saving} onClick={onBack} className="grid size-11 place-items-center rounded-full hover:bg-surface2"><ArrowLeft className="size-5" /></button>
-        <h1 className="min-w-0 flex-1 truncate text-xl font-bold leading-tight text-text tablet:text-[1.375rem]">{title}</h1>
+      <header data-keep-back className="flex items-center gap-2 max-tablet:sticky max-tablet:top-0 max-tablet:z-20 max-tablet:-mx-4 max-tablet:-mt-2 max-tablet:min-h-12 max-tablet:gap-1 max-tablet:border-b max-tablet:border-border max-tablet:bg-card max-tablet:px-1 max-tablet:pr-3">
+        <button type="button" aria-label="Back" disabled={saving} onClick={onBack} className="flex size-11 items-center justify-center gap-1.5 rounded-full text-[15px] font-semibold hover:bg-surface2 tablet:w-auto tablet:px-3"><ArrowLeft className="size-5" /><span className="max-tablet:hidden">Back</span></button>
+        <h1 className="min-w-0 flex-1 truncate text-[17px] font-bold leading-tight text-text tablet:text-[1.375rem]">{title}</h1>
         {!isEdit && (
           <>
             {chipText && <span className="sr-only tablet:not-sr-only max-w-[6.5rem] truncate rounded-full bg-surface2 px-2.5 py-1 text-xs font-semibold text-body" data-testid="draft-chip">{chipText}</span>}

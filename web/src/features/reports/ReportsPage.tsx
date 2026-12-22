@@ -11,7 +11,7 @@ import { toApiDate } from '@/state/analyticsRange'
 import { BarCard } from './ReportsCharts'
 import { activeFilterCount, EMPTY_FILTERS, parseFilters, ReportsFilterSheet, type ReportFilters } from './ReportsFilterSheet'
 import { SlidersHorizontal } from '@/ui/icons'
-import { Button, Card, Chip, EmptyState, ErrorState, formatDate, formatMoney, Input, PageHeader, SkeletonList } from '@/ui'
+import { Button, Card, Chip, EmptyState, ErrorState, formatDate, formatMoney, Input, PageHeader, SearchField, SkeletonList } from '@/ui'
 
 type Obj = Record<string, unknown>
 const n = (v: unknown) => { const x = Number(v); return Number.isFinite(x) ? x : 0 }
@@ -72,7 +72,7 @@ export default function ReportsPage() {
       <div className="chip-row mb-1.5" role="group" aria-label="Period">{PERIODS.map(([k, l]) => <Chip key={k} selected={!custom && p === k} onClick={() => set({ period: k, from: null, to: null })}>{l}</Chip>)}</div>
       <div className="mb-2 grid grid-cols-2 items-end gap-2 tablet:max-w-md"><Input label="From" type="date" value={range.from} onChange={(e) => e.target.value && set({ from: e.target.value, to: range.to })} /><Input label="To" type="date" value={range.to} onChange={(e) => e.target.value && set({ from: range.from, to: e.target.value })} /></div>
       <div className="mb-2 flex items-center gap-2"><div className="chip-row min-w-0 flex-1" role="group" aria-label="Report">{TABS.map(([k, l]) => <Chip key={k} selected={tab === k} onClick={() => set({ tab: k })}>{l}</Chip>)}</div><Button small variant="secondary" className="shrink-0 max-tablet:hidden" icon={<Download size={16} />} onClick={exportCsv}>Export CSV</Button></div>
-      {tab !== 'overview' && <div className="mb-2 flex items-end gap-2"><div className="min-w-0 flex-1"><Input label="Search" value={text} onChange={(e) => setText(e.target.value)} /></div><Button variant="secondary" icon={<SlidersHorizontal size={16} />} onClick={() => setSheet(true)}>Filters{activeFilterCount(filters) ? ` (${activeFilterCount(filters)})` : ''}</Button></div>}
+      {tab !== 'overview' && <div className="mb-2 flex items-center gap-2"><SearchField label="Search report" value={text} onChange={setText} placeholder="Search" /><Button variant="secondary" className="shrink-0 px-4" icon={<SlidersHorizontal size={16} />} onClick={() => setSheet(true)}>Filters{activeFilterCount(filters) ? ` (${activeFilterCount(filters)})` : ''}</Button></div>}
       {sheet && <ReportsFilterSheet open key={fkey} onClose={() => setSheet(false)} value={filters} onApply={setFilters} tab={tab} />}
       {active.isLoading ? <SkeletonList rows={5} /> : active.isError ? <ErrorState message="Could not load report data" onRetry={() => void active.refetch()} />
         : tab === 'overview' ? (
@@ -109,8 +109,8 @@ export function ReportItemPage() {
   const q = useQuery({ queryKey: ['reports', bid, 'item', catalogItemId, range.from, range.to], enabled: !!bid && !!catalogItemId, queryFn: ({ signal }) => api<Obj>(bizPath(bid, `/reports/item/${catalogItemId}`), { signal, query: { from: range.from, to: range.to, limit: 50, offset: 0 } }) })
   const sm = (q.data?.summary ?? {}) as Obj; const lines = (q.data?.lines as Obj[]) ?? []
   return (
-    <div data-testid="report-item-page">
-      <PageHeader title={s(q.data?.item_name) || 'Item report'} back />
+    <div data-testid="report-item-page" className="mx-auto max-w-4xl">
+      <PageHeader title={s(q.data?.item_name) || 'Item report'} />
       {q.isLoading ? <SkeletonList rows={4} /> : q.isError ? <ErrorState message="Could not load item report" onRetry={() => void q.refetch()} /> : (
         <div className="space-y-3">
           <div className="grid grid-cols-2 gap-2 md:grid-cols-4"><Kpi label="Total purchase" value={formatMoney(n(sm.total_purchase))} /><Kpi label="Total qty" value={String(n(sm.total_qty))} /><Kpi label="Bills" value={String(n(sm.purchase_count))} /><Kpi label="Avg rate" value={formatMoney(n(sm.rate_avg))} /></div>

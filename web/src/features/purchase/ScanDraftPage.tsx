@@ -81,14 +81,20 @@ export default function ScanDraftPage() {
   }
 
   return (
-    <div data-testid="scan-draft-page" className="pb-28">
-      <PageHeader title="Scan a bill" subtitle="Take a photo. We read it, you check it." />
+    <div data-testid="scan-draft-page" className="mx-auto max-w-3xl pb-28">
+      <PageHeader title="Scan a bill" />
       <input ref={cam} type="file" accept="image/*" capture="environment" hidden onChange={(e) => onFile(e.target.files?.[0])} data-testid="scan-camera" />
       <input ref={pick} type="file" accept="image/*" hidden onChange={(e) => onFile(e.target.files?.[0])} data-testid="scan-file" />
-      <div className="grid grid-cols-2 gap-3">
-        <Button onClick={() => cam.current?.click()} icon={<Camera className="size-5" />} block loading={read.isPending}>Take photo</Button>
-        <Button variant="secondary" onClick={() => pick.current?.click()} icon={<ImagePlus className="size-5" />} block disabled={read.isPending}>Choose photo</Button>
-      </div>
+      <section className="rounded-2xl border-2 border-dashed border-border bg-card p-4 text-center">
+        {!preview && <><span className="mx-auto mt-3 grid size-16 place-items-center rounded-full bg-primary-soft text-primary"><Camera className="size-8" /></span>
+          <p className="mt-3 text-lg font-bold text-text">Take a photo of the bill</p>
+          <p className="mx-auto mt-1 mb-4 max-w-sm text-sm text-muted">We read the items, you check them, then the purchase form opens filled in. Nothing is saved until you save the purchase.</p></>}
+        <div className="grid grid-cols-2 gap-2">
+          <Button className="px-2 text-[15px] whitespace-nowrap" onClick={() => cam.current?.click()} icon={<Camera className="size-5" />} block loading={read.isPending}>Take photo</Button>
+          <Button className="px-2 text-[15px] whitespace-nowrap" variant="secondary" onClick={() => pick.current?.click()} icon={<ImagePlus className="size-5" />} block disabled={read.isPending}>Choose photo</Button>
+        </div>
+      </section>
+      {!preview && <ul className="mt-4 list-disc space-y-1 pl-6 text-sm text-body"><li>Lay the bill flat in good light</li><li>Fit all four corners in the photo</li><li>One bill per photo</li></ul>}
       {preview && <img src={preview} alt="Bill" className="mt-4 max-h-56 w-full rounded-lg border border-border object-contain" />}
       {read.isPending && <p className="pt-4 text-base text-muted" data-testid="scan-reading">Reading the bill…</p>}
       {catalog.isError && <ErrorState message={friendlyApiError(catalog.error)} onRetry={() => void catalog.refetch()} />}

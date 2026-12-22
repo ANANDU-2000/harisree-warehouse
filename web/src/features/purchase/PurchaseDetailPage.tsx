@@ -71,11 +71,11 @@ const fmtDateTime = (d: Date) =>
 
 function BackBar({ title, onBack, actions }: { title: string; onBack: () => void; actions?: ReactNode }) {
   return (
-    <div className="flex min-h-14 items-center gap-1">
-      <button type="button" aria-label="Back" onClick={onBack} className="grid size-12 place-items-center rounded-md text-primary hover:bg-surface2"><ArrowLeft /></button>
-      <h1 className="min-w-0 flex-1 truncate text-lg font-bold text-primary">{title}</h1>
+    <header className="flex items-center justify-end gap-1">
+      <button type="button" aria-label="Back" onClick={onBack} className="grid size-11 shrink-0 place-items-center rounded-full hover:bg-surface2 tablet:hidden"><ArrowLeft className="size-5" /></button>
+      <h1 className="min-w-0 flex-1 truncate text-lg font-bold text-text tablet:sr-only">{title}</h1>
       {actions}
-    </div>
+    </header>
   )
 }
 
@@ -188,7 +188,7 @@ function LoadedPurchase({ p, showRefreshBanner, embedded, hideFinancials, onBack
   )
 
   return (
-    <div data-testid="purchase-detail" className={clsx('flex flex-col', embedded && 'min-h-full', !embedded && '-mx-4 -mt-4 min-h-[calc(100dvh-4rem)] px-3')}>
+    <div data-testid="purchase-detail" className={clsx('flex flex-col', embedded && 'min-h-full', !embedded && '-mx-4 min-h-[calc(100dvh-4rem)] px-4 tablet:-mt-4 tablet:px-3')}>
       {embedded ? <div className="flex min-h-12 items-center justify-between"><h2 className="text-lg font-bold text-primary">{p.humanId}</h2>{more}</div>
         : <BackBar title={p.humanId} onBack={onBack} actions={more} />}
       {showRefreshBanner && (
@@ -746,7 +746,7 @@ function ActionBar({ p, hideFinancials, busy, onMarkPaid, onEdit, onExportPdf, o
     <Button key={label} variant="secondary" small disabled={!fn || busy} icon={<Icon className="size-[18px]" />} onClick={fn} className="shrink-0">{label}</Button>
   )
   return (
-    <div className="sticky bottom-0 z-10 -mx-3 mt-auto border-t-2 border-border bg-card px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]" data-testid="detail-action-bar">
+    <div className="sticky bottom-0 z-10 -mx-3 mt-auto border-t-2 border-border bg-card px-3 pt-3 max-tablet:-mx-4 max-tablet:px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))]" data-testid="detail-action-bar">
       {showMarkPaid && (
         <Button block className="mb-2.5" icon={<CheckCircle2 className="size-[18px]" />} disabled={!onMarkPaid} onClick={onMarkPaid}>Mark as Paid</Button>
       )}

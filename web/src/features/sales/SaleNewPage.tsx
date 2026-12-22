@@ -5,7 +5,7 @@ import { useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { api, bizPath } from '@/api/client'
 import { useBusinessId } from '@/auth/session'
-import { Button, Card, Input, PageHeader, Select, formatMoney, formatQty, toast } from '@/ui'
+import { Button, Card, Input, PageHeader, SearchField, Select, formatMoney, formatQty, toast } from '@/ui'
 import { PAYMENT_MODES, saleErrorText, type Sale } from './salesApi'
 
 interface StockRow { id: string; name: string; current_stock: string | number; unit: string | null }
@@ -61,12 +61,12 @@ export default function SaleNewPage() {
   })
 
   return (
-    <div data-testid="sale-new" className="space-y-3 pb-40">
+    <div data-testid="sale-new" className="mx-auto max-w-3xl space-y-3 pb-32 tablet:pb-0">
       <PageHeader title="New bill" subtitle="Stock goes down when you save" back={<Button variant="ghost" onClick={() => nav('/sales')} aria-label="Back" className="min-h-12"><ChevronLeft className="size-5" /></Button>} />
       <div className="relative">
-        <Input label="Add item" value={term} onChange={(e) => setTerm(e.target.value)} placeholder="Type 2 letters of the item name" autoComplete="off" />
+        <SearchField label="Add item" value={term} onChange={setTerm} placeholder="Search an item to add" />
         {term.trim().length >= 2 && (
-          <ul className="absolute z-20 mt-1 max-h-72 w-full overflow-y-auto rounded-lg border border-border bg-surface shadow-lg" data-testid="sale-item-results">
+          <ul className="absolute z-20 mt-1 max-h-72 w-full overflow-y-auto rounded-xl border border-border bg-card shadow-lg" data-testid="sale-item-results">
             {found.isLoading && <li className="p-3 text-sm text-muted">Searching…</li>}
             {found.data?.items.length === 0 && <li className="p-3 text-sm text-muted">No item found</li>}
             {found.data?.items.map((r) => (
@@ -81,7 +81,7 @@ export default function SaleNewPage() {
         )}
       </div>
 
-      {lines.length === 0 ? <p className="py-6 text-center text-base text-muted">Search and add the items you are selling.</p> : (
+      {lines.length === 0 ? <p className="rounded-2xl border border-dashed border-border px-4 py-8 text-center text-[15px] text-muted">Search and add the items you are selling.</p> : (
         <div className="space-y-2">
           {lines.map((l, i) => (
             <Card key={l.item_id} className="space-y-2 p-3" data-testid="sale-line">
@@ -112,8 +112,8 @@ export default function SaleNewPage() {
         {mode !== 'credit' && <Input label="Amount received ₹" inputMode="decimal" value={paid} onChange={(e) => setPaid(num(e.target.value))} hint="Leave empty if nothing is paid yet" />}
       </Card>
 
-      <div className="fixed inset-x-0 bottom-[var(--nav-h,0px)] z-30 border-t border-border bg-bg p-3 md:static md:border-0 md:p-0">
-        <div className="mx-auto flex max-w-3xl items-center gap-3">
+      <div className="fixed inset-x-0 bottom-[var(--nav-h,0px)] z-30 border-t border-border bg-card p-3 tablet:sticky tablet:bottom-0 tablet:rounded-xl tablet:border">
+        <div className="flex items-center gap-3">
           <div className="min-w-0 flex-1"><p className="text-xs text-muted">About (before tax)</p><p className="text-lg font-bold" data-testid="sale-estimate">{formatMoney(estimate - Number(discount || 0))}</p></div>
           <Button onClick={() => save.mutate()} disabled={!ready || save.isPending} className="min-h-12 flex-1" data-testid="sale-save">{save.isPending ? 'Saving…' : 'Save bill'}</Button>
         </div>

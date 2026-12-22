@@ -1,12 +1,12 @@
 /** /sales: bills to customers, newest first. */
 import { useQuery } from '@tanstack/react-query'
-import { Plus, Search } from '@/ui/icons'
+import { Plus } from '@/ui/icons'
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { api, bizPath } from '@/api/client'
 import { useBusinessId } from '@/auth/session'
 import { friendlyApiError } from '@/lib/friendlyApiError'
-import { Button, Card, Chip, EmptyState, ErrorState, PageHeader, SkeletonList, StatusBadge, formatDate, formatMoney } from '@/ui'
+import { Button, Card, Chip, EmptyState, ErrorState, PageHeader, SearchField, SkeletonList, StatusBadge, formatDate, formatMoney } from '@/ui'
 import type { Sale } from './salesApi'
 
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -37,10 +37,7 @@ export default function SalesListPage() {
     <div data-testid="sales-page" className="mx-auto max-w-4xl space-y-3 pb-32">
       <PageHeader title="Sales" subtitle="Bills to customers" actions={<Button onClick={() => nav('/sales/new')} className="min-h-12 tablet:hidden"><Plus className="size-5" /> New bill</Button>} />
       <div className="flex items-center gap-2">
-        <label className="flex h-12 min-w-0 flex-1 items-center gap-2 rounded-xl border-2 border-border bg-card px-3">
-          <Search className="size-5 shrink-0 text-muted" />
-          <input aria-label="Search bill or customer" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search bill or customer" className="min-w-0 flex-1 bg-transparent text-base text-text placeholder:text-muted outline-none" />
-        </label>
+        <SearchField label="Search bill or customer" value={q} onChange={setQ} />
         <Button onClick={() => nav('/sales/new')} className="min-h-12 shrink-0 max-tablet:hidden"><Plus className="size-5" /> New bill</Button>
       </div>
       <div className="flex gap-2 overflow-x-auto pb-1" role="group" aria-label="Date range">
