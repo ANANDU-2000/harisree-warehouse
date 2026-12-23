@@ -141,7 +141,7 @@ export function AppShell({ variant }: { variant: 'owner' | 'staff' }) {
         <TopProgress />
         <OfflineBanner />
         <UpdateBanner />
-        <div key={loc} ref={contentRef as React.RefObject<HTMLDivElement>} data-chrome="desk" className={clsx('shell-main page-in mx-auto w-full flex-1 px-6 py-4', narrowForm ? 'max-w-[880px]' : 'max-w-[1400px]')}>
+        <div key={loc} ref={contentRef as React.RefObject<HTMLDivElement>} data-chrome="desk" className={clsx('shell-main page-in mx-auto w-full flex-1 px-6 py-4', narrowForm ? 'max-w-[880px]' : loc.startsWith('/assistant') ? 'max-w-none' : 'max-w-[1400px]')}>
           <Outlet />
         </div>
       </main>

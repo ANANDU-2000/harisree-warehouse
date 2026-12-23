@@ -47,7 +47,7 @@ function Item({ item, expanded, badge = 0 }: { item: NavItem; expanded: boolean;
       to={item.to}
       aria-label={expanded ? undefined : item.label}
       className={clsx(
-        'group relative flex h-10 items-center gap-3 rounded-lg text-[14px] font-medium transition-colors',
+        'group relative flex h-10 shrink-0 [@media(max-height:720px)]:h-9 items-center gap-3 rounded-lg text-[14px] font-medium transition-colors',
         expanded ? 'px-2.5' : 'justify-center',
         active ? 'bg-primary-soft text-primary' : 'text-body hover:bg-surface2',
       )}
@@ -77,11 +77,12 @@ export function Sidebar({ variant, expanded, onToggle, onSignOut }: {
   return (
     <aside className={clsx('sticky top-0 z-30 flex h-dvh shrink-0 flex-col border-r border-white/60 bg-white/80 py-3 backdrop-blur-xl transition-[width] duration-200 motion-reduce:transition-none', expanded ? 'w-52 px-2' : 'w-[60px] px-2')}
       data-testid="sidebar" data-expanded={expanded}>
-      <div className={clsx('mb-2 flex h-10 items-center gap-2', !expanded && 'justify-center')}>
+      <div className={clsx('mb-2 [@media(max-height:720px)]:mb-0 flex h-10 shrink-0 items-center gap-2', !expanded && 'justify-center')}>
         <img src="/logo.webp" alt="" className="size-[30px] rounded-lg" />
         {expanded && <p className="min-w-0 flex-1 truncate text-[14px] font-semibold text-primary">Harisree</p>}
       </div>
-      <nav aria-label="Main" className="flex flex-col gap-0.5">
+      {/* Short windows: rows get closer, then the menu scrolls inside itself so Sign out stays on screen. Collapsed scrolls only when it must: scrolling cuts off the hover labels. */}
+      <nav aria-label="Main" className={clsx('-mx-2 flex min-h-0 flex-1 flex-col gap-0.5 px-2 [scrollbar-width:thin] [@media(max-height:720px)]:gap-0', expanded ? 'overflow-y-auto' : '[@media(max-height:610px)]:overflow-y-auto')}>
         {expanded && variant === 'owner' && <p className={head}>Main</p>}
         {main.map((t) => <Item key={t.to} item={t} expanded={expanded} />)}
         {manage.length > 0 && (
@@ -91,15 +92,14 @@ export function Sidebar({ variant, expanded, onToggle, onSignOut }: {
           </>
         )}
       </nav>
-      <div className="flex-1" />
-      <div className="flex flex-col gap-0.5">
+      <div className="flex shrink-0 flex-col">
         <button type="button" onClick={onToggle} aria-label={expanded ? 'Collapse sidebar' : 'Expand sidebar'} aria-expanded={expanded} title={expanded ? 'Collapse ([)' : 'Expand ([)'}
-          className={clsx('flex h-10 items-center gap-3 rounded-lg text-[14px] font-medium text-body hover:bg-surface2', expanded ? 'px-2.5' : 'justify-center')}>
+          className={clsx('flex h-10 [@media(max-height:720px)]:h-9 items-center gap-3 rounded-lg text-[14px] font-medium text-body hover:bg-surface2', expanded ? 'px-2.5' : 'justify-center')}>
           {expanded ? <PanelLeftClose className="size-[19px]" strokeWidth={1.75} /> : <PanelLeftOpen className="size-[19px]" strokeWidth={1.75} />}
           {expanded && 'Collapse'}
         </button>
         <button type="button" onClick={onSignOut} aria-label="Sign out" title="Sign out"
-          className={clsx('flex h-10 items-center gap-3 rounded-lg text-[14px] font-medium text-error hover:bg-error/5', expanded ? 'px-2.5' : 'justify-center')}>
+          className={clsx('flex h-10 [@media(max-height:720px)]:h-9 items-center gap-3 rounded-lg text-[14px] font-medium text-error hover:bg-error/5', expanded ? 'px-2.5' : 'justify-center')}>
           <LogOut className="size-[19px]" strokeWidth={1.75} />
           {expanded && 'Sign out'}
         </button>

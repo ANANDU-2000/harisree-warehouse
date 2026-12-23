@@ -13,6 +13,11 @@ const GAIN: Record<SoundLevel, number> = { low: 0.07, medium: 0.18, high: 0.4 }
 export const soundLevel = (): SoundLevel => { try { const v = localStorage.getItem(LKEY); return v === 'low' || v === 'high' ? v : 'medium' } catch { return 'medium' } }
 export const setSoundLevel = (l: SoundLevel) => { try { localStorage.setItem(LKEY, l) } catch { /* private mode */ } }
 
+/** While the assistant listens or talks, beeps would end up in the recording or over the reply. Vibration still works. */
+let held = false
+export const holdSounds = (on: boolean) => { held = on }
+export const soundsHeld = () => held
+
 const TONES: Record<FeedbackKind, { f: number; ms: number; at?: number }[]> = {
   scan: [{ f: 1568, ms: 70 }],
   success: [{ f: 880, ms: 70 }, { f: 1175, ms: 110, at: 0.08 }],
@@ -34,6 +39,7 @@ function audio(): AudioContext | null {
 export function feedback(kind: FeedbackKind) {
   if (isMuted()) return
   if (vibrateOn()) { try { navigator.vibrate?.(VIBE[kind]) } catch { /* unsupported */ } }
+  if (held) return
   const a = audio()
   if (!a || a.state === 'closed') return
   const t0 = a.currentTime

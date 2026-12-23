@@ -1,5 +1,5 @@
 /** The assistant's composer: attach menu, auto-growing text box, mic and send. While recording it becomes a live waveform with timer, Cancel and Stop. */
-import { Check, Mic, Send, X } from '@/ui/icons'
+import { AudioLines, Check, Mic, Send, X } from '@/ui/icons'
 import { useEffect, useRef } from 'react'
 import { AttachmentMenu } from './AttachmentMenu'
 import { VoicePills, VoiceWaveform } from './VoiceStatus'
@@ -18,6 +18,7 @@ export function ChatInput(p: {
   onStop: () => void
   onCancel: () => void
   onQuick: (text: string) => void
+  onLive: () => void
   variant?: 'row' | 'card'
 }) {
   const ta = useRef<HTMLTextAreaElement>(null)
@@ -29,6 +30,12 @@ export function ChatInput(p: {
   }, [p.value, p.recording])
   const clock = `${Math.floor(p.seconds / 60)}:${String(p.seconds % 60).padStart(2, '0')}`
   const card = p.variant === 'card'
+  // Empty box: the main button starts a live conversation. With text in it, the same place is Send.
+  const liveButton = !p.value.trim() && !p.busy && (
+    <button type="button" onClick={p.onLive} aria-label="Talk live" title="Talk live" data-testid="assistant-live" className="grid size-11 shrink-0 place-items-center rounded-full bg-primary text-white">
+      <AudioLines className="size-5" aria-hidden />
+    </button>
+  )
   const { recording, onCancel } = p
   useEffect(() => {
     if (!(card && recording)) return
@@ -88,6 +95,7 @@ export function ChatInput(p: {
           <button type="button" onClick={p.onMic} aria-label="Start voice input" title="Start voice input" data-testid="assistant-mic" className="grid size-11 shrink-0 place-items-center rounded-full text-text transition hover:bg-border">
             <Mic className="size-5" />
           </button>
+          {liveButton}
           {(p.value.trim() || p.busy) && (
             <button
               type="submit"
@@ -146,6 +154,7 @@ export function ChatInput(p: {
           <button type="button" onClick={p.onMic} aria-label="Start voice input" title="Start voice input" data-testid="assistant-mic" className="grid size-11 shrink-0 place-items-center rounded-full text-text transition hover:bg-border">
             <Mic className="size-5" />
           </button>
+          {liveButton}
           {(p.value.trim() || p.busy) && (
             <button
               type="submit"

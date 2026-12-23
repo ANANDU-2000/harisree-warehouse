@@ -1,0 +1,67 @@
+/** The one owner of the assistant's voice. Starting a reply always ends the one before it, so two voices can never overlap,
+ *  and late events from an ended reply are ignored. */
+import { encodeWav } from '@/lib/wav'
+
+/** ended = played to the end; stopped = replaced, interrupted or paused; blocked = the browser needs a tap first; failed = no sound could be made. */
+export type SpeakEnd = 'ended' | 'stopped' | 'blocked' | 'failed'
+
+const START_TIMEOUT_MS = 6000
+const toBase64 = (b: Uint8Array) => btoa(String.fromCharCode(...b))
+
+export function createVoicePlayer(onSpeaking: (on: boolean) => void) {
+  let el: HTMLAudioElement | null = null
+  let settle: ((r: SpeakEnd) => void) | null = null
+  let utterance: SpeechSynthesisUtterance | null = null // kept, or Chrome may drop it and never fire onend
+
+  const element = () => (el ??= new Audio())
+  const stop = () => {
+    const done = settle
+    settle = null
+    if (el) { el.onplaying = el.onended = el.onpause = el.onerror = null; el.pause() }
+    if (utterance) { utterance.onstart = utterance.onend = utterance.onerror = null; utterance = null }
+    window.speechSynthesis?.cancel()
+    if (done) { onSpeaking(false); done('stopped') }
+  }
+
+  /** Call from a tap: phones only allow later sound from an element that was started by a tap. */
+  const unlock = () => {
+    if (settle) return
+    const a = element()
+    a.src = `data:audio/wav;base64,${toBase64(encodeWav(new Float32Array(80), 8000))}`
+    void Promise.resolve(a.play()).catch(() => undefined)
+  }
+
+  const speak = (text: string, audio?: { b64: string; mime?: string }): Promise<SpeakEnd> => {
+    stop()
+    return new Promise<SpeakEnd>((resolve) => {
+      let timer = 0
+      const mine = (r: SpeakEnd) => { window.clearTimeout(timer); resolve(r) }
+      const finish = (r: SpeakEnd) => { if (settle !== mine) return; settle = null; onSpeaking(false); mine(r) }
+      const started = () => { if (settle === mine) { window.clearTimeout(timer); onSpeaking(true) } }
+      settle = mine
+      if (audio) {
+        const a = element()
+        a.onplaying = started
+        a.onended = () => finish('ended')
+        a.onpause = () => { if (!a.ended) finish('stopped') } // browsers also send "pause" just before "ended"
+        a.onerror = () => finish('failed')
+        a.src = `data:${audio.mime || 'audio/wav'};base64,${audio.b64}`
+        Promise.resolve(a.play()).catch((e: unknown) => finish((e as { name?: string } | null)?.name === 'NotAllowedError' ? 'blocked' : 'failed'))
+        return
+      }
+      if (!window.speechSynthesis || typeof SpeechSynthesisUtterance === 'undefined' || !text.trim()) { finish('failed'); return }
+      const u = new SpeechSynthesisUtterance(text)
+      utterance = u
+      u.lang = /[\u0D00-\u0D7F]/.test(text) ? 'ml-IN' : 'en-IN'
+      u.onstart = started
+      u.onend = () => finish('ended')
+      u.onerror = (e) => finish(e.error === 'not-allowed' ? 'blocked' : 'failed')
+      // Some devices have no voice for the language and never answer: do not wait for them forever.
+      timer = window.setTimeout(() => { if (settle === mine) { window.speechSynthesis.cancel(); finish('failed') } }, START_TIMEOUT_MS)
+      window.speechSynthesis.speak(u)
+    })
+  }
+
+  return { speak, stop, unlock }
+}
+export type VoicePlayer = ReturnType<typeof createVoicePlayer>

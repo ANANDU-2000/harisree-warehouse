@@ -1,5 +1,5 @@
 /** UI sounds, WebAudio only (no files). Global switch: localStorage 'hx.sound' ('0' = off, default on). Volume 0.15. */
-import { isMuted as legacyMuted } from '@/lib/feedback'
+import { isMuted as legacyMuted, soundsHeld } from '@/lib/feedback'
 
 export type Sfx = 'tap' | 'success' | 'error' | 'add'
 const KEY = 'hx.sound'
@@ -40,7 +40,7 @@ const NOTES: Record<Sfx, Note[]> = {
 }
 
 export function play(kind: Sfx) {
-  if (!soundOn() || legacyMuted()) return
+  if (!soundOn() || legacyMuted() || soundsHeld()) return
   if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches && kind === 'tap') return
   const a = ac()
   if (!a || a.state === 'closed') return

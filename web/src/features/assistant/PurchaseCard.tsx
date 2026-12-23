@@ -174,6 +174,7 @@ export function PurchaseCard({ bid, initial, onSaved, onDismiss }: { bid: string
     <div data-testid="purchase-card" className="grid gap-4 rounded-xl border border-border bg-card p-4">
       <p className="text-[15px] font-semibold text-text">Purchase: check, edit, then confirm</p>
 
+      <div className="grid items-start gap-4 lg:grid-cols-2">
       <Picker
         what="Supplier"
         value={card.supplier}
@@ -187,10 +188,12 @@ export function PurchaseCard({ bid, initial, onSaved, onDismiss }: { bid: string
         <Input label="Date" type="date" value={card.purchase_date} onChange={(e) => edit({ ...card, purchase_date: e.target.value, confirm_date: false })} error={issuesFor(card, null, 'date')[0]} />
         {issuesFor(card, null, 'date').length > 0 && <Button variant="secondary" onClick={() => edit({ ...card, confirm_date: true }, true)} className="min-h-12">Date is correct</Button>}
       </div>
+      </div>
 
       {card.lines.map((l, i) => (
         <div key={i} role="group" aria-label={`Item ${i + 1}`} className="grid gap-3 border-t border-border pt-4" data-testid={`card-line-${i}`}>
           <p className="text-[13px] font-semibold text-muted">Item {i + 1}</p>
+          <div className="grid items-start gap-3 lg:grid-cols-[2fr_1fr_1fr]">
           <Picker
             what="Item"
             value={l.item}
@@ -224,6 +227,7 @@ export function PurchaseCard({ bid, initial, onSaved, onDismiss }: { bid: string
               />
             )}
           </div>
+          </div>
           {l.unit !== 'bag' && issuesFor(card, i, 'rate_basis').map((p) => <p key={p} role="alert" className="text-sm font-medium text-error">{p}</p>)}
           {issuesFor(card, i, 'kg_per_bag').map((p) => <p key={p} role="alert" className="text-sm font-medium text-error">{p}</p>)}
           {l.last_rate?.rate != null && (
@@ -245,7 +249,7 @@ export function PurchaseCard({ bid, initial, onSaved, onDismiss }: { bid: string
       {more && (
         <div className="grid gap-3" data-testid="card-terms">
           <Input label="Invoice number" value={card.invoice_number ?? ''} onChange={(e) => edit({ ...card, invoice_number: e.target.value || null })} />
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <Num label="Payment days" value={card.terms.payment_days} onChange={(v) => setTerms({ payment_days: v })} step="1" testid="card-payment-days" />
             <Num label="Discount (₹)" value={card.terms.discount} onChange={(v) => setTerms({ discount: v })} />
             <Num label="Commission %" value={card.terms.commission_percent} onChange={(v) => setTerms({ commission_percent: v, commission_mode: v == null ? card.terms.commission_mode : 'percent' })} />
@@ -270,7 +274,7 @@ export function PurchaseCard({ bid, initial, onSaved, onDismiss }: { bid: string
         <p className="text-sm text-muted">Saving records the purchase. Stock is added only after the delivery is verified.</p>
       </div>
 
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-2 lg:justify-end lg:[&>button]:min-w-48 lg:[&>button]:flex-none">
         <Button variant="secondary" onClick={onDismiss} disabled={busy} className="min-h-12 flex-1">Cancel</Button>
         {anyway && <Button variant="secondary" onClick={() => void save(true)} disabled={busy} className="min-h-12 flex-1">Save anyway</Button>}
         <Button onClick={() => void save(false)} disabled={busy || state === 'checking' || !card.ready} data-testid="card-save" className="min-h-12 flex-1">

@@ -332,7 +332,11 @@ The assistant is a push-to-talk voice chat. The screen must always show which of
 - The animation shows the state of the real work (mic level, request running, audio playing). It is never a fake timer.
 - Composer (`ChatInput`): "+" menu (bill scan and upload go to the existing `/purchase/scan-draft`; PDF/documents are shown as not supported until a backend reader exists), auto-growing box, Enter sends, Shift+Enter new line. The mic is never locked: tapping it stops the reply and replaces a turn still running.
 - Read answers (stock, low stock, recent purchases, purchase summary) arrive as a `data` event and are drawn as cards; the numbers are the server's.
-- Out of scope until Phase D is measured: hands-free listening, interrupting the reply by speaking, streamed audio.
+- Out of scope until Phase D is measured: interrupting the reply by speaking, streamed audio.
+- **Live conversation (2026-12-23, asked for by the user):** the composer's main button is "Talk live" while the box is empty and Send once it has text. Loop: listen, send by itself about 1.3 s after the person stops (`endpointer.ts`, loudness only, on the device), show the words and the reply, speak, listen again. Phone = full screen (`LiveVoice` `full`), tablet/desktop = bar in place of the composer with the chat visible (`bar`). Tap the mic to interrupt, End or Esc to leave.
+- The assistant page uses the full width beside the menu (no max width); answer lists and the purchase card use columns from 1024px. The side menu tightens and scrolls inside itself on short windows, so the page never gets a second scrollbar.
+- **No collisions:** `voicePlayer.ts` is the only thing that plays a reply and `useRecorder.ts` the only thing that opens the mic. A new reply ends the old one, the mic and the voice are never on together, a replaced turn can no longer speak or write, and beeps are held (`holdSounds`) while either is on. Do not add another `new Audio`, `speechSynthesis` or `MediaRecorder` to the assistant.
+- Live stops and waits for a tap when nobody speaks for 9 s, nothing was understood, or the app goes to the background (each turn uses the paid voice service). A card or a confirm ends live: saving is always a tap. Measured once on this PC with the real service: text about 5 s and voice about 8 s after the person stops (stt 2.6, agent 2.5, tts 3.1 s); Phase D is still needed for 2-3 s.
 
 ### Phases (do 1 and 2 first; live two-way voice waits until Phase 4 is measured)
 | Phase | Work | Done when |

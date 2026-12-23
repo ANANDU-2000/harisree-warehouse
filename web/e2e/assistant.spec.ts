@@ -300,3 +300,20 @@ test('chats are saved on the server: they come back on a device with no local co
   await page.getByRole('button', { name: /Delete chat: keep this on the server/ }).click()
   await expect.poll(async () => (await call<{ title: string }[]>(`/v1/businesses/${s.businessId}/agent/chats`, { token: s.owner.access })).length).toBe(0)
 })
+
+test('the chat fills the width beside the menu, and only the chat scrolls', async ({ page }) => {
+  await page.addInitScript((t) => localStorage.setItem('hx.refresh', t), s.owner.refresh)
+  const desktop = test.info().project.name === 'desktop'
+  if (desktop) await page.setViewportSize({ width: 1265, height: 600 }) // a small laptop window
+  await page.goto('/assistant')
+  await expect(page.getByTestId('assistant-greeting')).toBeVisible()
+  const m = await page.evaluate(() => {
+    const d = (globalThis as unknown as { document: { documentElement: { scrollHeight: number; clientHeight: number; clientWidth: number } } }).document.documentElement
+    return { extra: d.scrollHeight - d.clientHeight, width: d.clientWidth }
+  })
+  const box = (await page.getByTestId('assistant-page').boundingBox())!
+  expect(m.width - (box.x + box.width)).toBeLessThanOrEqual(24)
+  if (!desktop) return
+  expect(m.extra).toBe(0)
+  await expect(page.getByRole('button', { name: 'Sign out' })).toBeInViewport({ ratio: 1 })
+})

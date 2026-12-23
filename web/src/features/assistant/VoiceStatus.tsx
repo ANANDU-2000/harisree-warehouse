@@ -28,19 +28,19 @@ export function VoiceWaveform({ mode, level, tone = 'primary' }: { mode: 'listen
 
 const PILLS = 7
 
-/** Meta-AI-style voice mode: seven rounded pills that grow with the real mic level (or breathe while idle). */
-export function VoicePills({ level }: { level: number[] }) {
+/** Meta-AI-style voice mode: seven rounded pills that grow with the real mic level, or pulse while a reply is playing. */
+export function VoicePills({ level, mode = 'listening' }: { level: number[]; mode?: 'listening' | 'speaking' }) {
   return (
     <div className="flex h-28 items-center justify-center gap-3" aria-hidden data-testid="voice-waveform">
       {Array.from({ length: PILLS }, (_, i) => {
         const raw = level[Math.round((i / (PILLS - 1)) * (level.length - 1))] ?? 0
-        const h = Math.max(0.22, Math.min(1, raw * 1.8 * (1 - Math.abs(i - (PILLS - 1) / 2) * 0.12)))
+        const h = mode === 'speaking' ? 0.7 - Math.abs(i - (PILLS - 1) / 2) * 0.12 : Math.max(0.22, Math.min(1, raw * 1.8 * (1 - Math.abs(i - (PILLS - 1) / 2) * 0.12)))
         return (
           <span
             key={i}
             data-testid="voice-bar"
-            className="w-5 rounded-full bg-white/90"
-            style={{ height: `${Math.round(h * 100)}%`, minHeight: '1.25rem', transition: 'height 90ms linear' }}
+            className={`w-5 rounded-full bg-white/90 ${mode === 'speaking' ? 'animate-pulse motion-reduce:animate-none' : ''}`}
+            style={{ height: `${Math.round(h * 100)}%`, minHeight: '1.25rem', transition: 'height 90ms linear', animationDelay: mode === 'speaking' ? `${i * 110}ms` : undefined }}
           />
         )
       })}

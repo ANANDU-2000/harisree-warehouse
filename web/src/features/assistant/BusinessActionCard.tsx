@@ -18,11 +18,11 @@ function Shell({ title, testid, children }: { title: string; testid: string; chi
 function StockRows({ items }: { items: Row[] }) {
   if (!items.length) return <p className="px-1 text-base text-muted">Nothing found.</p>
   return (
-    <ul className="divide-y divide-border">
+    <ul className="max-lg:divide-y max-lg:divide-border lg:grid lg:grid-cols-2 lg:gap-x-10">
       {items.map((i) => {
         const low = n(i.current_stock) <= n(i.reorder_level)
         return (
-          <li key={s(i.id)} className="flex min-h-12 items-center gap-3 py-2">
+          <li key={s(i.id)} className="lg:border-t lg:border-border flex min-h-12 items-center gap-3 py-2">
             <span className="min-w-0 flex-1 truncate text-base font-medium text-text">{s(i.name)}</span>
             <span className={`shrink-0 rounded-full px-2.5 py-1 text-sm font-semibold ${i.out || n(i.current_stock) <= 0 ? 'bg-error-bg text-error' : low ? 'bg-warning-bg text-warning' : 'bg-surface2 text-text'}`}>
               {formatQty(i.current_stock as number)} {s(i.unit)}
@@ -68,9 +68,9 @@ export function BusinessActionCard({ tool, data }: { tool: string; data: Row }) 
     return (
       <Shell title="Recent purchases" testid="data-card-purchases">
         {!rows.length ? <p className="px-1 text-base text-muted">No purchases yet.</p> : (
-          <ul className="divide-y divide-border">
+          <ul className="max-lg:divide-y max-lg:divide-border lg:grid lg:grid-cols-2 lg:gap-x-10">
             {rows.map((p) => (
-              <li key={s(p.id)}>
+              <li key={s(p.id)} className="lg:border-t lg:border-border">
                 <Link to={`/purchase/detail/${s(p.id)}`} className="flex min-h-12 items-center gap-3 py-2">
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-base font-medium text-text">{s(p.supplier)}</span>
