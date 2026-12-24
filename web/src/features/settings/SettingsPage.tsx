@@ -9,6 +9,7 @@ import { feedback, isMuted, setMuted, setSoundLevel, setVibrate, soundLevel, vib
 import { setTipsAloud, tipsAloud } from '@/features/advisor/AdvisorHost'
 import { currentPushEndpoint, disablePush, enablePush, pushSupported } from '@/lib/push'
 import { Button, Card, PageHeader, confirm, toast, play, setSoundOn, soundOn } from '@/ui'
+import { CountBadge, useWaiting } from '@/features/connect/waiting'
 import { BackBtn } from '@/features/contacts/BackBtn'
 
 const CATS = ['Account', 'AI and guide', 'Business', 'Notifications', 'Workspace', 'Data', 'System', 'Troubleshooting'] as const
@@ -20,9 +21,9 @@ export const NOTIF_KINDS: [string, string][] = [['low_stock', 'Low stock alerts'
 const KEY = 'hx.notifKinds'
 const loadKinds = (): string[] => { try { const v = JSON.parse(localStorage.getItem(KEY) ?? 'null'); return Array.isArray(v) ? v : NOTIF_KINDS.map(([k]) => k) } catch { return NOTIF_KINDS.map(([k]) => k) } }
 
-const Nav = ({ to, title, sub }: { to: string; title: string; sub?: string }) => (
+const Nav = ({ to, title, sub, count = 0 }: { to: string; title: string; sub?: string; count?: number }) => (
   <Link to={to} className="flex min-h-14 items-center gap-3 border-b border-border px-3.5 last:border-0">
-    <span className="min-w-0 flex-1"><span className="block font-semibold">{title}</span>{sub && <span className="block text-body">{sub}</span>}</span><ChevronRight className="size-5 text-muted" />
+    <span className="min-w-0 flex-1"><span className="block font-semibold">{title}</span>{sub && <span className="block text-body">{sub}</span>}</span>{count > 0 && <CountBadge n={count} />}<ChevronRight className="size-5 text-muted" />
   </Link>
 )
 const Group = ({ title, children }: { title: string; children: ReactNode }) => <section className="mb-4"><h2 className="mb-1.5 text-sm font-bold tracking-wide text-muted uppercase">{title}</h2><Card className="p-0">{children}</Card></section>
@@ -34,6 +35,7 @@ export default function SettingsPage() {
   const isOwner = role === 'owner' || !!profile?.is_super_admin
   const isOwnerOrAdmin = isOwner || role === 'admin'
   const canUsers = !!business?.permissions?.user_manage || isOwnerOrAdmin
+  const waiting = useWaiting().data?.length ?? 0
   const nav = useNavigate()
   const qc = useQueryClient()
   const cats = settingsCategoriesFor(staffRole, isOwnerOrAdmin)
@@ -67,6 +69,7 @@ export default function SettingsPage() {
     case 'AI and guide':
       body = (
         <Group title="AI and guide">
+          {isOwner && <Nav to="/waiting" title="Waiting for you" sub="What Claude or ChatGPT prepared" count={waiting} />}
           <Nav to="/settings/ai-usage" title="AI usage" sub={isOwnerOrAdmin ? 'Minutes, cost and limits' : 'My minutes of live talk'} />
           <Nav to="/settings/learning" title="What the app learned" sub="Suppliers, prices, words, and how often it was right" />
           <Nav to="/settings/help" title="User guide" sub="Every page, to read or to hear" />

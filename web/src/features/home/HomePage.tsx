@@ -19,6 +19,7 @@ import { localWipDraft } from '@/features/purchase/domain/purchaseDraft'
 import type { HomeActivityItem } from './activityFeed'
 import { useHomeOverviewRaw } from './useHomeOverview'
 import { ActivityCompactRow, ActivityDetailSheet, PeriodFilterRow, activityTitle, useWarehouseActivity } from './activityUi'
+import { WaitingBanner } from '@/features/connect/waiting'
 import { Button, Sheet, Skeleton } from '@/ui'
 import {
   homeInr, openingStockMissing, parseHomeOverview, periodLabel, pipelineBuckets,
@@ -89,6 +90,7 @@ export default function HomePage() {
         {syncKind !== 'live' && <button type="button" aria-label="Retry" onClick={retry} className="grid size-9 place-items-center text-primary"><RefreshCw className="size-4" /></button>}
       </header>
 
+      <WaitingBanner />
       <GuideOffer />
       {/* ResumePurchaseDraftBanner */}
       {wip && (

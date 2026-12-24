@@ -31,6 +31,7 @@ export function staffActivityLabel(a: string): string {
     case 'STAFF_LOGIN': case 'LOGIN': return 'Signed in'
     case 'STAFF_LOGOUT': case 'LOGOUT': return 'Signed out'
     case 'PURCHASE_CREATE': return 'Purchase saved'
+    case 'VERIFICATION': return 'Saved with the AI assistant'
     case 'SCAN': case 'BARCODE_SCAN': return 'Barcode scan'
     case 'PHYSICAL_STOCK_COUNT': return 'Physical stock checked'
     default: { const t = a.replace(/_/g, ' ').toLowerCase(); return t.charAt(0).toUpperCase() + t.slice(1) }
@@ -42,6 +43,7 @@ export function summarizeStaffToday(activity: Obj[], audits: Obj[]) {
     const a = String(r.action_type ?? r.action ?? '').toUpperCase()
     if (a.includes('SCAN')) scanned++
     else if (a.includes('ITEM') && a.includes('CREATE')) created++
+    else if (a === 'VERIFICATION') continue // saved with the assistant; the change itself is counted where it belongs
     else if (a.includes('VERIF')) verifications++
     else if (a.includes('PURCHASE')) purchases++
   }

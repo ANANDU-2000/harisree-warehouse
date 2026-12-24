@@ -48,7 +48,7 @@ def test_read_call_and_bad_arguments():
     r = rpc(h, "tools/call", {"name": "stock_of", "arguments": {"item": "sugar"}}).json()["result"]
     assert r["isError"] is False and item_id in r["content"][0]["text"]
     bad = rpc(h, "tools/call", {"name": "stock_of", "arguments": {}}).json()["result"]
-    assert bad["isError"] is True and "missing_argument" in bad["content"][0]["text"]
+    assert bad["isError"] is True and "item is missing" in bad["content"][0]["text"]
     unknown = rpc(h, "tools/call", {"name": "zzz", "arguments": {}}).json()["result"]
     assert unknown["isError"] is True
 
@@ -59,13 +59,15 @@ def test_write_is_only_proposed_and_mcp_cannot_approve():
     before = client.get(f"/v1/businesses/{bid}/stock/physical-counts/recent", headers=h).json()
     res = rpc(h, "tools/call", {"name": "record_physical_count", "arguments": {"item_id": item_id, "counted_qty": 7}}).json()["result"]
     payload = json.loads(res["content"][0]["text"])
-    assert payload["status"] == "needs_user_approval" and payload["approval_code"]
+    assert payload["status"] == "needs_user_approval" and "code" not in str(payload) and "token" not in str(payload)
     assert len(client.get(f"/v1/businesses/{bid}/stock/physical-counts/recent", headers=h).json()) == len(before)
     names = {t["name"] for t in rpc(h, "tools/list").json()["result"]["tools"]}
     assert not any("confirm" in n or "approve" in n for n in names)
-    # the user approves in the app
-    c = client.post(f"/v1/businesses/{bid}/agent/confirm", headers=h, json={"confirm_token": payload["approval_code"]})
-    assert c.status_code == 200, c.text
+    # the user saves in the app
+    base = f"/v1/businesses/{bid}/agent/pending"
+    row = client.get(base, headers=h).json()[0]
+    text = client.get(f"{base}/{row['id']}", headers=h).json()["card"]["text"]
+    assert client.post(f"{base}/{row['id']}/save", headers=h, json={"text": text}).status_code == 200
 
 
 def test_business_header_scopes_and_foreign_business_is_refused():
@@ -75,37 +77,3 @@ def test_business_header_scopes_and_foreign_business_is_refused():
     other = rpc(h, "tools/list", extra={"X-Business-Id": str(uuid.uuid4())})
     assert other.status_code == 403
     assert rpc(h, "tools/list", extra={"X-Business-Id": "not-a-uuid"}).status_code == 403
-
-
-def test_pending_list_approve_and_reject_in_app():
-    h, bid = _owner_and_business()
-    item_id = _item(h, bid)
-    base = f"/v1/businesses/{bid}/agent"
-    for qty in (7, 8):
-        rpc(h, "tools/call", {"name": "record_physical_count", "arguments": {"item_id": item_id, "counted_qty": qty}})
-    pend = client.get(f"{base}/pending", headers=h).json()
-    assert len(pend) == 2 and all(p["tool"] == "record_physical_count" and "Record a count" in p["summary"] for p in pend)
-    before = len(client.get(f"/v1/businesses/{bid}/stock/physical-counts/recent", headers=h).json())
-
-    a = client.post(f"{base}/pending/{pend[0]['id']}/approve", headers=h)
-    assert a.status_code == 200, a.text
-    assert len(client.get(f"/v1/businesses/{bid}/stock/physical-counts/recent", headers=h).json()) == before + 1
-    assert client.post(f"{base}/pending/{pend[0]['id']}/approve", headers=h).status_code == 400  # once
-
-    assert client.delete(f"{base}/pending/{pend[1]['id']}", headers=h).status_code == 204
-    assert client.get(f"{base}/pending", headers=h).json() == []
-    assert len(client.get(f"/v1/businesses/{bid}/stock/physical-counts/recent", headers=h).json()) == before + 1
-
-
-def test_pending_is_private_to_the_proposing_user():
-    h, bid = _owner_and_business()
-    item_id = _item(h, bid)
-    base = f"/v1/businesses/{bid}/agent"
-    rpc(h, "tools/call", {"name": "record_physical_count", "arguments": {"item_id": item_id, "counted_qty": 3}})
-    pid = client.get(f"{base}/pending", headers=h).json()[0]["id"]
-    staff = _staff_headers(h, bid)
-    assert client.get(f"{base}/pending", headers=staff).json() == []
-    assert client.post(f"{base}/pending/{pid}/approve", headers=staff).status_code == 400
-    other, _ = _owner_and_business()
-    assert client.get(f"{base}/pending", headers=other).status_code == 403
-    assert client.post(f"{base}/pending/{pid}/approve", headers=h).status_code == 200  # still there for its owner

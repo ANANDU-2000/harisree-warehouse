@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router'
 import { api, bizPath } from '@/api/client'
 import { useBusinessId, useIsStaff } from '@/auth/session'
 import { friendlyApiError } from '@/lib/friendlyApiError'
+import { WaitingBanner } from '@/features/connect/waiting'
 import { BackBtn } from '@/features/contacts/BackBtn'
 import { Button, Card, Chip, EmptyState, ErrorState, formatDateTime, PageHeader, SearchField, SkeletonList, confirm, toast } from '@/ui'
 
@@ -51,6 +52,7 @@ export default function NotificationsPage() {
         <Button small variant="ghost" loading={markAll.isPending} onClick={() => markAll.mutate()}>Mark all read</Button>
         <Button small variant="ghost" onClick={async () => { if (await confirm({ title: 'Clear notifications?', message: 'Stock alerts generated from live warehouse data will still appear until the stock issue is fixed.', confirmLabel: 'Clear', danger: true })) clear.mutate() }}>Clear</Button>
       </>} />
+      <WaitingBanner className="mb-3 w-full" />
       <div className="mb-2 chip-row">{NOTIF_FILTERS.map(([k, l]) => <Chip key={k} selected={filter === k} onClick={() => setFilter(k)}>{l}</Chip>)}</div>
       <SearchField className="mb-3" label="Search notifications" value={q} onChange={setQ} />
       {list.isLoading ? <SkeletonList rows={6} /> : list.isError ? <ErrorState message="Could not refresh server notifications" onRetry={() => void list.refetch()} />

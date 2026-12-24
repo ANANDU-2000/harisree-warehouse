@@ -22,6 +22,7 @@ from app.database import get_db
 from app.deps import get_current_user
 from app.models import Membership, User
 from app.routers.agent_tools import REGISTRY, _ctx
+from app.routers.agent_waiting import hold
 from app.services.tool_registry import ToolContext, ToolError
 
 router = APIRouter(tags=["mcp"])
@@ -49,6 +50,15 @@ def _tool_schema(spec: dict[str, Any], tool: Any) -> dict[str, Any]:
 
 def _text(payload: Any, *, error: bool = False) -> dict[str, Any]:
     return {"content": [{"type": "text", "text": json.dumps(payload, default=str, ensure_ascii=False)}], "isError": error}
+
+
+def _words(e: ToolError) -> str:
+    """An error the AI tool can act on, in plain words."""
+    s = str(e)
+    return {
+        "missing_argument": f"{s} is missing.", "bad_argument": f"{s} is not right. Send it as described." if " " not in s else s, "unexpected_argument": f"{s} is not known here. Leave it out.",
+        "unknown_tool": "There is no such action.", "forbidden": "This person may not do this in Harisree.",
+    }.get(e.code, s)
 
 
 async def _pick_membership(db: AsyncSession, user: User, business_id: str | None) -> Membership | None:
@@ -87,18 +97,17 @@ async def _handle(msg: dict[str, Any], ctx: ToolContext) -> dict[str, Any] | Non
         tool = REGISTRY._tools.get(name) if isinstance(name, str) else None
         try:
             if tool is not None and tool.writes:
-                p = await REGISTRY.propose(name, args, ctx)
+                p = await hold(ctx, name, args, "AI tool")
                 return _rpc_ok(rid, _text({
                     "status": "needs_user_approval",
-                    "summary": p["summary"],
-                    "approval_code": p["confirm_token"],
-                    "next": "Ask the user to open the Harisree app and approve this change. It has NOT been made.",
+                    "prepared": p["about"],
+                    "next": "NOT saved yet. Ask the user to open Harisree, check the form and tap Save.",
                 }))
             if not isinstance(name, str):
                 return _rpc_err(rid, -32602, "missing tool name")
             return _rpc_ok(rid, _text(await REGISTRY.call_read(name, args, ctx)))
         except ToolError as e:
-            return _rpc_ok(rid, _text({"error": e.code}, error=True))
+            return _rpc_ok(rid, _text({"error": _words(e)}, error=True))
     return _rpc_err(rid, -32601, "method not found")
 
 

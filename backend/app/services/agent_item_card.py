@@ -441,6 +441,10 @@ async def take_back(ctx: ToolContext, ids: list[str]) -> None:
 
 async def card_for_chat(ctx: ToolContext, args: dict[str, Any]) -> dict[str, Any]:
     """The typed chat's reading of "add an item", as the same form."""
+    return (await build(ctx, merge({}, said_in(args))))[0]
+
+
+def said_in(args: dict[str, Any]) -> dict[str, Any]:
+    """The create_item arguments of an AI, in the words of this form."""
     lines = [x for x in args.get("lines") or [] if isinstance(x, dict)] or [{k: args.get(k) for k in ("name", "unit", "size", "buy", "sell", "basis")} | ({"size": args["kg_per_bag"]} if args.get("kg_per_bag") else {})]
-    said = {"lines": lines, "subcategory": args.get("subcategory") or args.get("category"), "supplier": args.get("supplier"), "broker": args.get("broker")}
-    return (await build(ctx, merge({}, said)))[0]
+    return {"lines": lines, "subcategory": args.get("subcategory") or args.get("category"), "supplier": args.get("supplier"), "broker": args.get("broker")}

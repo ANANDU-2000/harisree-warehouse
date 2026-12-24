@@ -392,17 +392,6 @@ class DbPendingStore:
         )
         return await self._consume(r.scalar_one_or_none())
 
-    async def pop_by_id(self, pending_id: uuid.UUID, business_id: uuid.UUID, user_id: uuid.UUID) -> Any | None:
-        """Consume one of THIS user's pending actions by id (used by the in-app approvals list)."""
-        r = await self._db.execute(
-            select(AgentPendingAction).where(
-                AgentPendingAction.id == pending_id,
-                AgentPendingAction.business_id == business_id,
-                AgentPendingAction.user_id == user_id,
-            )
-        )
-        return await self._consume(r.scalar_one_or_none())
-
     async def _consume(self, row: Any) -> Any | None:
         from datetime import datetime, timezone
 
@@ -439,23 +428,29 @@ def _http(e: ToolError) -> HTTPException:
     return HTTPException(status_code, e.code)
 
 
-def _make_audit(db: AsyncSession, business_id: uuid.UUID, user: User):
+# The activity table takes a fixed list of codes (a rule in Postgres); this one means "a person checked it and said yes".
+ACTIVITY_CODE = "VERIFICATION"
+
+
+def _make_audit(db: AsyncSession, business_id: uuid.UUID, user: User, source: str | None = None, about: str = ""):
     async def audit(tool_name: str, args: dict[str, Any]) -> None:
         from app.services.staff_audit import log_staff_activity_best_effort
 
+        what = about or f"{tool_name.replace('_', ' ').capitalize()}{': ' + str(args.get('name') or args.get('item_name') or args.get('item') or args.get('bill')) if isinstance(args, dict) and (args.get('name') or args.get('item_name') or args.get('item') or args.get('bill')) else ''}"
         await log_staff_activity_best_effort(
             db,
             business_id=business_id,
             user=user,
-            action_type="agent_write",
-            details={"tool": tool_name, "args": args, "approved_by_user": True},
+            action_type=ACTIVITY_CODE,
+            item_name=(what + (f", through {source}" if source else ""))[:255],
+            details={"tool": tool_name, "args": args, "approved_by_user": True, **({"source": source} if source else {})},
         )
         await db.commit()
 
     return audit
 
 
-def _ctx(business_id: uuid.UUID, m: Membership, db: AsyncSession, user: User) -> ToolContext:
+def _ctx(business_id: uuid.UUID, m: Membership, db: AsyncSession, user: User, source: str | None = None, about: str = "") -> ToolContext:
     ctx = ToolContext(
         business_id=str(business_id),
         user_id=str(m.user_id),
@@ -465,7 +460,7 @@ def _ctx(business_id: uuid.UUID, m: Membership, db: AsyncSession, user: User) ->
         membership=m,
         user=user,
         store=DbPendingStore(db),
-        audit=_make_audit(db, business_id, user),
+        audit=_make_audit(db, business_id, user, source, about),
     )
     return ctx
 
@@ -899,60 +894,3 @@ async def purchase_card_repeat(
     from app.services.agent_purchase_card import repeat_card
 
     return await repeat_card(_ctx(business_id, m, db, user), body.supplier, body.supplier_id)
-
-
-@router.get("/pending")
-async def list_pending(
-    business_id: uuid.UUID,
-    m: Annotated[Membership, Depends(require_membership)],
-    db: Annotated[AsyncSession, Depends(get_db)],
-):
-    """Changes proposed for this user (by the assistant or an MCP client) and not yet approved."""
-    from datetime import datetime, timezone
-
-    r = await db.execute(
-        select(AgentPendingAction)
-        .where(
-            AgentPendingAction.business_id == business_id,
-            AgentPendingAction.user_id == m.user_id,
-            AgentPendingAction.expires_at >= datetime.now(timezone.utc),
-            AgentPendingAction.tool.notlike("voice:%"),  # belongs to a live talk, not to this list
-        )
-        .order_by(AgentPendingAction.created_at.desc())
-        .limit(20)
-    )
-    return [
-        {
-            "id": str(row.id),
-            "tool": row.tool,
-            "summary": REGISTRY.summarize_pending(row.tool, dict(row.args_json or {})),
-            "expires_at": row.expires_at.isoformat(),
-        }
-        for row in r.scalars().all()
-    ]
-
-
-@router.post("/pending/{pending_id}/approve")
-async def approve_pending(
-    business_id: uuid.UUID,
-    pending_id: uuid.UUID,
-    m: Annotated[Membership, Depends(require_membership)],
-    user: Annotated[User, Depends(get_current_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
-):
-    ctx = _ctx(business_id, m, db, user)
-    pending = await DbPendingStore(db).pop_by_id(pending_id, business_id, m.user_id)
-    try:
-        return {"status": "done", "result": await REGISTRY.execute_pending(pending, ctx)}
-    except ToolError as e:
-        raise _http(e) from e
-
-
-@router.delete("/pending/{pending_id}", status_code=204)
-async def reject_pending(
-    business_id: uuid.UUID,
-    pending_id: uuid.UUID,
-    m: Annotated[Membership, Depends(require_membership)],
-    db: Annotated[AsyncSession, Depends(get_db)],
-):
-    await DbPendingStore(db).pop_by_id(pending_id, business_id, m.user_id)

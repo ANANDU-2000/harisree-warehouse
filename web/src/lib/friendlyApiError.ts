@@ -13,7 +13,7 @@ export function friendlyApiError(e: unknown): string {
   if (sc === 404) return 'This item was not found.'
   if (sc === 408) return 'Request timed out. Please try again.'
   if (sc === 429) return 'Too many requests. Wait a moment and try again.'
-  if (sc === 409) {
+  if (sc === 409 || sc === 410) {
     const d = e.detail
     if (typeof d === 'string' && d.trim() === 'integrity_error')
       return 'Stock save was blocked by server audit settings. Ask the owner to run the latest database update, then try again.'

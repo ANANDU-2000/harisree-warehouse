@@ -23,9 +23,10 @@ function Num({ label, value, onChange, autoFocus }: { label: string; value: numb
   return <Input label={label} autoFocus={autoFocus} inputMode="decimal" type="number" step="any" min="0" value={value ?? ''} onChange={(e) => onChange(num(e.target.value))} />
 }
 
+export interface SavedItems { say: { en: string }; undo_code?: string; items?: SavedItem[] }
 export interface LiveItems { card: ItemCardData; needsTap: string; onEdit: (d: ItemDraft) => Promise<void> }
 
-export function ItemCard({ bid, initial, onSaved, onDismiss, live, cancel = 'Cancel' }: { cancel?: string; bid: string; initial: ItemCardData; onSaved: (note: string, undo?: string, items?: SavedItem[]) => void; onDismiss: () => void; live?: LiveItems }) {
+export function ItemCard({ bid, initial, onSaved, onDismiss, live, cancel = 'Cancel', save: saveWith }: { cancel?: string; bid: string; initial: ItemCardData; /** a request that waits for approval is saved through its own address */ save?: (draft: ItemDraft) => Promise<SavedItems>; onSaved: (note: string, undo?: string, items?: SavedItem[]) => void; onDismiss: () => void; live?: LiveItems }) {
   const qc = useQueryClient()
   const [card, setCard] = useState(initial)
   const [state, setState] = useState<'open' | 'checking' | 'saving' | 'saved'>('open')
@@ -71,7 +72,7 @@ export function ItemCard({ bid, initial, onSaved, onDismiss, live, cancel = 'Can
     setState('saving')
     setError('')
     try {
-      const out = await api<{ say: { en: string }; undo_code?: string; items?: SavedItem[] }>(bizPath(bid, '/agent/item-card/save'), { method: 'POST', body: { draft: itemDraftOf(card) } })
+      const out = saveWith ? await saveWith(itemDraftOf(card)) : await api<SavedItems>(bizPath(bid, '/agent/item-card/save'), { method: 'POST', body: { draft: itemDraftOf(card) } })
       setState('saved')
       void qc.invalidateQueries()
       onSaved(out.say.en, out.undo_code, out.items)

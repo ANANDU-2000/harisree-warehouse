@@ -37,7 +37,7 @@ function LineMemory({ bid, itemId, supplierId, brokerId }: { bid: string; itemId
 /** `live`: the form of a live talk. The voice changes `card`; edits by hand go to `onEdit` so both share one draft. */
 export interface LiveForm { card: Card; needsTap: string; onEdit: (d: Draft) => Promise<void> }
 
-export function PurchaseCard({ bid, initial, onSaved, onDismiss, live, cancel = 'Cancel' }: { cancel?: string; bid: string; initial: Card; onSaved: (note: string) => void; onDismiss: () => void; live?: LiveForm }) {
+export function PurchaseCard({ bid, initial, onSaved, onDismiss, live, cancel = 'Cancel', save: saveWith }: { cancel?: string; bid: string; initial: Card; onSaved: (note: string) => void; onDismiss: () => void; live?: LiveForm; /** a request that waits for approval is saved through its own address */ save?: (draft: Draft, allowDuplicate: boolean) => Promise<string> }) {
   const qc = useQueryClient()
   const [card, setCard] = useState<Card>(initial)
   const [state, setState] = useState<'open' | 'checking' | 'saving' | 'saved'>('open')
@@ -90,10 +90,10 @@ export function PurchaseCard({ bid, initial, onSaved, onDismiss, live, cancel = 
     setState('saving')
     setError('')
     try {
-      const out = await api<{ note?: string }>(bizPath(bid, '/agent/purchase-card/save'), { method: 'POST', body: { ...draftOf(card), allow_duplicate: allowDuplicate } })
+      const note = saveWith ? await saveWith(draftOf(card), allowDuplicate) : (await api<{ note?: string }>(bizPath(bid, '/agent/purchase-card/save'), { method: 'POST', body: { ...draftOf(card), allow_duplicate: allowDuplicate } }))?.note
       setState('saved')
       void qc.invalidateQueries()
-      onSaved(out?.note ?? 'Saved.')
+      onSaved(note ?? 'Saved.')
     } catch (e) {
       setState('open')
       const d = e instanceof ApiError && e.detail && typeof e.detail === 'object' ? (e.detail as { code?: string; card?: Card }) : null

@@ -279,7 +279,7 @@ def test_confirmed_agent_write_is_audited_and_unconfirmed_is_not():
     async def rows():
         async with async_session_factory() as s:
             r = await s.execute(select(StaffActivityLog).where(
-                StaffActivityLog.business_id == uuid.UUID(bid), StaffActivityLog.action_type == "agent_write"))
+                StaffActivityLog.business_id == uuid.UUID(bid), StaffActivityLog.action_type == "VERIFICATION"))
             return r.scalars().all()
 
     tok = client.post(f"{base}/tools/record_physical_count/call", headers=owner_h,

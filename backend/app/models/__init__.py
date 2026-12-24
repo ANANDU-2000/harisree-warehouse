@@ -29,6 +29,7 @@ from app.models.stock_movement import StockMovement
 from app.models.agent_chat import AgentChat
 from app.models.learning import BusinessSetting, LearnedWord
 from app.models.agent_pending_action import AgentPendingAction
+from app.models.connected_ai import ConnectedAI, ConnectedAIKey
 from app.models.push_subscription import PushSubscription
 from app.models.sale import Customer, Sale, SaleLine, SalePayment
 from app.models.used_refresh_token import UsedRefreshToken
@@ -102,6 +103,8 @@ __all__ = [
     "StaffTask",
     "AiUsageLog",
     "BusinessSetting",
+    "ConnectedAI",
+    "ConnectedAIKey",
     "LearnedWord",
     "WhatsAppDeliveryLog",
 ]

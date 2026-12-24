@@ -66,6 +66,7 @@ const PORTED: Record<string, ReactNode> = {
   '/settings': page(lazy(() => import('@/features/settings/SettingsPage'))),
   '/staff/settings': page(lazy(() => import('@/features/settings/SettingsPage'))),
   '/settings/help': page(lazy(() => import('@/features/settings/HelpPage'))),
+  '/waiting': page(lazy(() => import('@/features/connect/WaitingPage'))),
   '/settings/ai-usage': page(lazy(() => import('@/features/settings/AiUsagePage'))),
   '/settings/learning': page(lazy(() => import('@/features/settings/LearningPage'))),
   '/settings/about': page(lazy(() => import('@/features/settings/AboutPage'))),

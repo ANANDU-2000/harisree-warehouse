@@ -37,6 +37,7 @@ from app.routers import (
     learning,
     agent_live,
     agent_tools,
+    agent_waiting,
     mcp,
     push,
     sales,
@@ -887,6 +888,7 @@ app.include_router(report_views.router)
 app.include_router(search.router)
 app.include_router(agent_tools.router)
 app.include_router(agent_live.router)
+app.include_router(agent_waiting.router)
 app.include_router(agent_chats.router)
 app.include_router(learning.router)
 app.include_router(mcp.router)

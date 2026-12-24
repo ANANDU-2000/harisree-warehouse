@@ -21,6 +21,7 @@ class AgentPendingAction(Base):
     user_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"))
     tool: Mapped[str] = mapped_column(String(64))
     args_json: Mapped[dict] = mapped_column(JSON().with_variant(JSONB, "postgresql"))
+    source: Mapped[str | None] = mapped_column(String(80), nullable=True)  # the outside AI tool that asked, if any
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
