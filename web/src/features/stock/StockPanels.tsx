@@ -30,7 +30,7 @@ export function StockDetailPane({ bid, item, focus }: { bid: string; item: Obj |
   }
   const events = (activity.data?.activity ?? []).slice(0, 6)
   return (
-    <aside className="flex max-h-[calc(100dvh-6rem)] flex-col gap-3 overflow-y-auto rounded-2xl border border-border bg-card p-4" data-testid="stock-detail-pane">
+    <aside className="flex max-h-[calc(100dvh-10.5rem)] flex-col gap-3 overflow-y-auto rounded-2xl border border-border bg-card p-4" data-testid="stock-detail-pane">
       <ItemStockCard key={`${id}:${focus?.n ?? 0}`} item={item} field={focus?.field} showName />
       <h3 className="pt-1 text-base font-extrabold text-text">Recent activity</h3>
       {activity.isLoading ? <SkeletonList rows={3} />

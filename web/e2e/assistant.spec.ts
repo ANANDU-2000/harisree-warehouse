@@ -173,8 +173,9 @@ test('a report answer shows its sentence once, big numbers, a chart, bars and ro
   await expect(page.getByText(REPORT.say.en)).toHaveCount(1)
   await expect(card.getByTestId('report-metrics')).toContainText('₹1,05,000')
   await expect(card.getByTestId('report-metrics')).toContainText('18% more')
-  await expect(card.getByTestId('report-rows')).toContainText('Out')
   await expect(card.getByRole('img', { name: /Spend over time/ })).toBeVisible()
+  await card.getByRole('tab', { name: 'Items' }).click() // one part at a time, so the answer fits one screen
+  await expect(card.getByTestId('report-bars').or(card.getByTestId('report-rows')).first()).toContainText('JAYA RICE')
   const cut = await page.evaluate(() => {
     const g = globalThis as unknown as { document: { querySelectorAll(q: string): ArrayLike<{ getBoundingClientRect(): { width: number; right: number } }> }; innerWidth: number }
     return Array.from(g.document.querySelectorAll('[data-testid=report] *')).filter((e) => e.getBoundingClientRect().width > 0 && e.getBoundingClientRect().right > g.innerWidth + 1).length

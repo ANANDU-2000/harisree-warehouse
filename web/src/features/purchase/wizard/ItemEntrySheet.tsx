@@ -20,7 +20,8 @@ const fmtQty = (n: number) => (Math.abs(n - Math.round(n)) < 1e-9 ? String(Math.
 const fmtMoney = (n: number) => n.toFixed(2)
 const isBagU = (u: string) => ['bag', 'sack'].includes(u.trim().toLowerCase())
 const UNIT_BASE = ['kg', 'bag', 'box', 'tin']
-const seg = (on: boolean) => clsx('min-h-12 flex-1 rounded-lg px-3 text-base font-semibold transition', on ? 'bg-white text-primary shadow-sm' : 'text-body')
+const STEP = 'h-17 w-12 shrink-0 rounded-xl border border-field-border bg-white text-2xl font-semibold text-link active:bg-surface2 disabled:text-disabled'
+const seg = (on: boolean) => clsx('min-h-11 flex-1 rounded-lg px-2 text-base whitespace-nowrap font-semibold transition', on ? 'bg-white text-primary shadow-sm' : 'text-body')
 const cap = (u: string) => u.charAt(0).toUpperCase() + u.slice(1)
 const plural = (n: number, u: string) => (n === 1 || !['bag', 'sack', 'box', 'tin'].includes(u.toLowerCase()) ? u : u.toLowerCase() === 'box' ? 'boxes' : `${u}s`)
 /** People quote prices per bag or per kg; remember which one this device used last. */
@@ -272,7 +273,7 @@ function ItemEntryForm({ open, catalog, initial, isEdit, supplierId, brokerId, p
     }
     const sup = String(d.supplier_name ?? '').trim()
     const date = String(d.purchase_date ?? '').trim().slice(0, 10)
-setAutofillHint(`Price from last purchase${pr != null && pr > 0 ? `: ${formatMoney(pr)} per ${u}` : ''}${sup ? `, ${sup}` : ''}${date ? `, ${formatDate(date)}` : ''}`)
+setAutofillHint(`Last price${pr != null && pr > 0 ? `: ${formatMoney(pr)} per ${u}` : ''}${sup ? `, ${sup}` : ''}${date ? `, ${formatDate(date)}` : ''}`)
   }
   const applySmartDefaults = (id: string, bagPriced: boolean) => {
     const r = SD.loadRate(id)
@@ -404,7 +405,7 @@ setAutofillHint(`Price from last purchase${pr != null && pr > 0 ? `: ${formatMon
   }), [catalog])
   const pv = (preview?.lines as Row[] | undefined)?.[0]
   const lineTotal = num(pv?.line_total), profit = num(pv?.line_profit ?? preview?.total_line_profit)
-  const qtyLabel = qtyMode === 'kg' && isBagU(unit) ? 'Qty (kg)' : ({ bag: 'No. of bags', sack: 'No. of bags', box: 'No. of boxes', tin: 'No. of tins' } as Record<string, string>)[unit.trim().toLowerCase()] ?? (['kg', 'kgs', 'quintal', 'qtl'].includes(unit.trim().toLowerCase()) ? 'Qty (kg)' : 'Qty')
+  const qtyLabel = qtyMode === 'kg' && isBagU(unit) ? 'Qty (kg)' : ({ bag: 'Bags', sack: 'Bags', box: 'Boxes', tin: 'Tins' } as Record<string, string>)[unit.trim().toLowerCase()] ?? (['kg', 'kgs', 'quintal', 'qtl'].includes(unit.trim().toLowerCase()) ? 'Qty (kg)' : 'Qty')
   const dim = ratesPerKg ? (rateFieldsPerKg ? 'kg' : 'bag') : unit.trim() || 'unit'
   const unitLow = unit.trim().toLowerCase()
   const banners: { text: string; action?: [string, () => void] }[] = []
@@ -429,9 +430,9 @@ setAutofillHint(`Price from last purchase${pr != null && pr > 0 ? `: ${formatMon
   return (
     <Sheet open={open} onClose={() => void tryClose()} title={isEdit ? 'Edit item' : 'Add item'} size="full"
       footer={
-        <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-2">
           <div className="flex items-baseline justify-between gap-3" data-testid="line-preview">
-            <span className="text-lg font-semibold text-text">Line total</span>{' '}
+            <span className="text-base font-semibold text-text">Line total</span>{' '}
             <span className="text-2xl font-extrabold whitespace-nowrap text-text">{lineTotal != null ? formatMoney(lineTotal) : '—'}</span>
           </div>
           <div className={clsx('grid gap-3', !isEdit && 'grid-cols-2')}>
@@ -440,7 +441,7 @@ setAutofillHint(`Price from last purchase${pr != null && pr > 0 ? `: ${formatMon
           </div>
         </div>
       }>
-      <div className="flex flex-col gap-6" data-testid="item-entry-sheet">
+      <div className="flex flex-col gap-4" data-testid="item-entry-sheet">
         <SearchPick label="Item" required autoFocus={!init} placeholder="Type item name or code" items={items} value={itemText} priorityIds={priorityIds}
           onPick={(it) => void onPick(it)} error={err.item}
           onClear={() => { pickSeq.current++; setCatalogId(null); setItemText(''); setKgPerUnit(null); setKgPerBag(''); setAutofillHint(null); setHsn(null); setItemCode(null) }}
@@ -452,7 +453,7 @@ setAutofillHint(`Price from last purchase${pr != null && pr > 0 ? `: ${formatMon
             {b.action && <Button small variant="secondary" onClick={b.action[1]}>{b.action[0]}</Button>}
           </div>
         ))}
-        <section className="flex flex-col gap-3" aria-label="How many">
+        <section className="flex flex-col gap-2" aria-label="How many">
           <div className="flex items-center justify-between gap-3">
             <h3 className="text-lg font-bold text-text">How many?</h3>
             {unitChoices.length > 1 && unitChoices.length <= 3 && (
@@ -463,39 +464,44 @@ setAutofillHint(`Price from last purchase${pr != null && pr > 0 ? `: ${formatMon
           </div>
           {unitChoices.length > 3 && <Select label="Unit" required value={unit} onChange={(e) => onUnitChange(e.target.value)} options={unitChoices.map((u) => ({ value: u, label: cap(u) }))} />}
           {err.unit && <p role="alert" className="text-base font-medium text-error">{err.unit}</p>}
-          <div className="grid grid-cols-[3.75rem_1fr_3.75rem] items-start gap-3">
-            <button type="button" aria-label="One less" disabled={rawQty <= 1} onClick={() => setQty(fmtQty(Math.max(1, rawQty - 1)))} className="h-17 rounded-xl border border-field-border bg-white text-3xl font-semibold text-link active:bg-surface2 disabled:text-disabled">−</button>
-            <Input label={qtyLabel} required inputMode="decimal" value={qty} error={err.qty ?? undefined} onFocus={(e) => e.target.select()} onChange={(e) => { setQty(e.target.value); setErr((x) => ({ ...x, qty: null })) }} />
-            <button type="button" aria-label="One more" onClick={() => setQty(fmtQty(rawQty + 1))} className="h-17 rounded-xl border border-field-border bg-white text-3xl font-semibold text-link active:bg-surface2">+</button>
+          <div className="flex items-start gap-2">
+            <button type="button" aria-label="One less" disabled={rawQty <= 1} onClick={() => setQty(fmtQty(Math.max(1, rawQty - 1)))} className={STEP}>−</button>
+            <div className="min-w-0 flex-1"><Input label={qtyLabel} required inputMode="decimal" value={qty} error={err.qty ?? undefined} onFocus={(e) => e.target.select()} onChange={(e) => { setQty(e.target.value); setErr((x) => ({ ...x, qty: null })) }} /></div>
+            <button type="button" aria-label="One more" onClick={() => setQty(fmtQty(rawQty + 1))} className={STEP}>+</button>
+            {isBagU(unit) && (
+              <div className="w-28 shrink-0 tablet:w-40"><Input label="Kg/bag" required inputMode="decimal" value={kgPerBag} error={err.kg ?? undefined} onFocus={(e) => e.target.select()}
+                onChange={(e) => { setKgPerBag(e.target.value); const v = num(e.target.value); setKgPerUnit(v != null && v > 0 ? v : null) }} /></div>
+            )}
           </div>
-          {isBagU(unit) && (
-            <Input label="Kg per bag" required inputMode="decimal" value={kgPerBag} error={err.kg ?? undefined}
-              onChange={(e) => { setKgPerBag(e.target.value); const v = num(e.target.value); setKgPerUnit(v != null && v > 0 ? v : null) }} />
-          )}
           {!isBagU(unit) && err.kg && <p role="alert" className="text-base text-error">{err.kg}</p>}
           {qtyVal > 0 && isBagU(unit) && k && <p className="text-base font-semibold text-body" data-testid="qty-summary">{`${fmtQty(qtyVal)} ${plural(qtyVal, unit)} = ${fmtQty(qtyVal * k)} kg`}</p>}
         </section>
-        <section className="flex flex-col gap-3" aria-label="Price">
-          <h3 className="text-lg font-bold text-text">Price</h3>
-          {autofillHint && <p className="text-base text-body">{autofillHint}</p>}
+        <section className="flex flex-col gap-2" aria-label="Price">
+          <div className="flex min-h-11 items-center justify-between gap-3">
+            <h3 className="text-lg font-bold text-text">Price</h3>
           {ratesPerKg && (
-            <div role="group" aria-label="Rate basis" className="flex gap-1 rounded-xl bg-surface2 p-1">
+            <div role="group" aria-label="Rate basis" className="flex w-44 gap-1 rounded-xl bg-surface2 p-1">
               {[true, false].map((perKg) => (
-                <button key={String(perKg)} type="button" aria-pressed={rateFieldsPerKg === perKg} onClick={() => onRateBasis(perKg)} className={seg(rateFieldsPerKg === perKg)}>{perKg ? 'Price for 1 kg' : 'Price for 1 bag'}</button>
+                <button key={String(perKg)} type="button" aria-pressed={rateFieldsPerKg === perKg} onClick={() => onRateBasis(perKg)} className={seg(rateFieldsPerKg === perKg)}>{perKg ? 'Per kg' : 'Per bag'}</button>
               ))}
             </div>
           )}
-          <Input label={`Purchase rate (₹/${dim})`} required inputMode="decimal" value={landing} error={err.landing ?? undefined} onFocus={(e) => e.target.select()} onChange={(e) => { setLanding(e.target.value); setErr((x) => ({ ...x, landing: null })) }} />
+          </div>
+          {autofillHint && <p className="text-sm leading-5 text-body">{autofillHint}</p>}
+          <div className="grid grid-cols-2 items-start gap-2">
+          <Input label={`Buy ₹/${dim}`} required inputMode="decimal" value={landing} error={err.landing ?? undefined} onFocus={(e) => e.target.select()} onChange={(e) => { setLanding(e.target.value); setErr((x) => ({ ...x, landing: null })) }} />
+          <Input label={`Sell ₹/${dim}`} inputMode="decimal" value={selling} error={err.selling ?? undefined} placeholder="Optional" onChange={(e) => { setSelling(e.target.value); setErr((x) => ({ ...x, selling: null })) }} />
+          </div>
           {ratesPerKg && k && (num(landing) ?? 0) > 0 && !priceOdd && (
             <p className="text-base font-semibold text-body" data-testid="rate-equals">{rateFieldsPerKg ? `= ${formatMoney(num(landing)! * k)} per bag` : `= ${formatMoney(num(landing)! / k)} per kg`}</p>
           )}
+          {profit != null && (num(selling) ?? 0) > 0 && <p className="text-base font-semibold text-body" data-testid="line-profit">Profit on this line {formatMoney(profit)}</p>}
           {priceOdd && (
             <div role="alert" data-testid="price-odd" ref={showWarning} className="flex flex-col items-start gap-2 rounded-xl border-2 border-error bg-white p-4 text-base text-text">
               <p><b>Check this price.</b> {`It makes one ${unit} ${formatMoney(nowPrice!)}. Last time it was ${formatMoney(lastPrice!)}.`}</p>
               {switchBasis && <Button small variant="secondary" onClick={() => setRateFieldsPerKg((v) => !v)}>{rateFieldsPerKg ? 'I typed the price for 1 bag' : 'I typed the price for 1 kg'}</Button>}
             </div>
           )}
-          <Input label={`Selling rate (₹/${dim})`} inputMode="decimal" value={selling} error={err.selling ?? undefined} hint={profit != null && (num(selling) ?? 0) > 0 ? `Profit on this line ${formatMoney(profit)}` : 'You can leave this empty'} onChange={(e) => { setSelling(e.target.value); setErr((x) => ({ ...x, selling: null })) }} />
         </section>
         <button type="button" className="-my-2 flex min-h-12 items-center gap-2 self-start text-base font-semibold text-primary" aria-expanded={more} onClick={() => setMore((m) => !m)}>
           Tax, freight and notes {more ? <ChevronUp className="size-4" /> : <ChevronDown className="size-4" />}

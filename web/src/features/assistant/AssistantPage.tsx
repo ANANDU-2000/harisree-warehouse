@@ -2,13 +2,15 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, History, MoreVertical, Plus, Volume2, X } from '@/ui/icons'
 import { useEffect, useRef, useState } from 'react'
-import { useNavigate } from 'react-router'
+import { useLocation, useNavigate } from 'react-router'
 import { ApiError, api, apiStream, bizPath } from '@/api/client'
 import { useBusinessId, useSession } from '@/auth/session'
 import { friendlyApiError } from '@/lib/friendlyApiError'
 import { holdSounds } from '@/lib/feedback'
 import { recordingToWav } from '@/lib/wav'
 import { hasHistory } from '@/shell/titleHooks'
+import { useStartTalk } from '@/features/advisor/AdvisorHost'
+import { clearLog, closePanel, useTalk } from '@/features/advisor/liveTalk'
 import { Orb } from '@/features/advisor/Orb'
 import { Button, Input, toast, useBreakpoint } from '@/ui'
 import { PurchaseCard, type Card } from './PurchaseCard'
@@ -278,6 +280,7 @@ export default function AssistantPage() {
     const message = raw.trim()
     if (!message || busy || !bid) return
     endLive()
+    closePanel()
     cancelRecording()
     setText('')
     push({ role: 'user', text: message })
@@ -377,13 +380,32 @@ export default function AssistantPage() {
       await wait(300) // let the room echo of the last word fade
     }
   }
+  const talk = useStartTalk()
   const startLive = () => {
     if (starting.current) return // a quick double tap: the first one is already opening the mic
     starting.current = true
     window.setTimeout(() => { starting.current = false }, 800)
     setCaption({ heard: '', reply: '' })
-    void runLive()
+    void talk(() => void runLive())
   }
+  // Sent here from another page because live voice is not possible: go on with record-and-send.
+  const loc = useLocation()
+  const asked = useRef((loc.state as { talk?: boolean } | null)?.talk === true)
+  useEffect(() => {
+    if (!asked.current) return
+    asked.current = false
+    void nav('.', { replace: true, state: null })
+    void runLive()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  // What was said in a live talk, on any page, is kept in this chat.
+  const said = useTalk((s) => s.log)
+  useEffect(() => {
+    if (!said.length) return
+    clearLog()
+    for (const e of said) push(e.role === 'report' ? { role: 'data', tool: 'report', data: e.report as unknown as Record<string, unknown>, said: e.report.say.en } : e)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [said])
   // Another app or tab is in front: never keep the mic on in the background.
   useEffect(() => {
     if (live === null) return
@@ -427,6 +449,7 @@ export default function AssistantPage() {
     }
     return undefined
   })()
+  const lastReport = msgs.reduce((n, m) => (m.role === 'data' && m.tool === 'report' ? m.id : n), 0) // older answers fold to one line
   const hero = bp !== 'phone' && msgs.length === 0 // wide start screen: the message line sits in the middle
   const livePhase: LivePhase | null = live && (recording ? 'listening' : speaking ? 'speaking' : live)
   const composer = livePhase ? (
@@ -497,7 +520,7 @@ export default function AssistantPage() {
         )}
         {msgs.map((m) =>
           m.role === 'data' && m.tool === 'report' ? (
-            <ReportBlocks key={m.id} report={m.data as unknown as Report} said={m.said} onRead={m.said && live === null ? () => void speak(m.said!) : undefined} />
+            <ReportBlocks key={m.id} report={m.data as unknown as Report} said={m.said} folded={m.id !== lastReport} onRead={m.said && live === null ? () => void speak(m.said!) : undefined} />
           ) : m.role === 'data' ? (
             <BusinessActionCard key={m.id} tool={m.tool} data={m.data} />
           ) : m.role === 'card' ? (

@@ -9,7 +9,8 @@ import { useSession } from '@/auth/session'
 import { OfflineBanner, UpdateBanner, Sheet, TopProgress, useBreakpoint } from '@/ui'
 import { OWNER_MAIN, OWNER_MANAGE, OWNER_TABS, STAFF_TABS, type NavItem } from './nav'
 import { isActive, useUnread } from './parts'
-import { AssistantFab } from './AssistantFab'
+import { AdvisorHost } from '@/features/advisor/AdvisorHost'
+import { useTalk } from '@/features/advisor/liveTalk'
 import { QuickActions } from './QuickActions'
 import { Sidebar, useSidebar } from './Sidebar'
 import { TopBar } from './TopBar'
@@ -49,6 +50,8 @@ function MoreTiles({ items }: { items: NavItem[] }) {
     </section>))}</>
 }
 
+const FORMS = /^\/(catalog\/(item\/(create|[^/]+\/edit)|quick-add|new-category)|contacts\/supplier\/new|suppliers\/quick-create|brokers\/quick-create|barcode|operations\/|staff\/(receive|deliveries\/)|settings)|\/(edit|receive|verify)$/
+
 export function AppShell({ variant }: { variant: 'owner' | 'staff' }) {
   useRealtime()
   useAlertWatcher()
@@ -76,6 +79,9 @@ export function AppShell({ variant }: { variant: 'owner' | 'staff' }) {
   const fullScreen = /^\/purchase\/(new|edit\/)/.test(loc)
   // The assistant has the whole screen: no title bar, no tabs, only its own small header and message line.
   const chat = loc === '/assistant'
+  // The circle stays away from forms and full screens, where it would cover a button; a talk that is on is always shown.
+  const canHost = !fullScreen && !chat && !FORMS.test(loc)
+  const talkOpen = useTalk((s) => s.open)
   const atHome = loc === '/home' || loc === '/staff/home'
   // The quick-add button lives on Home and Purchases only, so it never sits over rows elsewhere.
   const narrowForm = /^\/(catalog\/(item\/(create|[^/]+\/edit)|quick-add|new-category)|contacts\/supplier\/new|suppliers\/quick-create|brokers\/quick-create|settings(\/(business|backup))?$)/.test(loc)
@@ -99,7 +105,7 @@ export function AppShell({ variant }: { variant: 'owner' | 'staff' }) {
         {chrome && <TopBar phone owner={variant === 'owner'} title={barTitle} unread={unread} hideSearch={/^\/(stock|purchase|search|contacts|staff\/(stock|search))/.test(loc)} onBack={primaryRoots.has(loc) ? undefined : goBack} />}
         <OfflineBanner />
         <UpdateBanner />
-        <main key={loc} ref={contentRef} data-chrome={fullScreen || chat ? 'none' : chrome ? 'root' : 'push'} className={clsx('shell-main page-in flex-1', chat ? 'flex min-h-0' : 'px-4', chat ? '' : chrome ? 'pt-2 pb-[calc(4.5rem+env(safe-area-inset-bottom))]' : 'pt-2 pb-[calc(1.5rem+env(safe-area-inset-bottom))]')}>
+        <main key={loc} ref={contentRef} data-chrome={fullScreen || chat ? 'none' : chrome ? 'root' : 'push'} className={clsx('shell-main page-in flex-1', chat ? 'flex min-h-0' : 'px-4', chat ? '' : chrome ? 'pt-2 pb-[calc(8.5rem+env(safe-area-inset-bottom))]' : canHost ? 'pt-2 pb-[calc(5.5rem+env(safe-area-inset-bottom))]' : 'pt-2 pb-[calc(1.5rem+env(safe-area-inset-bottom))]')}>
           <Outlet />
         </main>
         {chrome && (
@@ -146,7 +152,7 @@ export function AppShell({ variant }: { variant: 'owner' | 'staff' }) {
             <button type="button" onClick={logout} className="mt-5 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-error-bg text-[15px] font-semibold text-error"><LogOut className="size-5" />Sign out</button>
           </div>
         </Sheet>
-        {chrome && variant === 'owner' && !/^\/(assistant|stock)/.test(loc) && <AssistantFab />}
+        <AdvisorHost hidden={!canHost} />
         <QuickActions open={quick} onClose={() => setQuick(false)} />
         <Sheets />
       </div>
@@ -158,17 +164,18 @@ export function AppShell({ variant }: { variant: 'owner' | 'staff' }) {
   const deskLabel = deskRoots.find((t) => isActive(loc, t.to))?.label
   const isRoot = atHome || deskRoots.some((t) => t.to === loc)
   return (
-    <div className="flex min-h-dvh">
+    <div className={clsx('flex min-h-dvh', talkOpen && bp === 'desktop' && !/^\/stock$/.test(loc) && 'pr-[400px]')}>
       <Sidebar variant={variant} expanded={side.expanded} onToggle={side.toggle} onSignOut={logout} />
       <main className={clsx('flex min-w-0 flex-1 flex-col', chat && 'h-dvh overflow-hidden')}>
         {!chat && <TopBar title={atHome ? 'Home' : (h1 || deskLabel || title)} unread={unread} onBack={isRoot || fullScreen ? undefined : goBack} onNew={variant === 'owner' && !fullScreen ? () => setQuick(true) : undefined} />}
         <TopProgress />
         <OfflineBanner />
         <UpdateBanner />
-        <div key={loc} ref={contentRef as React.RefObject<HTMLDivElement>} data-chrome="desk" className={clsx('shell-main page-in mx-auto w-full flex-1', chat ? 'flex min-h-0 max-w-none' : narrowForm ? 'max-w-[880px] px-6 py-4' : 'max-w-[1400px] px-6 py-4')}>
+        <div key={loc} ref={contentRef as React.RefObject<HTMLDivElement>} data-chrome="desk" className={clsx('shell-main page-in mx-auto w-full flex-1', chat ? 'flex min-h-0 max-w-none' : narrowForm ? 'max-w-[880px] px-6 py-4' : 'max-w-[1400px] px-6 pt-4', !chat && !narrowForm && (canHost ? 'pb-24' : 'pb-4'))}>
           <Outlet />
         </div>
       </main>
+      <AdvisorHost hidden={!canHost} />
       <QuickActions open={quick} onClose={() => setQuick(false)} />
       <Sheets />
     </div>

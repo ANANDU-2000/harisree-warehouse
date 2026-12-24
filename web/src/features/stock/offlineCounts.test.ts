@@ -20,6 +20,8 @@ describe('offline physical-count queue', () => {
     rec.mockRejectedValueOnce(new TypeError('network'))
     expect(await flushCounts()).toBe(0)
     expect(readQueue()).toHaveLength(2)
+    for (const status of [0, 401, 429, 503]) { rec.mockRejectedValueOnce({ status }); expect(await flushCounts()).toBe(0) } // 0 is what the app's own client gives when there is no network
+    expect(readQueue()).toHaveLength(2)
     rec.mockRejectedValueOnce({ status: 422 }).mockResolvedValueOnce({})
     expect(await flushCounts()).toBe(1)
     expect(readQueue()).toEqual([])

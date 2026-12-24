@@ -26,7 +26,7 @@ export async function flushCounts(): Promise<number> {
         write(readQueue().filter((x) => x.key !== c.key)); done++
       } catch (e) {
         const status = (e as { status?: number }).status
-        if (status === 401 || status == null || status >= 500) break // not signed in / still offline / server down: keep for later
+        if (!status || status < 400 || status >= 500 || [401, 408, 429].includes(status)) break // still offline (0), not signed in, busy or server down: keep for later
         write(readQueue().filter((x) => x.key !== c.key)) // permanent rejection: do not retry forever
       }
     }

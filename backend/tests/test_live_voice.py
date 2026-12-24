@@ -209,3 +209,48 @@ def test_without_a_key_the_app_is_told_to_use_the_old_way(monkeypatch):
     monkeypatch.setattr(get_settings(), "google_ai_api_key", None)
     h, bid = _owner_and_business()
     assert _post(h, bid, "live-token").json() == {"on": False}
+
+
+def _tip(h, bid, page, **q):
+    r = client.get(f"/v1/businesses/{bid}/agent/tip", headers=h, params={"page": page, **q})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_names_that_sound_the_same_are_matched():
+    from app.services.agent_purchase_card import _sounds
+
+    assert _sounds("Shri Krishna Agencies") == _sounds("SREE KRISHNA AGENCIES") != _sounds("SREE KRISHNA TRADING CO")
+
+
+def test_tips_use_real_numbers_and_never_show_money_to_staff():
+    h, bid = _owner_and_business()
+    sup, item, iid = _names(h, bid)
+    staff = _staff_headers(h, bid)
+    assert _tip(h, bid, "home") is None and _tip(h, bid, "elsewhere") is None and _tip(h, bid, "purchases") is None
+    client.patch(f"/v1/businesses/{bid}/stock/{iid}/reorder", headers=h, json={"reorder_level": 20})
+    client.patch(f"/v1/businesses/{bid}/catalog-items/{iid}", headers=h, json={"reorder_level": 20})
+    home = _tip(h, bid, "home")
+    assert home["text"] == f"1 item is low. First: {item}." and home["to"].startswith("/purchase/new?items=")
+    assert _tip(h, bid, "stock")["text"] == f"{item}: none left, order 20 bags."
+    assert _tip(staff, bid, "home")["to"] == "/staff/low-stock"
+    assert "never counted" in _tip(h, bid, "item", item_id=iid)["text"]
+    c = _post(h, bid, "live/count", item=item, qty=30).json()
+    _post(h, bid, "live/yes", code=c["code"], heard="yes")
+    assert _tip(h, bid, "item", item_id=iid) is None and _tip(h, bid, "home") is None
+    assert _tip(staff, bid, "reports") is None
+    other, obid = _owner_and_business()
+    assert _tip(other, obid, "item", item_id=iid) is None  # another business
+    assert client.get(f"/v1/businesses/{bid}/agent/tip", headers=other, params={"page": "home"}).status_code in (403, 404)
+
+
+def test_recent_purchases_open_on_the_bills():
+    from app.services.agent_loop import quick_plan
+
+    assert quick_plan("Show recent purchases")["args"]["show"] == "bills"
+    h, bid = _owner_and_business()
+    sup, item, _ = _names(h, bid)
+    out = _filled(h, bid, sup, item, rate=2000, qty=5)
+    _post(h, bid, "live/yes", code=out["code"], heard="yes", draft=_screen(out["card"]))
+    r = _post(h, bid, "tools/report/call", args={"topic": "purchases", "show": "bills"}).json()["result"]
+    assert r["open"] == "bills" and r["bills"][0]["title"] == sup and r["bills"][0]["value"] == r["metrics"][0]["value"] == 10000

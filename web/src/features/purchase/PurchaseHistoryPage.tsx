@@ -352,7 +352,7 @@ export default function PurchaseHistoryPage() {
             <div className="min-w-0 flex-[2] overflow-y-auto overscroll-contain border-r border-border" data-testid="history-list-pane">
               {visible.length === 0 ? empty : list}
             </div>
-            <div className="min-w-0 flex-[3] overflow-y-auto overscroll-contain px-4" data-testid="history-detail-pane">
+            <div className="min-w-0 flex-[3] overflow-y-auto overscroll-contain px-4 pb-24" data-testid="history-detail-pane">
               {selectedId && (
                 <Suspense fallback={<SkeletonList rows={4} />}>
                   <PurchaseDetailView purchaseId={selectedId} seed={seed} embedded />

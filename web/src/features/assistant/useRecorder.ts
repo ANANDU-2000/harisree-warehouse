@@ -123,3 +123,54 @@ function startMeter(stream: MediaStream, setLevel: (v: number[]) => void, setSec
     void ctx?.close().catch(() => undefined)
   }
 }
+
+// ------------------------------------------------------------------ live talk: the mic as a stream
+
+/** Turns the mic into 16 kHz, 16 bit pieces of 40 ms. Runs in its own audio thread, so a busy page never breaks the voice. */
+const WORKLET = `registerProcessor('mic16', class extends AudioWorkletProcessor {
+  constructor() { super(); this.step = sampleRate / 16000; this.at = 0; this.sum = 0; this.n = 0; this.out = new Int16Array(640); this.k = 0; this.sq = 0 }
+  process(inputs) {
+    const x = inputs[0] && inputs[0][0]; if (!x) return true
+    for (let i = 0; i < x.length; i++) {
+      this.sum += x[i]; this.n++; this.at++
+      if (this.at < this.step) continue
+      this.at -= this.step
+      const v = Math.max(-1, Math.min(1, this.sum / this.n)); this.sum = 0; this.n = 0
+      this.sq += v * v; this.out[this.k++] = v < 0 ? v * 32768 : v * 32767
+      if (this.k === 640) { const b = this.out.buffer; this.port.postMessage({ pcm: b, rms: Math.sqrt(this.sq / 640) }, [b]); this.out = new Int16Array(640); this.k = 0; this.sq = 0 }
+    }
+    return true
+  }
+})`
+let streaming = false
+
+/** Opens the mic for a live talk. Resolves with the way to switch it off, or an error to show. Only one can be open. */
+export async function openMicStream(onAudio: (pcm: ArrayBuffer, rms: number) => void, onLost: () => void): Promise<{ off: () => void } | { error: string }> {
+  if (streaming) return { error: 'The microphone is already on.' }
+  if (!navigator.mediaDevices?.getUserMedia || typeof AudioWorkletNode === 'undefined') return { error: 'Voice is not supported in this browser. Type your question instead.' }
+  streaming = true
+  let stream: MediaStream | null = null
+  let ctx: AudioContext | null = null
+  const off = () => {
+    if (!streaming) return
+    streaming = false
+    stream?.getTracks().forEach((t) => { t.onended = null; t.stop() })
+    void ctx?.close().catch(() => undefined)
+  }
+  try {
+    ctx = new AudioContext()
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } })
+    const url = URL.createObjectURL(new Blob([WORKLET], { type: 'text/javascript' }))
+    try { await ctx.audioWorklet.addModule(url) } finally { URL.revokeObjectURL(url) }
+    if (ctx.state === 'suspended') await ctx.resume()
+    const node = new AudioWorkletNode(ctx, 'mic16', { numberOfOutputs: 0 })
+    node.port.onmessage = (e: MessageEvent<{ pcm: ArrayBuffer; rms: number }>) => { if (streaming) onAudio(e.data.pcm, e.data.rms) }
+    ctx.createMediaStreamSource(stream).connect(node)
+    stream.getTracks().forEach((t) => { t.onended = onLost })
+    return { off }
+  } catch (e) {
+    off()
+    const blocked = (e as { name?: string } | null)?.name === 'NotAllowedError'
+    return { error: blocked ? 'Microphone is blocked. Allow the microphone for this site, then try again.' : 'The microphone could not start. Close other apps that use it and try again.' }
+  }
+}

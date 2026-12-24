@@ -252,10 +252,10 @@ Round 4 (2026-12-24, local commits, not pushed). Rules that now hold:
 - **Live preview:** `.claude/launch.json` `live-backend` (8020, kept database) and `live` (5180, own Vite cache). Tests keep 8010/5173.
 
 ## AI assistant spec (2026-12-20, from "Harisree AI assistant: purchase entry and voice report", 12 pages, by Anandu)
-Status: audit only, nothing built. Phase 4 above ("AI chat, voice") is replaced by the phases below. Files named here are in the backend and web already (`backend/app/services/agent_actions.py`, `agent_loop.py`, `llm_intent.py`, `voice_turn.py`, `routers/agent_tools.py`, `web/src/features/assistant/AssistantPage.tsx`). Audit result: 53 existing AI/voice/scan tests pass, and none covers the defects below. Not tested by the audit: live site, real phone, real provider speed.
+Status (2026-12-24): built. Rules in "Live talk" below win over older lines here. Phase 4 above ("AI chat, voice") is replaced by the phases below. Files named here are in the backend and web already (`backend/app/services/agent_actions.py`, `agent_loop.py`, `llm_intent.py`, `voice_turn.py`, `routers/agent_tools.py`, `web/src/features/assistant/AssistantPage.tsx`). Audit result: 53 existing AI/voice/scan tests pass, and none covers the defects below. Not tested by the audit: live site, real phone, real provider speed.
 
 ### Rules (apply to every assistant action)
-1. **The AI never saves.** It fills a card. A person taps Save. Voice never saves money records by itself.
+1. **Saving needs the person.** Typed or recorded: a tap on Save. Live talk: a tap, or a spoken yes after the read-back (server-checked, see "Live talk").
 2. **One AI call per request.** It returns only: supplier, items, quantity, unit, rate, rate basis, optional date, invoice number, broker/terms words. It does **not** compute totals, GST or IDs.
 3. **Normal code does the rest** and reuses the manual wizard's path (same rules, server totals, duplicate check). The bill-photo page already passes lines into the wizard; the assistant uses that same route. No second rule set. The backend is the source of truth for money (CLAUDE.md hard rule).
 4. **Ask only for "Must have".** List every missing field in one question, show final values on one card, highlight missing/doubtful fields together. Never ask one at a time.
@@ -346,21 +346,15 @@ The assistant is a push-to-talk voice chat. The screen must always show which of
 - **Live conversation (2026-12-23, asked for by the user):** the composer's main button is "Talk live" while the box is empty and Send once it has text. Loop: listen, send by itself about 1.3 s after the person stops (`endpointer.ts`, loudness only, on the device), show the words and the reply, speak, listen again. Phone = full screen (`LiveVoice` `full`), tablet/desktop = bar in place of the composer with the chat visible (`bar`). Tap the mic to interrupt, End or Esc to leave.
 - The assistant page uses the full width beside the menu (no max width); answer lists and the purchase card use columns from 1024px. The side menu tightens and scrolls inside itself on short windows, so the page never gets a second scrollbar.
 - **No collisions:** `voicePlayer.ts` is the only thing that plays a reply and `useRecorder.ts` the only thing that opens the mic. A new reply ends the old one, the mic and the voice are never on together, a replaced turn can no longer speak or write, and beeps are held (`holdSounds`) while either is on. Do not add another `new Audio`, `speechSynthesis` or `MediaRecorder` to the assistant.
-- Live stops and waits for a tap when nobody speaks for 9 s, nothing was understood, or the app goes to the background (each turn uses the paid voice service). A card or a confirm ends live: saving is always a tap. Measured once on this PC with the real service: text about 5 s and voice about 8 s after the person stops (stt 2.6, agent 2.5, tts 3.1 s); Phase D is still needed for 2-3 s.
+- The record-and-send voice above is now only the fallback, when Google's live service or its key is not available.
 
-### Phases (do 1 and 2 first; live two-way voice waits until Phase 4 is measured)
-| Phase | Work | Done when |
-|---|---|---|
-| A. Stop wrong data | Rate basis, GST, date, whole bags, unit check before the card, cancel old card, clear errors, working retry, Save anyway, Incl GST + HSN form bugs | AI and manual totals match for the same purchase; every edge case above has a test |
-| B. Quick voice wins | Time each step, Content-Encoding fix, pin libraries, replace voice models, short timeouts, skip failed provider, unlock mic on text, phone-voice fallback | Text before audio; dead provider < 5 s |
-| C. One purchase card | One-call reader, close-name matching, unit and Malayalam word list, autofill terms, editable card, **Repeat last purchase** per supplier (no AI) | One-item purchase = 3 taps (mic, stop, Save) |
-| D. Fast voice | Streaming audio, compressed upload, no second AI call for stock questions | First sound in 2–3 s |
-| E. Missing actions | The "Build" rows above, MCP approval screen | Each action has a test from proposal to saved result |
+### Live talk (2026-12-24, replaces older voice rules)
+- **Path:** browser to Google (`gemini-4-live`, `LIVE_VOICE_MODEL`) with a one-time key from `POST /agent/live-token`; the real key, instructions and tools stay on the server. Every tool call goes through our API, so roles hold: staff get no money and cannot buy by voice. Code: `features/advisor/` (`liveTalk.ts` engine and store, `LivePanel`, `AdvisorHost`, `Orb`), `services/live_voice.py`, `routers/agent_live.py`.
+- **Limit:** 30 min per person per day, server clock, kept in `ai_usage_logs`. Ends after 9 s of silence (25 s with a form open), when the app is hidden, or at the limit.
+- **Spoken yes saves only if** the form is complete, it was read back to the end, nothing changed since, and the words are a plain yes. Price over 5x or under 1/5 of the last, or a possible duplicate: tap only. One yes = one bill. Undo for 10 s. Delete, pay and System stock: never by voice.
+- **Numbers:** the voice may only say figures from a tool. It misread Malayalam numbers in a real test (14,66,000 said as 14,62,000), so `malayalamNumber.ts` hands it the words. It gets one language only, the one just spoken.
+- **Circle:** every main page, all roles, bottom corner, can be dragged; hidden on forms and settings unless a talk is on. Pages keep free space at the end so it covers nothing. Tips: `GET /agent/tip`, no AI, one per page, closed for the day, spoken only on tap.
+- **Answers fit one phone screen:** a line of figures, tabs, one chart or list, "See all". Older answers fold to one line.
+- **Forms:** short number boxes share a row (bags, kg/bag, buy, sell); a box is as wide as its value needs. Unit colours: `--color-unit-bag/box/tin/kg`, always with the word.
 
-### Do before starting (in this order)
-- [ ] 1. User approves this spec, and answers the damaged-stock question and the backend-gap fixes above.
-- [ ] 2. Live server checks: installed Starlette version; which voice key is set (Gemini or Sarvam); real per-step timings over 20 voice questions (baseline for Phase D). Needs the client's server, cannot be done on this PC.
-- [ ] 3. Confirm `ENABLE_AI` / `ENABLE_VOICE` flags and provider keys exist for the tests (Phase 4 here was never run: no keys).
-- [ ] 4. Write the failing tests first: totals cases, every edge-case row, double-Confirm, failed-Confirm retry, per-role 403 for each action.
-- [ ] 5. Then Phase A in `agent_actions.py` / `agent_loop.py` / `routers/agent_tools.py`, with the two manual-form fixes alongside it.
 - Rule of the checklist still applies: a row is ticked only with an e2e test passing against the running API.

@@ -56,6 +56,11 @@ def _norm(text: Any) -> str:
     return re.sub(r"[^\w\s]", " ", re.sub(r"\s+", " ", str(text or "")).strip().lower()).strip()
 
 
+def _sounds(text: Any) -> set[str]:
+    """Words of a name, with spellings that sound the same made one: speech cannot tell SREE, SRI, SHREE and SHRI apart."""
+    return {"sri" if w in ("sree", "shri", "shree") else w for w in _norm(text).split()}
+
+
 def _english(text: str) -> str:
     """Swap known Malayalam words for English so they can match catalog names."""
     out = []
@@ -127,8 +132,9 @@ async def _resolve(ctx: ToolContext, rows: list[tuple[uuid.UUID, str]], ident: A
     if row is not None:
         return {"id": str(row[0]), "name": row[1], "state": "ok", "candidates": []}
     if pick_only_match:
-        words = _norm(_english(said)).split()
-        whole = [r for r in rows if words and set(words) <= set(_norm(r[1]).split())]
+        words = _sounds(_english(said))
+        same = [r for r in rows if words and words == _sounds(r[1])]
+        whole = same if len(same) == 1 else [r for r in rows if words and words <= _sounds(r[1])]
         if len(whole) == 1:
             return {"id": str(whole[0][0]), "name": whole[0][1], "state": "ok", "candidates": []}
     return {"id": None, "name": said, "state": "choose" if cands else "missing", "candidates": cands}

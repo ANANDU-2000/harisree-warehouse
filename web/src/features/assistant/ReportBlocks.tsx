@@ -1,9 +1,10 @@
-/** One answer drawn as a small report. Every number, word and comparison comes finished from the server; this file only lays it out. */
+/** One answer drawn as a small report. Every number, word and comparison comes finished from the server; this file only lays it out.
+ * It always fits one phone screen: the parts share one place behind small tabs, and long lists open full screen. */
 import { clsx } from 'clsx'
 import { ArrowDown, ArrowUp, ChevronRight, Share2, Volume2 } from '@/ui/icons'
-import { lazy, Suspense } from 'react'
+import { lazy, Suspense, useId, useState } from 'react'
 import { Link } from 'react-router'
-import { formatMoney, formatQty, toast } from '@/ui'
+import { formatMoney, formatQty, Sheet, toast } from '@/ui'
 
 type Kind = 'money' | 'count' | 'qty'
 type Tone = 'good' | 'warn' | 'bad' | 'info'
@@ -17,10 +18,14 @@ export interface Report {
   say: { en: string; ml: string }
   metrics: Metric[]
   trend?: { title: string; kind: Kind; points: { label: string; value: number }[] }
-  bars?: { title: string; kind: Kind; items: BarItem[] }
+  bars?: { title: string; tab?: string; kind: Kind; items: BarItem[] }
   rows?: Row[]
   rows_title?: string
   more?: number
+  bills?: Row[]
+  bills_more?: number
+  /** the part to show first */
+  open?: 'bills'
   action?: { label: string; to: string }
 }
 
@@ -38,30 +43,81 @@ export function Highlight({ text, names }: { text: string; names: string[] }) {
   return <>{text.split(re).map((p, i) => (i % 2 ? <b key={i} className="font-bold text-text">{p}</b> : p))}</>
 }
 
-function Tile({ m }: { m: Metric }) {
+function Figure({ m }: { m: Metric }) {
   const up = (m.change ?? 0) > 0
   return (
-    <div className="min-w-0 rounded-xl bg-surface2 px-3 py-2.5">
-      <dt className="truncate text-[13px] font-medium text-muted">{m.label}</dt>
-      <dd className={clsx('text-[22px] leading-7 font-bold break-words', m.tone ? INK[m.tone] : 'text-text')}>
-        {show(m.value, m.kind)}{m.unit && <span className="text-sm font-semibold"> {m.unit}</span>}
-      </dd>
+    <div className="min-w-0">
+      <dt className="truncate text-[13px] text-muted">{m.label}</dt>
+      <dd className={clsx('text-lg leading-6 font-bold whitespace-nowrap', m.tone ? INK[m.tone] : 'text-text')}>{show(m.value, m.kind)}{m.unit && <span className="text-[13px] font-semibold"> {m.unit}</span>}</dd>
       {m.change != null && (
-        <dd className="flex items-center gap-0.5 text-[13px] font-semibold text-text">
+        <dd className="flex items-center text-[13px] font-semibold text-text">
           {m.change === 0 ? 'Same as before' : <>{up ? <ArrowUp className="size-3.5" aria-hidden /> : <ArrowDown className="size-3.5" aria-hidden />}{formatQty(Math.abs(m.change))}% {up ? 'more' : 'less'}</>}
         </dd>
       )}
-      {m.hint && <dd className="truncate text-[13px] text-muted">{m.hint}</dd>}
+      {m.hint && m.change == null && <dd className="truncate text-[13px] text-muted">{m.hint}</dd>}
     </div>
   )
 }
 
-const H = ({ children }: { children: string }) => <h3 className="pb-1.5 text-[13px] font-semibold text-muted">{children}</h3>
+function RowList({ rows }: { rows: Row[] }) {
+  return (
+    <ul className="divide-y divide-border">{rows.map((x) => {
+      const tone = x.tone ?? 'info'
+      const body = (
+        <>
+          <span className="min-w-0 flex-1">
+            <span className="flex items-center gap-2"><b className="min-w-0 truncate text-[15px] font-semibold text-text">{x.title}</b>{x.status && <span className={clsx('shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold', CHIP[tone])}>{x.status}</span>}</span>
+            {x.sub && <span className="block truncate text-[13px] text-muted">{x.sub}</span>}
+            {x.max ? <span className="mt-1 block h-1 max-w-64 rounded-full bg-surface2" aria-hidden><span className={clsx('bar-grow block h-1 rounded-full', FILL[tone])} style={{ width: `${Math.max(2, Math.min(100, (x.value / x.max) * 100))}%` }} /></span> : null}
+          </span>
+          <span className={clsx('shrink-0 text-right text-[15px] font-bold', tone === 'bad' ? 'text-error' : 'text-text')}>{show(x.value, x.kind)}{x.unit && <span className="text-[13px] font-semibold"> {x.unit}</span>}</span>
+        </>
+      )
+      const cls = 'flex min-h-[52px] items-center gap-3 py-1.5'
+      return <li key={x.id}>{x.to ? <Link to={x.to} className={cls}>{body}</Link> : <div className={cls}>{body}</div>}</li>
+    })}</ul>
+  )
+}
 
-export function ReportBlocks({ report: r, said, onRead }: { report: Report; said?: string; onRead?: () => void }) {
+function BarList({ items, kind }: { items: BarItem[]; kind: Kind }) {
+  const top = Math.max(1, ...items.map((b) => b.value))
+  return (
+    <ul className="grid grid-cols-[minmax(0,1fr)] gap-2.5">{items.map((b, i) => {
+      const row = (
+        <>
+          <span className="flex items-baseline justify-between gap-3 text-[15px] leading-5"><b className="min-w-0 truncate font-semibold text-text">{b.label}</b><span className="shrink-0 font-semibold text-text">{show(b.value, kind)}</span></span>
+          <span className="mt-1 block h-1.5 rounded-full bg-surface2"><span className="bar-grow block h-1.5 rounded-full bg-primary" style={{ width: `${Math.max(2, (b.value / top) * 100)}%`, animationDelay: `${i * 60}ms` }} /></span>
+        </>
+      )
+      return <li key={b.id ?? b.label}>{b.to ? <Link to={b.to} className="block">{row}</Link> : row}</li>
+    })}</ul>
+  )
+}
+
+type Part = { key: string; tab: string; title: string; count: number; more: number; fits: number; draw: (all: boolean) => React.ReactNode }
+
+function partsOf(r: Report): Part[] {
+  const out: Part[] = []
+  const t = r.trend, b = r.bars
+  if (t && t.points.length > 1) out.push({ key: 'trend', tab: 'Chart', title: t.title, count: 0, more: 0, fits: 0, draw: () => <Suspense fallback={<div className="h-36" />}><TrendChart points={t.points} money={t.kind === 'money'} line={r.topic === 'item' || r.topic === 'prices'} title={t.title} /></Suspense> })
+  if (b && b.items.length > 0) out.push({ key: 'bars', tab: b.tab ?? b.title, title: b.title, count: b.items.length, more: 0, fits: 4, draw: (all) => <BarList items={all ? b.items : b.items.slice(0, 4)} kind={b.kind} /> })
+  const list = (key: string, title: string, rows: Row[] | undefined, more = 0) => { if (rows?.length) out.push({ key, tab: title, title, count: rows.length, more, fits: 3, draw: (all) => <RowList rows={all ? rows : rows.slice(0, 3)} /> }) }
+  list('rows', r.rows_title ?? r.title, r.rows, r.more)
+  list('bills', 'Bills', r.bills, r.bills_more)
+  return out
+}
+
+/** `folded` = an older answer: one line, opens again with a tap, so the chat stays short. */
+export function ReportBlocks({ report: r, said, onRead, folded = false }: { report: Report; said?: string; onRead?: () => void; folded?: boolean }) {
+  const id = useId()
+  const parts = partsOf(r)
+  const [tab, setTab] = useState<string>(r.open ?? parts[0]?.key ?? '')
+  const [all, setAll] = useState(false)
+  const [reopened, setReopened] = useState(false)
+  const now = parts.find((x) => x.key === tab) ?? parts[0]
   const text = said || r.say?.en || ''
   const names = [r.title, ...(r.rows ?? []).map((x) => x.title), ...(r.bars?.items ?? []).map((x) => x.label)]
-  const top = Math.max(1, ...(r.bars?.items ?? []).map((b) => b.value))
+  const rest = now ? Math.max(0, now.count - now.fits) + now.more : 0
   const share = async () => {
     const lines = [`${r.title}${r.period ? ` (${r.period})` : ''}`, text, ...(r.metrics ?? []).map((m) => `${m.label}: ${show(m.value, m.kind)}${m.unit ? ` ${m.unit}` : ''}`), ...(r.rows ?? []).map((x) => `${x.title}: ${show(x.value, x.kind)}${x.unit ? ` ${x.unit}` : ''}`)]
     try {
@@ -69,65 +125,53 @@ export function ReportBlocks({ report: r, said, onRead }: { report: Report; said
       else { await navigator.clipboard.writeText(lines.join('\n')); toast.success('Copied. Paste it anywhere.') }
     } catch { /* closed the share box */ }
   }
+  if (folded && !reopened) {
+    const m = r.metrics?.[0]
+    return (
+      <button type="button" onClick={() => setReopened(true)} aria-label={`Open ${r.title} again`} data-testid="report-folded" className="flex min-h-12 w-full items-center gap-3 rounded-2xl border border-border bg-card px-4 text-left">
+        <span className="min-w-0 flex-1 truncate text-[15px] font-semibold text-text">{r.title}{r.period && <span className="font-normal text-muted"> · {r.period}</span>}</span>
+        {m && <span className="shrink-0 text-[15px] font-bold text-text">{show(m.value, m.kind)}{m.unit ? ` ${m.unit}` : ''}</span>}
+        <ChevronRight className="size-4 shrink-0 text-muted" aria-hidden />
+      </button>
+    )
+  }
   return (
-    <section data-testid="report" data-topic={r.topic} aria-label={r.title} className="grid grid-cols-[minmax(0,1fr)] gap-4 rounded-2xl border border-border bg-card p-4 pop-in">
+    <section data-testid="report" data-topic={r.topic} aria-label={r.title} className="grid grid-cols-[minmax(0,1fr)] gap-3 rounded-2xl border border-border bg-card p-4 pop-in">
       <div>
-        <div className="flex items-center gap-1">
-          <h2 className="min-w-0 flex-1 text-[13px] font-semibold text-muted">{r.title}{r.period ? ` · ${r.period}` : ''}</h2>
-          {onRead && <button type="button" onClick={onRead} aria-label="Read aloud" className="-my-2 grid size-11 shrink-0 place-items-center rounded-full text-muted hover:bg-surface2"><Volume2 className="size-5" aria-hidden /></button>}
-          <button type="button" onClick={() => void share()} aria-label="Share" className="-my-2 -mr-2 grid size-11 shrink-0 place-items-center rounded-full text-muted hover:bg-surface2"><Share2 className="size-5" aria-hidden /></button>
-        </div>
-        <p className="pt-1 text-[17px] leading-7 text-text" data-testid="report-say"><Highlight text={text} names={names} /></p>
+        <h2 className="truncate text-[13px] font-semibold text-muted">{r.title}{r.period ? ` · ${r.period}` : ''}</h2>
+        <p className="pt-0.5 text-base leading-6 text-text" data-testid="report-say"><Highlight text={text} names={names} /></p>
       </div>
 
-      {r.metrics?.length > 0 && (
-        <dl className={clsx('grid gap-2', r.metrics.length === 1 ? 'grid-cols-1' : r.metrics.length === 3 ? 'grid-cols-2 tablet:grid-cols-3 [&>:first-child]:max-tablet:col-span-2' : 'grid-cols-2 tablet:grid-cols-4')} data-testid="report-metrics">
-          {r.metrics.map((m) => <Tile key={m.label} m={m} />)}
-        </dl>
-      )}
+      {r.metrics?.length > 0 && <dl className="flex flex-wrap justify-between gap-x-4 gap-y-2 border-y border-border py-2.5 tablet:justify-start tablet:gap-x-12" data-testid="report-metrics">{r.metrics.map((m) => <Figure key={m.label} m={m} />)}</dl>}
 
-      {r.trend && r.trend.points.length > 1 && (
-        <div data-testid="report-trend"><H>{r.trend.title}</H>
-          <Suspense fallback={<div className="h-36" />}><TrendChart points={r.trend.points} money={r.trend.kind === 'money'} line={r.topic === 'item' || r.topic === 'prices'} title={r.trend.title} /></Suspense>
+      {parts.length > 1 && (
+        <div role="tablist" aria-label="Parts of this report" className="grid auto-cols-fr grid-flow-col rounded-xl bg-surface2 p-1" data-testid="report-tabs">
+          {parts.map((x) => <button key={x.key} type="button" role="tab" id={`${id}-${x.key}`} aria-controls={`${id}-panel`} aria-selected={x === now} onClick={() => setTab(x.key)} className={clsx('min-h-9 min-w-0 truncate rounded-lg px-1 text-[14px] font-semibold', x === now ? 'bg-card text-primary shadow-sm' : 'text-text')}>{x.tab}</button>)}
         </div>
       )}
 
-      {r.bars && r.bars.items.length > 0 && (
-        <div data-testid="report-bars"><H>{r.bars.title}</H>
-          <ul className="grid grid-cols-[minmax(0,1fr)] gap-3">{r.bars.items.map((b, i) => {
-            const row = (
-              <>
-                <span className="flex items-baseline justify-between gap-3 text-[15px]"><b className="min-w-0 truncate font-semibold text-text">{b.label}</b><span className="shrink-0 font-semibold text-text">{show(b.value, r.bars!.kind)}</span></span>
-                <span className="mt-1.5 block h-2 rounded-full bg-surface2"><span className="bar-grow block h-2 rounded-full bg-primary" style={{ width: `${Math.max(2, (b.value / top) * 100)}%`, animationDelay: `${i * 60}ms` }} /></span>
-              </>
-            )
-            return <li key={b.id ?? b.label}>{b.to ? <Link to={b.to} className="block">{row}</Link> : row}</li>
-          })}</ul>
+      {now && (
+        <div id={`${id}-panel`} role={parts.length > 1 ? 'tabpanel' : undefined} aria-labelledby={parts.length > 1 ? `${id}-${now.key}` : undefined} data-testid={`report-${now.key}`} className={parts.length > 1 ? 'min-h-[156px]' : undefined}>
+          {now.draw(false)}
         </div>
       )}
 
-      {r.rows && r.rows.length > 0 && (
-        <div data-testid="report-rows">{r.rows_title && <H>{r.rows_title}</H>}
-          <ul className="divide-y divide-border">{r.rows.map((x) => {
-            const tone = x.tone ?? 'info'
-            const body = (
-              <>
-                <span className="min-w-0 flex-1">
-                  <span className="flex items-center gap-2"><b className="min-w-0 truncate text-[15px] font-semibold text-text">{x.title}</b>{x.status && <span className={clsx('shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold', CHIP[tone])}>{x.status}</span>}</span>
-                  {x.sub && <span className="block text-sm text-muted">{x.sub}</span>}
-                  {x.max ? <span className="mt-1.5 block h-1.5 max-w-64 rounded-full bg-surface2" aria-hidden><span className={clsx('bar-grow block h-1.5 rounded-full', FILL[tone])} style={{ width: `${Math.max(2, Math.min(100, (x.value / x.max) * 100))}%` }} /></span> : null}
-                </span>
-                <span className={clsx('shrink-0 text-right text-base font-bold', tone === 'bad' ? 'text-error' : 'text-text')}>{show(x.value, x.kind)}{x.unit && <span className="text-sm font-semibold"> {x.unit}</span>}</span>
-                {x.to && <ChevronRight className="size-4 shrink-0 text-muted" aria-hidden />}
-              </>
-            )
-            return <li key={x.id}>{x.to ? <Link to={x.to} className="flex min-h-14 items-center gap-3 py-2.5">{body}</Link> : <div className="flex min-h-14 items-center gap-3 py-2.5">{body}</div>}</li>
-          })}</ul>
-          {!!r.more && <p className="pt-1 text-sm text-muted">and {r.more} more</p>}
-        </div>
-      )}
+      <div className="flex items-center gap-1">
+        {r.action && <Link to={r.action.to} data-testid="report-action" className="inline-flex min-h-11 items-center gap-1 rounded-xl bg-primary px-4 text-[15px] font-semibold whitespace-nowrap text-white active:bg-primary-pressed">{r.action.label}</Link>}
+        {now && rest > 0 && <button type="button" onClick={() => setAll(true)} data-testid="report-all" className="min-h-11 rounded-xl px-3 text-[15px] font-semibold whitespace-nowrap text-link">See all {now.count + now.more}</button>}
+        <span className="flex-1" />
+        {onRead && <button type="button" onClick={onRead} aria-label="Read aloud" className="grid size-11 shrink-0 place-items-center rounded-full text-muted hover:bg-surface2"><Volume2 className="size-5" aria-hidden /></button>}
+        <button type="button" onClick={() => void share()} aria-label="Share" className="-mr-2 grid size-11 shrink-0 place-items-center rounded-full text-muted hover:bg-surface2"><Share2 className="size-5" aria-hidden /></button>
+      </div>
 
-      {r.action && <Link to={r.action.to} data-testid="report-action" className="inline-flex min-h-12 items-center justify-center gap-1 justify-self-start rounded-xl bg-primary px-5 text-[15px] font-semibold text-white active:bg-primary-pressed">{r.action.label}<ChevronRight className="size-4" aria-hidden /></Link>}
+      {now && all && (
+        <Sheet open onClose={() => setAll(false)} title={now.title}>
+          <div className="pb-4">
+            {now.draw(true)}
+            {now.more > 0 && <p className="pt-3 text-sm text-muted">{now.more} more. {r.action && <Link to={now.key === 'bills' ? '/purchase' : r.action.to} className="font-semibold text-link">Open the full list</Link>}</p>}
+          </div>
+        </Sheet>
+      )}
     </section>
   )
 }

@@ -6,7 +6,7 @@
  */
 import { useQuery } from '@tanstack/react-query'
 import { clsx } from 'clsx'
-import { Bell, ClipboardList, Clock, PackageCheck, PencilLine, Plus, RefreshCw, Truck, TriangleAlert } from '@/ui/icons'
+import { Bell, ClipboardList, Clock, PackageCheck, PencilLine, RefreshCw, Truck, TriangleAlert } from '@/ui/icons'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
 import { api, bizPath } from '@/api/client'
@@ -137,10 +137,6 @@ export default function HomePage() {
               <Kpi icon={<PackageCheck />} tint="bg-success-bg text-success" label="Sold today" value={counted.data ? String(counted.data.items_sold) : '–'} onClick={() => void navigate('/reports?tab=stock&period=today&show=sold')} />
               <Kpi icon={<ClipboardList />} tint="bg-info-bg text-info" label="Not counted" text="Not checked today" value={counted.data ? String(counted.data.items_not_counted) : '–'} onClick={() => void navigate('/reports?tab=stock&period=today&show=uncounted')} />
             </div>
-            <button type="button" onClick={() => void navigate('/purchase/new')}
-              className="mt-1 flex min-h-11 items-center justify-center gap-2 rounded-[10px] bg-primary px-4 text-sm font-bold text-white active:scale-[0.98] tablet:hidden">
-              <Plus className="size-4" strokeWidth={2.25} />New purchase
-            </button>
           </section>
 
           <ActivityFeed bid={bid} period={period} bundled={op?.recentTradePurchases ?? null} go={(r) => void navigate(r)} />
@@ -192,7 +188,7 @@ function ControlCenter({ dash, period, showMoney }: { dash: ReturnType<typeof pa
   const units: string[] = []
   const q = (n: number) => (Math.abs(n) < 0.001 ? '' : Number.isInteger(n) ? String(n) : n.toFixed(1))
   if (dash.totalBags > 0.001) units.push(`${q(dash.totalBags)} bags`)
-  if (dash.totalKg > 0.001) units.push(`${q(dash.totalKg)} KG`)
+  if (dash.totalKg > 0.001) units.push(`${dash.totalKg.toLocaleString('en-IN', { maximumFractionDigits: 1 })} kg`)
   if (dash.totalBoxes > 0.001) units.push(`${q(dash.totalBoxes)} boxes`)
   if (dash.totalTins > 0.001) units.push(`${q(dash.totalTins)} tins`)
   const bills = `${dash.purchaseCount} ${dash.purchaseCount === 1 ? 'bill' : 'bills'}`

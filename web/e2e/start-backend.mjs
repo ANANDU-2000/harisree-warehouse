@@ -25,6 +25,8 @@ const child = spawn(py, ['-c', boot], {
     HEXA_USE_SQLITE: '1',
     DATABASE_URL: `sqlite+aiosqlite:///${db.replaceAll('\\', '/')}`,
     REDIS_URL: '',
+    // Tests never talk to the paid live voice; the kept preview does.
+    ...(live ? {} : { LIVE_VOICE_MODEL: '' }),
     // e2e must never send real push alerts.
     VAPID_PRIVATE_KEY: '',
     VAPID_PUBLIC_KEY: '',

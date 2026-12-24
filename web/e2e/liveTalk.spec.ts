@@ -1,0 +1,253 @@
+/// <reference lib="dom" />
+import type { Page, WebSocketRoute } from '@playwright/test'
+import { expect, test } from './fixtures'
+import { call, createSupplierAndItem, seed, type Seeded } from './seed'
+
+let s: Seeded
+let supplier: string
+let item: string
+test.beforeAll(async () => {
+  s = await seed()
+  const tag = Math.random().toString(36).slice(2, 6).toUpperCase()
+  supplier = `TALKCO ${tag}`
+  item = (await createSupplierAndItem(s, supplier, `TALKITEM ${tag} 50KG`)).itemName
+})
+
+type Msg = { setup?: unknown; toolResponse?: { functionResponses: { response: Record<string, unknown> }[] }; realtimeInput?: { text?: string; audio?: unknown } }
+/** Google's side of the talk, played by the test. Our own server is the real one. */
+class Voice {
+  ws: WebSocketRoute | null = null
+  got: Msg[] = []
+  sockets = 0
+  private send(m: unknown) { this.ws!.send(JSON.stringify(m)) }
+  hear(text: string) { this.send({ serverContent: { inputTranscription: { text } } }) }
+  say(text: string, seconds = 0.4) {
+    this.send({ serverContent: { modelTurn: { parts: [{ inlineData: { data: Buffer.alloc(Math.round(24000 * seconds) * 2, 1).toString('base64'), mimeType: 'audio/pcm;rate=24000' } }] }, outputTranscription: { text } } })
+    this.send({ serverContent: { turnComplete: true } })
+  }
+  async tool(name: string, args: Record<string, unknown> = {}) {
+    const n = this.got.filter((m) => m.toolResponse).length
+    this.send({ toolCall: { functionCalls: [{ id: `c${n}`, name, args }] } })
+    await expect.poll(() => this.got.filter((m) => m.toolResponse).length, { timeout: 10_000 }).toBe(n + 1)
+    return this.got.filter((m) => m.toolResponse)[n]!.toolResponse!.functionResponses[0]!.response
+  }
+}
+async function prepare(page: Page, token = s.owner.refresh, left = 1800) {
+  const v = new Voice()
+  await page.addInitScript((t) => {
+    if (!localStorage.getItem('hx.refresh')) localStorage.setItem('hx.refresh', t)
+    const w = window as unknown as { micOn: number }
+    w.micOn = 0
+    navigator.mediaDevices.getUserMedia = async () => {
+      const ctx = new AudioContext(), dest = ctx.createMediaStreamDestination(), track = dest.stream.getTracks()[0]!, end = track.stop.bind(track)
+      w.micOn++
+      let on = true
+      track.stop = () => { if (on) { on = false; w.micOn-- } end() }
+      return dest.stream
+    }
+  }, token)
+  await page.route('**/agent/live-token', (r) => r.fulfill({ json: { on: true, token: 'one-time', url: 'wss://voice.test/live', model: 'models/x', session_id: '00000000-0000-4000-8000-000000000001', seconds_left: left } }))
+  await page.route('**/agent/live-beat', (r) => r.fulfill({ json: { seconds_left: left } }))
+  await page.routeWebSocket(/voice\.test/, (ws) => {
+    v.ws = ws
+    v.sockets++
+    ws.onMessage((raw) => { const m = JSON.parse(String(raw)) as Msg; if (m.setup) ws.send(JSON.stringify({ setupComplete: {} })); else if (!m.realtimeInput?.audio) v.got.push(m) })
+  })
+  return v
+}
+const panel = (page: Page) => page.getByTestId('live-panel')
+const micOn = (page: Page) => page.evaluate(() => (window as unknown as { micOn: number }).micOn)
+async function talk(page: Page) {
+  await page.getByTestId('advisor-circle').click()
+  await expect(panel(page)).toHaveAttribute('data-phase', 'listening', { timeout: 10_000 })
+}
+const bills = async () => (await call<{ items?: unknown[] } | unknown[]>(`/v1/businesses/${s.businessId}/trade-purchases?limit=50`, { token: s.owner.access }).then((r) => (Array.isArray(r) ? r : r.items ?? []))).length
+
+test('the form fills while I talk; only a yes after the read-back saves, once, and Undo takes it back', async ({ page }) => {
+  const v = await prepare(page)
+  const before = await bills()
+  await page.goto('/home')
+  await talk(page)
+  const form = page.getByTestId('purchase-card')
+  v.hear(`bought ten bags of ${item}`)
+  const first = await v.tool('purchase_form', { lines: [{ item, qty: 10, unit: 'bag' }] })
+  expect(first.read_back).toBeUndefined()
+  await expect(form).toContainText('10 bags')
+  await expect(form.locator('.field-asked').first()).toBeVisible() // what is missing glows
+  v.say('Which supplier, and what rate?')
+  v.hear(`from ${supplier}, two thousand a bag`)
+  const full = await v.tool('purchase_form', { supplier, lines: [{ line: 1, rate: 2000, rate_basis: 'per_bag' }] })
+  expect(String(full.read_back)).toContain('20,000')
+  await expect(page.getByTestId('card-total')).toContainText('₹20,000')
+  await expect(form).toContainText(supplier)
+
+  v.hear('yes') // before it was read out
+  expect(await v.tool('save_now')).toMatchObject({ saved: false })
+  expect(await bills()).toBe(before)
+  v.say('Twenty thousand in total. Shall I save it?')
+  await page.waitForTimeout(700)
+  v.hear('make it twelve bags')
+  await v.tool('purchase_form', { lines: [{ line: 1, qty: 12 }] })
+  await expect(page.getByTestId('card-total')).toContainText('₹24,000')
+  v.hear(' yes') // changed since the last read-back
+  expect(await v.tool('save_now')).toMatchObject({ saved: false })
+  expect(await bills()).toBe(before)
+  v.say('Twenty four thousand in total. Shall I save it?')
+  await page.waitForTimeout(700)
+  v.hear('yes, save it')
+  const done = await v.tool('save_now')
+  expect(done, JSON.stringify(done)).toMatchObject({ saved: true })
+  expect(await v.tool('save_now')).not.toMatchObject({ saved: true })
+  expect(await bills()).toBe(before + 1)
+  await expect(form).toHaveCount(0)
+  await expect(page.getByTestId('live-saved')).toContainText('Saved')
+  await page.getByTestId('live-undo').click()
+  await expect(page.getByTestId('live-saved')).toContainText('Taken back')
+  expect(await bills()).toBe(before)
+  await page.getByTestId('live-close').click()
+  await expect(panel(page)).toHaveCount(0)
+  await expect.poll(() => micOn(page)).toBe(0)
+})
+
+test('a value changed by hand reaches the voice, the old yes no longer counts, and Save on the screen works', async ({ page }) => {
+  const v = await prepare(page)
+  const before = await bills()
+  await page.goto('/home')
+  await talk(page)
+  v.hear('buy')
+  await v.tool('purchase_form', { supplier, lines: [{ item, qty: 5, unit: 'bag', rate: 2000, rate_basis: 'per_bag' }] })
+  v.say('Ten thousand. Shall I save it?')
+  await page.getByTestId('card-line-0').first().click()
+  await page.getByTestId('card-qty-0').fill('7')
+  await page.getByTestId('card-qty-0').press('Enter')
+  await expect(page.getByTestId('card-total')).toContainText('₹14,000')
+  await expect.poll(() => v.got.some((m) => m.realtimeInput?.text?.includes('changed the form by hand'))).toBe(true)
+  v.hear('yes')
+  expect(await v.tool('save_now')).toMatchObject({ saved: false })
+  expect(await bills()).toBe(before)
+  await page.getByTestId('card-save').click()
+  await expect(page.getByTestId('live-saved')).toContainText('Saved')
+  expect(await bills()).toBe(before + 1)
+})
+
+test('a strange price cannot be saved by voice; the form asks for a tap', async ({ page }) => {
+  const v = await prepare(page)
+  const buy = await call<{ confirm_token: string }>(`/v1/businesses/${s.businessId}/agent/tools/create_purchase/call`, { method: 'POST', token: s.owner.access, body: JSON.stringify({ args: { supplier, lines: [{ item, qty: 1, unit: 'bag', rate: 2000, rate_basis: 'per_bag' }], invoice_number: `ODD-${Date.now()}` } }) })
+  await call(`/v1/businesses/${s.businessId}/agent/confirm`, { method: 'POST', token: s.owner.access, body: JSON.stringify({ confirm_token: buy.confirm_token }) })
+  const before = await bills()
+  await page.goto('/home')
+  await talk(page)
+  v.hear('buy')
+  const r = await v.tool('purchase_form', { supplier, lines: [{ item, qty: 5, unit: 'bag', rate: 20, rate_basis: 'per_bag' }] })
+  expect(r.needs_tap).toBeTruthy()
+  await expect(page.getByTestId('card-needs-tap')).toBeVisible()
+  v.say('Please check the price.')
+  await page.waitForTimeout(600)
+  v.hear('yes save')
+  expect(await v.tool('save_now')).not.toMatchObject({ saved: true })
+  expect(await bills()).toBe(before)
+})
+
+test('counting by voice changes Physical only, after a yes', async ({ page }) => {
+  const v = await prepare(page)
+  await page.goto('/stock')
+  await talk(page)
+  v.hear('there are 9 bags')
+  const r = await v.tool('count_stock', { item, qty: 9 })
+  expect(String(r.read_back)).toContain('9 bags')
+  await expect(page.getByTestId('live-count')).toContainText('9 bags')
+  v.say('Nine bags. Shall I save it?')
+  await page.waitForTimeout(700)
+  v.hear('yes')
+  const done = await v.tool('save_now')
+  if (r.needs_tap) await page.getByTestId('live-count-save').click()
+  else expect(done).toMatchObject({ saved: true })
+  await expect(page.getByTestId('live-saved')).toContainText('9')
+})
+
+test('the talk goes on when the page changes, is told what page it is on, and lost connections switch the mic off', async ({ page }, info) => {
+  const v = await prepare(page, s.owner.refresh, 240)
+  await page.goto('/home')
+  await talk(page)
+  await expect(page.getByTestId('live-left')).toHaveText('4 min left today')
+  v.hear('hello')
+  v.say('Hello.')
+  await expect(page.getByTestId('live-reply')).toHaveText('Hello.')
+  if (info.project.name === 'phone') {
+    await page.getByRole('button', { name: 'Make small, keep talking' }).click()
+    await expect(page.getByTestId('advisor-circle')).toHaveAttribute('data-phase', /listening|speaking/)
+  }
+  await page.getByRole('link', { name: 'Purchases' }).first().click()
+  await expect(page).toHaveURL(/\/purchase$/)
+  expect(await micOn(page)).toBe(1)
+  expect(v.sockets).toBe(1)
+  if (info.project.name === 'phone') await page.getByTestId('advisor-circle').click()
+  await expect(panel(page)).toBeVisible()
+  await v.ws!.close()
+  await expect(page.getByTestId('live-state')).toContainText('connection was lost')
+  await expect.poll(() => micOn(page)).toBe(0)
+})
+
+test('when the daily time is used it says so in plain words and opens no microphone', async ({ page }) => {
+  await prepare(page)
+  await page.route('**/agent/live-token', (r) => r.fulfill({ status: 429, json: { detail: { code: 'live_limit', message: 'Your live voice time for today is used. You can still type, and it starts again tomorrow.' } } }))
+  await page.goto('/home')
+  await page.getByTestId('advisor-circle').click()
+  await expect(page.getByText(/live voice time for today is used/)).toBeVisible()
+  expect(await micOn(page)).toBe(0)
+})
+
+test('the circle is on every main page, covers nothing at the end of the page, and stays away from forms', async ({ page }) => {
+  await prepare(page)
+  for (const path of ['/home', '/stock', '/purchase', '/reports', '/contacts', '/catalog']) {
+    await page.goto(path)
+    await expect(page.getByTestId('advisor-circle'), path).toBeVisible()
+    await page.waitForLoadState('networkidle')
+    const under = await page.evaluate(async () => {
+      // To the very end: long lists load more on the way, and side panels scroll by themselves.
+      for (let i = 0, last = -1; i < 40 && last !== document.documentElement.scrollHeight; i++) {
+        last = document.documentElement.scrollHeight
+        window.scrollTo(0, last)
+        for (const e of document.querySelectorAll('main *')) if (e.scrollHeight > e.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(e).overflowY)) e.scrollTop = e.scrollHeight
+        await new Promise((r) => setTimeout(r, 400))
+      }
+      const c = document.querySelector('[data-testid=advisor-circle]')!.getBoundingClientRect()
+      const hit = Array.from(document.querySelectorAll<HTMLElement>('main button, main a, main input, main td')).filter((e) => {
+        const b = e.getBoundingClientRect()
+        return b.width && b.height && b.width < innerWidth * 2 && b.left < c.right - 2 && b.right > c.left + 2 && b.top < c.bottom - 2 && b.bottom > c.top + 2 && getComputedStyle(e).visibility !== 'hidden'
+      })
+      return { hit: hit.map((e) => (e.textContent || e.getAttribute('aria-label') || e.tagName).slice(0, 40)), side: document.documentElement.scrollWidth - innerWidth }
+    })
+    expect(under, path).toEqual({ hit: [], side: expect.any(Number) })
+    expect(under.side, path).toBeLessThanOrEqual(0)
+  }
+  for (const path of ['/purchase/new', '/settings', '/assistant', '/catalog/quick-add']) {
+    await page.goto(path)
+    await expect(page.locator('main')).toBeVisible()
+    await expect(page.getByTestId('advisor-circle'), path).toHaveCount(0)
+  }
+})
+
+test('one tip per page, silent until tapped, and a closed tip stays closed today', async ({ page }) => {
+  await prepare(page)
+  await page.route('**/agent/tip?**', (r) => r.fulfill({ json: r.request().url().includes('page=home') ? { key: 'low:1', text: '1 item is low. First: SUGAR.', label: 'Order now', to: '/purchase/new' } : null }))
+  await page.goto('/home')
+  await expect(page.getByTestId('advisor-tip')).toContainText('SUGAR')
+  await expect(page.getByTestId('advisor-tip').getByRole('link', { name: 'Order now' })).toBeVisible()
+  await page.getByRole('button', { name: 'Close tip' }).click()
+  await expect(page.getByTestId('advisor-tip')).toHaveCount(0)
+  await page.reload()
+  await expect(page.getByTestId('advisor-circle')).toBeVisible()
+  await page.waitForTimeout(1800)
+  await expect(page.getByTestId('advisor-tip')).toHaveCount(0)
+})
+
+test('staff have the circle too, and the voice gets no money for them', async ({ page }) => {
+  const v = await prepare(page, s.staff.refresh)
+  await page.goto('/staff/home')
+  await talk(page)
+  v.hear('how much did we buy')
+  expect(JSON.stringify(await v.tool('report', { topic: 'purchases' }))).not.toMatch(/₹|\d{4,}/)
+  expect(await v.tool('purchase_form', { supplier, lines: [{ item, qty: 1 }] })).toHaveProperty('error')
+  await expect(page.getByTestId('purchase-card')).toHaveCount(0)
+})

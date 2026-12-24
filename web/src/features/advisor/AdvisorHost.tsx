@@ -1,0 +1,133 @@
+/** The assistant on every page: a blue circle in the corner, a short tip for the page, and the live talk. Mounted once, so a talk goes on when the page changes. */
+import { clsx } from 'clsx'
+import { useQuery } from '@tanstack/react-query'
+import { useEffect, useRef, useState } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router'
+import { api, bizPath } from '@/api/client'
+import { useBusinessId, useSession } from '@/auth/session'
+import { createVoicePlayer } from '@/features/assistant/voicePlayer'
+import { draftNow } from '@/features/purchase/wizard/store'
+import { toast, useBreakpoint } from '@/ui'
+import { Volume2, X } from '@/ui/icons'
+import { endTalk, startTalk, useTalk, type Screen } from './liveTalk'
+import { LivePanel, STATE_ORB, STATE_WORD } from './LivePanel'
+import { Orb } from './Orb'
+
+interface Tip { key: string; text: string; label?: string; to?: string }
+const today = () => new Date().toLocaleDateString('en-CA')
+const DISMISSED = 'hx.tips.closed'
+const closedTips = (): string[] => { try { const v = JSON.parse(localStorage.getItem(DISMISSED) ?? '{}') as { day?: string; keys?: string[] }; return v.day === today() ? v.keys ?? [] : [] } catch { return [] } }
+const SPOT = 'hx.orb.spot'
+
+/** Only what this page is about: its name, its address and, on the purchase form, what is typed. */
+export function screenNow(path: string): Screen {
+  const h1 = document.querySelector('main h1')?.textContent?.trim() ?? ''
+  const s: Screen = { page: h1.slice(0, 120), route: path.slice(0, 200) }
+  if (path.startsWith('/purchase/new')) {
+    const d = draftNow()
+    s.form = { supplier: d.supplierName, items: d.lines.slice(0, 12).map((l) => ({ item: l.itemName, qty: l.qty, unit: l.unit })) }
+  }
+  return s
+}
+
+/** Start talking from anywhere. Where live voice is not possible the assistant page takes over with record-and-send. */
+export function useStartTalk() {
+  const bid = useBusinessId()
+  const nav = useNavigate()
+  const path = useLocation().pathname
+  return async (onFallback?: () => void) => {
+    if (!bid) return
+    const r = await startTalk(bid, screenNow(path))
+    const note = useTalk.getState().note
+    if (r === 'fallback') { if (onFallback) onFallback(); else void nav('/assistant', { state: { talk: true } }) }
+    else if (r === 'no' && note && !useTalk.getState().open) toast.info(note)
+  }
+}
+
+function useTip(bid: string | null | undefined, path: string, on: boolean): [Tip | null, () => void] {
+  const [closed, setClosed] = useState(closedTips)
+  const page = /^\/(staff\/)?home$/.test(path) ? 'home' : /^\/(staff\/)?stock$/.test(path) ? 'stock' : path === '/purchase' ? 'purchases' : path === '/reports' ? 'reports' : /^\/catalog\/item\/[0-9a-f-]{36}$/.test(path) ? 'item' : ''
+  const id = page === 'item' ? path.split('/')[3] : undefined
+  const q = useQuery({ queryKey: ['stock', bid, 'tip', page, id], queryFn: ({ signal }) => api<Tip | null>(bizPath(bid!, '/agent/tip'), { query: { page, item_id: id }, signal }), enabled: on && !!bid && !!page, staleTime: 5 * 60_000, retry: false })
+  const tip = page && q.data && !closed.includes(q.data.key) ? q.data : null
+  const close = () => {
+    if (!tip) return
+    const keys = [...closed, tip.key].slice(-60)
+    setClosed(keys)
+    try { localStorage.setItem(DISMISSED, JSON.stringify({ day: today(), keys })) } catch { /* private mode */ }
+  }
+  return [tip, close]
+}
+
+export function AdvisorHost({ hidden }: { hidden: boolean }) {
+  const bid = useBusinessId()
+  const bp = useBreakpoint()
+  const path = useLocation().pathname
+  const signedIn = useSession((s) => !!s.business)
+  const start = useStartTalk()
+  const phase = useTalk((s) => s.phase)
+  const open = useTalk((s) => s.open)
+  const level = useTalk((s) => s.level)
+  const waiting = useTalk((s) => !!(s.card || s.count))
+  const talking = phase !== 'off'
+  const [tip, closeTip] = useTip(bid, path, !hidden && !talking && !open)
+  const [player] = useState(() => createVoicePlayer(() => undefined))
+  const [ready, setReady] = useState('') // the tip slides in a moment after the page, so it never fights the first look or tap
+  useEffect(() => { const t = window.setTimeout(() => setReady(path), 1200); return () => window.clearTimeout(t) }, [path])
+  useEffect(() => () => player.stop(), [player, path])
+  // Gone to another page on a phone: the page is shown, the talk goes on in the small circle.
+  const was = useRef(path)
+  useEffect(() => { if (was.current !== path) { was.current = path; if (bp === 'phone' && !waiting) useTalk.setState({ open: false }) } }, [path, bp, waiting])
+  useEffect(() => () => { if (useTalk.getState().phase !== 'off') endTalk() }, []) // signed out
+
+  // The circle can be moved up or down, and to the other side.
+  const [spot, setSpot] = useState<{ side: 'left' | 'right'; up: number }>(() => { try { const v = JSON.parse(localStorage.getItem(SPOT) ?? 'null') as { side: 'left' | 'right'; up: number } | null; return v && Number.isFinite(v.up) ? { side: v.side === 'left' ? 'left' : 'right', up: Math.max(0, v.up) } : { side: 'right', up: 0 } } catch { return { side: 'right', up: 0 } } })
+  const [pull, setPull] = useState<{ x: number; y: number } | null>(null)
+  const from = useRef<{ x: number; y: number; moved: boolean } | null>(null)
+  const drop = () => {
+    const f = from.current
+    from.current = null
+    if (!f?.moved || !pull) { setPull(null); return }
+    const limit = window.innerHeight - 220
+    const next = { side: Math.abs(pull.x) > window.innerWidth / 3 ? (spot.side === 'right' ? 'left' : 'right') : spot.side, up: Math.max(0, Math.min(limit, spot.up - pull.y)) } as const
+    setSpot(next)
+    setPull(null)
+    try { localStorage.setItem(SPOT, JSON.stringify(next)) } catch { /* private mode */ }
+  }
+  const dragged = useRef(false)
+  if (!bid || !signedIn) return null
+  if (open) return <LivePanel bid={bid} bp={bp} onTalk={() => void start()} />
+  if (hidden && !talking) return null
+  const tap = () => { if (dragged.current) { dragged.current = false; return } if (talking) useTalk.setState({ open: true }); else void start() }
+  const showTip = tip && ready === path && !talking
+  return (
+    <div
+      data-testid="advisor" className={clsx('pointer-events-none fixed z-30 flex max-w-[calc(100vw-2rem)] items-end gap-2', spot.side === 'right' ? 'right-4 desktop:right-6' : 'left-4 flex-row-reverse desktop:left-6')}
+      style={{ bottom: `calc(var(--nav-h, 0.5rem) + 0.875rem + ${spot.up}px)`, transform: pull ? `translate(${pull.x}px, ${pull.y}px)` : undefined }}
+    >
+      {showTip && (
+        <div role="status" data-testid="advisor-tip" className="pop-in pointer-events-auto mb-1 min-w-0 max-w-[272px] rounded-2xl border border-border bg-card py-2 pr-1 pl-3.5 shadow-lg">
+          <div className="flex items-start gap-1">
+            <p className="min-w-0 flex-1 py-1 text-[15px] leading-5 font-medium text-text">{tip.text}</p>
+            <button type="button" onClick={closeTip} aria-label="Close tip" className="-mt-1 grid size-9 shrink-0 place-items-center rounded-full text-muted"><X className="size-4" aria-hidden /></button>
+          </div>
+          <div className="flex items-center gap-1">
+            {tip.to && tip.label && <Link to={tip.to} onClick={closeTip} className="inline-flex min-h-10 items-center text-[15px] font-semibold text-primary">{tip.label}</Link>}
+            <span className="flex-1" />
+            <button type="button" onClick={() => void player.speak(tip.text)} aria-label="Read the tip aloud" className="grid size-9 shrink-0 place-items-center rounded-full text-muted"><Volume2 className="size-4" aria-hidden /></button>
+          </div>
+        </div>
+      )}
+      <button
+        type="button" onClick={tap} aria-label={talking ? `${STATE_WORD[phase]}. Open the talk` : 'Talk to the assistant'} data-testid="advisor-circle" data-phase={phase}
+        onPointerDown={(e) => { from.current = { x: e.clientX, y: e.clientY, moved: false }; dragged.current = false; e.currentTarget.setPointerCapture(e.pointerId) }}
+        onPointerMove={(e) => { const f = from.current; if (!f) return; const x = e.clientX - f.x, y = e.clientY - f.y; if (f.moved || Math.hypot(x, y) > 10) { f.moved = true; dragged.current = true; setPull({ x, y }) } }}
+        onPointerUp={drop} onPointerCancel={drop}
+        className="pointer-events-auto relative grid shrink-0 touch-none place-items-center rounded-full"
+      >
+        <Orb state={STATE_ORB[phase]} level={level} size={52} />
+        {talking && <span className="absolute -top-6 rounded-full bg-text px-2 py-0.5 text-xs font-semibold whitespace-nowrap text-white">{STATE_WORD[phase]}</span>}
+      </button>
+    </div>
+  )
+}

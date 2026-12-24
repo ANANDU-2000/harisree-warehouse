@@ -65,3 +65,43 @@ export function createVoicePlayer(onSpeaking: (on: boolean) => void) {
   return { speak, stop, unlock }
 }
 export type VoicePlayer = ReturnType<typeof createVoicePlayer>
+
+/** Plays the live voice as it arrives (24 kHz, 16 bit), piece after piece. `clear` silences it at once when the person speaks. */
+export function createStreamPlayer(onSpeaking: (on: boolean) => void) {
+  const ctx = new AudioContext()
+  const meter = ctx.createAnalyser()
+  meter.fftSize = 512
+  meter.connect(ctx.destination)
+  const wave = new Float32Array(meter.fftSize)
+  const playing = new Set<AudioBufferSourceNode>()
+  let next = 0
+  void ctx.resume()
+  return {
+    add(b64: string) {
+      const raw = atob(b64), n = raw.length >> 1
+      if (!n || ctx.state === 'closed') return
+      const buf = ctx.createBuffer(1, n, 24000), out = buf.getChannelData(0)
+      for (let i = 0; i < n; i++) { const v = raw.charCodeAt(i * 2) | (raw.charCodeAt(i * 2 + 1) << 8); out[i] = (v > 32767 ? v - 65536 : v) / 32768 }
+      const src = ctx.createBufferSource()
+      src.buffer = buf
+      src.connect(meter)
+      if (playing.size === 0) { next = Math.max(next, ctx.currentTime + 0.06); onSpeaking(true) }
+      src.start(Math.max(next, ctx.currentTime))
+      next = Math.max(next, ctx.currentTime) + buf.duration
+      playing.add(src)
+      src.onended = () => { playing.delete(src); if (playing.size === 0) onSpeaking(false) }
+    },
+    /** Seconds still to be heard. */
+    left: () => (playing.size ? Math.max(0, next - ctx.currentTime) : 0),
+    level() { meter.getFloatTimeDomainData(wave); return Math.sqrt(wave.reduce((a, v) => a + v * v, 0) / wave.length) },
+    clear() {
+      const was = playing.size > 0
+      for (const s of playing) { s.onended = null; try { s.stop() } catch { /* not started yet */ } }
+      playing.clear()
+      next = 0
+      if (was) onSpeaking(false)
+    },
+    close() { this.clear(); void ctx.close().catch(() => undefined) },
+  }
+}
+export type StreamPlayer = ReturnType<typeof createStreamPlayer>
