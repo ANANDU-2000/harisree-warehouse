@@ -48,6 +48,14 @@ class Settings(BaseSettings):
     app_name: str = "hexa-purchase-assistant"
     app_url: str = "http://localhost:8000"
     admin_url: str = "http://localhost:5173"
+
+    def public_item_url(self, token: str | None) -> str | None:
+        """Address printed in label QR codes. None until APP_URL is a real address: a printed localhost link never opens."""
+        base = self.app_url.rstrip("/")
+        if not token or not base.startswith("https://") or "://localhost" in base or "://127." in base:
+            return None
+        return f"{base}/item/{token}"
+
     cors_origins: str = (
         "http://localhost:5173,http://127.0.0.1:5173,"
         "http://localhost:5174,http://127.0.0.1:5174,"

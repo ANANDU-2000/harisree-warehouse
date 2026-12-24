@@ -10,6 +10,7 @@ from decimal import Decimal
 
 from app.services.business_time import business_today
 from app.services.pending_rules import STALE_PENDING_DAYS, stale_pending_cutoff  # noqa: F401
+from collections.abc import Awaitable, Callable
 from typing import Any
 
 from time import monotonic
@@ -1301,7 +1302,8 @@ async def last_purchase_defaults(
             .where(
                 TradePurchase.business_id == business_id,
                 TradePurchaseLine.catalog_item_id == catalog_item_id,
-                TradePurchase.status.in_(("saved", "confirmed", "paid", "partially_paid", "overdue", "due_soon")),
+                # Any real bill counts, received ones included (their status is "added_to_stock").
+                TradePurchase.status.notin_(_CATALOG_SNAPSHOT_SKIP_STATUSES),
             )
             .order_by(TradePurchase.purchase_date.desc(), TradePurchase.created_at.desc())
             .limit(1)
@@ -1918,6 +1920,7 @@ async def commit_trade_purchase_delivery(
     business_id: uuid.UUID,
     purchase_id: uuid.UUID,
     user: User,
+    before_commit: Callable[[], Awaitable[None]] | None = None,
 ) -> TradePurchaseOut | None:
     tp = await _load_trade_purchase(db, business_id, purchase_id)
     if not tp:
@@ -2004,32 +2007,35 @@ async def commit_trade_purchase_delivery(
         actor=user,
         notes="Stock committed from verified delivery",
     )
+    if before_commit is not None:
+        await before_commit()
     await db.commit()
     bump_trade_read_caches_for_business(business_id)
     from app.services.notification_emitter import PRIORITY_INFO
 
-    await _emit_delivery_notification(
-        db,
-        business_id=business_id,
-        tp=tp,
-        kind="delivery_received",
-        title=f"Stock committed: {tp.human_id}",
-        body="Purchase quantities added to warehouse stock",
-        priority=PRIORITY_INFO,
-        dedupe_key=f"delivery_received:{purchase_id}",
-    )
     stock_lines = [
         u
         for u in stock_updates
         if not u.get("needs_unit_setup") and _dec(u.get("delta", 0)) > 0
     ]
+    if not stock_lines:  # otherwise the alert below says the same with the quantities
+        await _emit_delivery_notification(
+            db,
+            business_id=business_id,
+            tp=tp,
+            kind="delivery_received",
+            title=f"Stock committed: {tp.human_id}",
+            body="Purchase quantities added to warehouse stock",
+            priority=PRIORITY_INFO,
+            dedupe_key=f"delivery_received:{purchase_id}",
+        )
     if stock_lines:
         parts: list[str] = []
         for u in stock_lines[:6]:
             name = str(u.get("item_name") or u.get("name") or "Item")
-            delta = u.get("delta")
-            total = u.get("new_stock")
-            parts.append(f"{name} +{delta} (now {total})")
+            added = f"{float(_dec(u.get('delta', 0))):g}"
+            unit = str(u.get("unit") or "").strip()
+            parts.append(f"{name} +{added}{f' {unit}' if unit else ''}")
         await _emit_delivery_notification(
             db,
             business_id=business_id,
@@ -2320,7 +2326,7 @@ async def verify_trade_purchase_delivery(
         title=f"{tp.human_id} verified by {tp.staff_verified_by_name}",
         body=(
             f"{tp.staff_verified_by_name} verified receipt — "
-            f"{total_received} received. Tap to review."
+            f"{float(total_received):g} received. Tap to review."
         ),
         priority=PRIORITY_INFO,
         dedupe_key=f"delivery_verified:{purchase_id}",
@@ -2752,6 +2758,7 @@ def trade_purchase_to_out(
                     catalog_item_id=li.catalog_item_id,
                     item_name=li.item_name,
                     qty=dp.qty(li.qty),
+                    received_qty=dp.qty(li.received_qty) if li.received_qty is not None else None,
                     unit=li.unit,
                     unit_type=out_ut,
                     landing_cost=dp.rate(li.landing_cost),

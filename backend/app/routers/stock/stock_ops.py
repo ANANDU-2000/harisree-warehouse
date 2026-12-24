@@ -25,6 +25,7 @@ from app.services.stock_inventory import (
     catalog_reorder,
     catalog_stock_qty,
     compute_inventory_summary,
+    compute_stock_weight,
     compute_stock_alerts_summary,
     movement_delivered_qty_map,
     stock_status,
@@ -325,6 +326,7 @@ async def stock_inventory_summary(
     payload = await compute_inventory_summary(db, business_id)
     if should_redact_financials(membership.role):
         payload["total_value_inr"] = 0.0
+    payload.update(await compute_stock_weight(db, business_id))
     return InventorySummaryOut(**payload)
 async def _stock_totals_purchased_in_period(
     db: AsyncSession,

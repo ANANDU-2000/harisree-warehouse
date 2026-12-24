@@ -19,7 +19,13 @@ from app.services.business_time import business_today, day_end_utc, day_start_ut
 from app.database import get_db
 from app.deps import get_current_user, require_membership, require_permission, require_role
 from app.services.staff_audit import log_staff_activity, log_staff_activity_best_effort
-from app.services.notification_emitter import CATEGORY_STAFF, publish_notification_changed
+from app.services.notification_emitter import (
+    CATEGORY_STAFF,
+    CATEGORY_WAREHOUSE,
+    PRIORITY_HIGH,
+    emit_notification,
+    publish_notification_changed,
+)
 from app.services.stock_in_hand import in_hand_expr, period_reconciliation
 from app.services.stock_inventory import (
     catalog_reorder,
@@ -653,6 +659,23 @@ async def create_staff_purchase_log(
         created_by_name=display,
     )
     db.add(log)
+    if (_membership.role or "").lower() not in ("owner", "super_admin"):
+        from_whom = f" from {supplier_snapshot}" if supplier_snapshot else ""
+        await emit_notification(
+            db,
+            business_id=business_id,
+            kind="quick_add",
+            title=f"Stock added without a bill: {item.name}",
+            body=f"{display} added {qty:g} {unit or ''}".rstrip() + f"{from_whom}. Tap to make the bill.",
+            priority=PRIORITY_HIGH,
+            category=CATEGORY_WAREHOUSE,
+            dedupe_key=f"quick_add:{log_id}",
+            action_route=f"/purchase/new?items={item.id}&qty={qty:g}" + (f"&supplierId={supplier_id}" if supplier_id else ""),
+            triggered_by_user_id=user.id,
+            related_item_id=item.id,
+            related_supplier_id=supplier_id,
+            target_roles=["owner", "admin", "manager"],
+        )
     await db.commit()
     await db.refresh(log)
     publish_business_event(

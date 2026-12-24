@@ -268,6 +268,15 @@ class InventorySummaryOut(BaseModel):
     tins: float = 0.0
     kg: float = 0.0
     item_count: int = 0
+    physical_bags: float = 0.0
+    physical_boxes: float = 0.0
+    physical_tins: float = 0.0
+    physical_kg: float = 0.0
+    system_bags: float = 0.0
+    system_boxes: float = 0.0
+    system_tins: float = 0.0
+    system_kg: float = 0.0
+    unchecked_items: int = 0
 
 
 class StockTotalsOut(BaseModel):
@@ -516,6 +525,7 @@ class BarcodeIndexOut(BaseModel):
 class BarcodeLabelOut(BaseModel):
     id: uuid.UUID
     public_token: str | None = None
+    public_url: str | None = None
     barcode: str | None = None
     item_code: str | None
     item_name: str

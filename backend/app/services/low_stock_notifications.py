@@ -10,7 +10,6 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import CatalogItem, Membership
-from app.routers.stock import _fetch_low_stock_candidates
 from app.services.low_stock_priority import compute_low_stock_priority
 from app.services.stock_in_hand import in_hand_expr
 from app.services.notification_emitter import (
@@ -23,8 +22,39 @@ from app.services.notification_emitter import (
 logger = logging.getLogger(__name__)
 
 
+def _low_stock_message(name: str, unit: str, cur: float, reorder: float) -> tuple[str, str]:
+    left = max(0.0, cur)
+    title = f"Out of stock: {name}" if left <= 0 else f"Low stock: {name}"
+    return title, f"{left:g} {unit} left. Reorder level {reorder:g}. Order {max(0.0, reorder - left):g} {unit} or more."
+
+
+async def notify_if_low(db: AsyncSession, *, business_id: uuid.UUID, item: CatalogItem, in_hand: float) -> int:
+    """Tell everyone at once when a count takes an item below its reorder level (once per item per day, shared with the scan)."""
+    reorder = float(item.reorder_level or 0)
+    if reorder <= 0 or in_hand >= reorder:
+        return 0
+    title, body = _low_stock_message(item.name, (item.stock_unit or item.default_unit or "units").strip(), in_hand, reorder)
+    members = await db.execute(select(Membership.user_id).where(Membership.business_id == business_id))
+    return await emit_notification(
+        db,
+        business_id=business_id,
+        user_ids=[r[0] for r in members.all()],
+        kind="low_stock",
+        title=title,
+        body=body,
+        priority=PRIORITY_HIGH,
+        category=CATEGORY_WAREHOUSE,
+        dedupe_key=f"low_stock:{item.id}:{datetime.now(timezone.utc):%Y-%m-%d}",
+        action_route=f"/catalog/item/{item.id}",
+        related_item_id=item.id,
+        payload={"item_id": str(item.id), "in_hand": max(0.0, in_hand), "reorder_level": reorder},
+    )
+
+
 async def run_low_stock_notification_scan(db: AsyncSession) -> int:
     """Create deduped low-stock notifications for all members of affected businesses."""
+    from app.routers.stock import _fetch_low_stock_candidates  # the stock router imports this module
+
     now = datetime.now(timezone.utc)
     day = now.strftime("%Y-%m-%d")
 
@@ -62,13 +92,14 @@ async def run_low_stock_notification_scan(db: AsyncSession) -> int:
     for item_id, business_id, name, cur, reorder, stock_unit, default_unit in low_rows:
         user_ids = membership_map.get(business_id, [])
         unit = (stock_unit or default_unit or "units").strip()
+        title, body = _low_stock_message(name, unit, float(cur or 0), float(reorder or 0))
         n = await emit_notification(
             db,
             business_id=business_id,
             user_ids=user_ids,
             kind="low_stock",
-            title=f"Low stock: {name}",
-            body=f"{max(0.0, float(cur or 0)):g} {unit} left (reorder at {reorder})",
+            title=title,
+            body=body,
             priority=PRIORITY_HIGH,
             category=CATEGORY_WAREHOUSE,
             dedupe_key=f"low_stock:{item_id}:{day}",

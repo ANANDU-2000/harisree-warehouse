@@ -14,6 +14,7 @@ from sqlalchemy import and_, case, desc, func, literal, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.config import get_settings
 from app.database import get_db
 from app.deps import get_current_user, require_membership, require_permission, require_role
 from app.services.staff_audit import log_staff_activity, log_staff_activity_best_effort
@@ -334,6 +335,7 @@ async def _barcode_label(
     return BarcodeLabelOut(
         id=item.id,
         public_token=getattr(item, "public_token", None),
+        public_url=get_settings().public_item_url(getattr(item, "public_token", None)),
         barcode=bc,
         item_code=item.item_code,
         item_name=item.name,
@@ -426,6 +428,7 @@ def _barcode_label_from_parts(
     return BarcodeLabelOut(
         id=item.id,
         public_token=getattr(item, "public_token", None),
+        public_url=get_settings().public_item_url(getattr(item, "public_token", None)),
         barcode=bc,
         item_code=item.item_code,
         item_name=item.name,

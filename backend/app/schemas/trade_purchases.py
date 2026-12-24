@@ -251,6 +251,7 @@ class TradePurchaseLineOut(DecimalModel):
     catalog_item_id: uuid.UUID
     item_name: str
     qty: Decimal
+    received_qty: Decimal | None = Field(default=None, description="Quantity checked on receipt; null until someone checks.")
     unit: str
     unit_type: str | None = None
     landing_cost: Decimal
@@ -391,6 +392,43 @@ class TradePurchaseVerificationLineIn(DecimalModel):
 class TradePurchaseVerifyIn(DecimalModel):
     lines: list[TradePurchaseVerificationLineIn] = Field(default_factory=list)
     notes: str | None = Field(None, max_length=2000)
+
+
+class TradePurchaseReceiveIn(DecimalModel):
+    """One-tap receive. Lines left out are taken as received in full."""
+
+    lines: list[TradePurchaseVerificationLineIn] = Field(default_factory=list)
+    notes: str | None = Field(None, max_length=2000)
+    truck_number: str | None = Field(None, max_length=100)
+    # Items whose last shelf count already included these goods.
+    counted_included: list[uuid.UUID] = Field(default_factory=list)
+    # Staff quick adds that were these same goods.
+    quick_add_ids: list[uuid.UUID] = Field(default_factory=list)
+
+
+class ReceiveCountOut(DecimalModel):
+    item_id: uuid.UUID
+    item_name: str
+    counted_qty: Decimal
+    unit: str | None = None
+    counted_at: datetime
+    counted_by: str | None = None
+
+
+class ReceiveQuickAddOut(DecimalModel):
+    id: uuid.UUID
+    item_id: uuid.UUID
+    item_name: str
+    qty: Decimal
+    unit: str | None = None
+    added_at: datetime
+    added_by: str | None = None
+    same_supplier: bool = True
+
+
+class ReceiveCheckOut(DecimalModel):
+    counts: list[ReceiveCountOut] = Field(default_factory=list)
+    quick_adds: list[ReceiveQuickAddOut] = Field(default_factory=list)
 
 
 class TradePurchaseDispatchIn(DecimalModel):

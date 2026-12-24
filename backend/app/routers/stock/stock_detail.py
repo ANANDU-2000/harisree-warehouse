@@ -18,6 +18,7 @@ from app.database import get_db
 from app.deps import get_current_user, require_membership, require_permission, require_role
 from app.services.staff_audit import log_staff_activity, log_staff_activity_best_effort
 from app.services.notification_emitter import CATEGORY_STAFF, publish_notification_changed
+from app.services.low_stock_notifications import notify_if_low
 from app.services.stock_count_alerts import notify_odd_count
 from app.services.stock_in_hand import count_effects, in_hand_qty
 from app.services.stock_inventory import (
@@ -847,6 +848,9 @@ async def record_physical_stock_count(
     effects = (await count_effects(db, business_id, [item_id])).get(item_id, [])
     await notify_odd_count(
         db, business_id=business_id, item=item, effects=effects, counted_by=display, actor_id=user.id
+    )
+    await notify_if_low(
+        db, business_id=business_id, item=item, in_hand=float(await in_hand_qty(db, business_id, item_id))
     )
     await db.commit()
     await db.refresh(entry)

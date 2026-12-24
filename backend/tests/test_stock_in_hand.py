@@ -113,11 +113,19 @@ def test_low_and_out_follow_in_hand():
     before = s.req("GET", "/stock/alerts/summary")
     assert (before["low_stock"], before["out_of_stock"]) == (0, 0)
     s.count(4)
-    assert s.req("GET", "/stock/list?status=low&per_page=50")["total"] + s.req(
-        "GET", "/stock/list?status=critical&per_page=50")["total"] >= 1
+    cat = s.req("GET", f"/catalog-items/{s.iid}")["category_id"]
+    never = s.post("/catalog-items", {"category_id": cat, "name": "Never Bought", "default_unit": "piece",
+                                      "default_supplier_ids": [s.sup]})["id"]
+
+    def ids(status):
+        return {r["id"] for r in s.req("GET", f"/stock/list?status={status}&per_page=500")["items"]}
+
+    assert s.iid in ids("low") and s.iid in ids("shortage")
+    # Nobody ever stocked it: "not counted", never a shortage that pushes real ones off the Low stock page.
+    assert never in ids("not_counted") and never not in ids("shortage")
     s.count(0)
     assert s.now() == (50, 0)
-    assert s.req("GET", "/stock/alerts/summary")["out_of_stock"] == 1
+    assert s.req("GET", "/stock/alerts/summary")["active_out_of_stock"] == 1
 
 
 def test_system_correction_is_a_new_start_and_undo_restores_the_count():
@@ -170,6 +178,33 @@ def test_count_above_expected_alerts_owner_with_the_pending_bill():
     s.count(67)
     alert = s.alerts()[0]
     assert alert["action_route"] == f"/purchase/detail/{pid}"
+
+
+def test_low_count_alerts_at_once_and_only_once_a_day():
+    s = Shop(reorder=30)
+    s.bought(50)
+    s.count(40)
+    low = lambda: [n for n in s.req("GET", "/notifications?limit=50") if n["kind"] == "low_stock"]  # noqa: E731
+    assert low() == []
+    s.count(12)
+    s.count(11)
+    assert [n["body"] for n in low()] == ["12 PIECE left. Reorder level 30. Order 18 PIECE or more."]
+
+
+def test_home_totals_show_shelf_and_system_in_bags_and_kg():
+    s = Shop()
+    s.req("PATCH", f"/catalog-items/{s.iid}", {"default_unit": "bag", "stock_unit": "BAG", "default_kg_per_bag": 50})
+    keys = ("physical_bags", "physical_kg", "system_bags", "system_kg", "unchecked_items")
+    totals = lambda: tuple(s.req("GET", "/stock/inventory-summary")[k] for k in keys)  # noqa: E731
+    s.req("PATCH", f"/stock/{s.iid}", {"new_qty": 40, "adjustment_type": "correction", "reason": "start"})
+    assert totals() == (40, 2000, 40, 2000, 1)
+    s.count(30)
+    assert totals() == (30, 1500, 40, 2000, 0)
+
+    for unit, key in (("tin", "tins"), ("box", "boxes")):
+        s.req("PATCH", f"/catalog-items/{s.iid}", {"default_unit": unit, "stock_unit": "PCS"})
+        t = s.req("GET", "/stock/inventory-summary")
+        assert (t[f"physical_{key}"], t[f"system_{key}"], t["physical_bags"]) == (30, 40, 0), (unit, t)
 
 
 def test_public_page_shows_only_safe_fields():

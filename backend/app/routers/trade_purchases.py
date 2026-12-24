@@ -32,6 +32,8 @@ from app.schemas.trade_purchases import (
     TradePurchaseArriveIn,
     TradePurchaseDeliveryPipelineOut,
     TradePurchasePaymentPatch,
+    ReceiveCheckOut,
+    TradePurchaseReceiveIn,
     TradePurchaseVerifyIn,
     TradePurchasePreviewOut,
     TradePurchaseUpdateRequest,
@@ -39,6 +41,7 @@ from app.schemas.trade_purchases import (
     PurchaseLifecycleEventOut,
     PurchaseLifecycleTransitionIn,
 )
+from app.services import purchase_receive
 from app.services import trade_purchase_service as tps
 from app.services.staff_view import (
     redact_trade_purchase_dict,
@@ -618,6 +621,53 @@ async def arrive_trade_purchase(
             db, business_id, purchase_id, user, body
         )
     except ValueError as e:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=str(e)) from e
+    if not out:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Purchase not found")
+    return _purchase_detail_with_event(business_id, _m.role, out)
+
+
+@router.get("/{purchase_id}/receive-check", response_model=ReceiveCheckOut)
+async def trade_purchase_receive_check(
+    business_id: uuid.UUID,
+    purchase_id: uuid.UUID,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _m: Annotated[Membership, Depends(require_permission("stock_edit"))],
+):
+    out = await purchase_receive.receive_check(db, business_id, purchase_id)
+    if not out:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Purchase not found")
+    return out
+
+
+@router.post("/{purchase_id}/receive", response_model=TradePurchaseOut)
+async def receive_trade_purchase(
+    business_id: uuid.UUID,
+    purchase_id: uuid.UUID,
+    body: TradePurchaseReceiveIn,
+    user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _m: Annotated[Membership, Depends(require_permission("stock_edit"))],
+):
+    """Arrival, checked quantities and stock in one transaction: all of it is saved, or none of it."""
+    try:
+        out = await purchase_receive.receive_trade_purchase(db, business_id, purchase_id, user, _m.role, body)
+    except StaleStockVersionError as e:
+        await db.rollback()
+        raise _stock_version_conflict_http(e) from e
+    except tps.UnitSetupRequiredError as e:
+        await db.rollback()
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            detail={
+                "code": "UNIT_SETUP_REQUIRED",
+                "message": e.message,
+                "items_needing_setup": e.items_needing_setup,
+                "count": e.count,
+            },
+        ) from e
+    except ValueError as e:
+        await db.rollback()
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=str(e)) from e
     if not out:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Purchase not found")

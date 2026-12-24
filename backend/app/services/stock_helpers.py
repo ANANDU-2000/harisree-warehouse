@@ -474,6 +474,14 @@ async def _staff_quick_purchased_map(
             StaffPurchaseLog.item_id.in_(item_ids),
             StaffPurchaseLog.created_at >= start_dt,
             StaffPurchaseLog.created_at <= end_dt,
+            # A received bill replaced this quick add: its goods are counted on the bill.
+            ~select(StockMovement.id)
+            .where(
+                StockMovement.source_type == "staff_purchase_log",
+                StockMovement.source_id == StaffPurchaseLog.id,
+                StockMovement.delta_qty < 0,
+            )
+            .exists(),
         )
         .group_by(StaffPurchaseLog.item_id)
     )
@@ -651,9 +659,10 @@ def _stock_status_sql_filter(status_val: StatusFilter):
     if status_val == "critical":
         return critical_cond
     if status_val == "low":
-        return low_cond
+        return or_(critical_cond, low_cond)  # the Low chip counts both
     if status_val == "shortage":
-        return or_(out_cond, critical_cond, low_cond)
+        # Never-stocked zeros are not a shortage; in a 27,000-item catalog they pushed real ones off the list.
+        return or_(and_(out_cond, ever_stocked), critical_cond, low_cond)
     return None
 
 

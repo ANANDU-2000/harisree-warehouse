@@ -17,6 +17,7 @@ from app.models.stock_movement import StockMovement
 from app.services.stock_in_hand import in_hand_expr
 from app.services.unit_normalization import (
     catalog_stock_unit,
+    current_stock_kg,
     fetch_catalog_items_map,
     line_qty_in_stock_unit,
 )
@@ -365,6 +366,44 @@ async def compute_inventory_summary(
         "kg": float(row["kg"] or 0),
         "item_count": int(row["item_count"] or 0),
     }
+
+
+def _pack_family(item: CatalogItem) -> str | None:
+    """tins | boxes | bags. Count items are stored as PCS, so default_unit and package_type count too (as in compute_inventory_summary)."""
+    unit = item.stock_unit or item.default_unit or item.selling_unit or ""
+    units = f"{unit} {item.default_unit or ''}".lower()
+    package = (item.package_type or "").lower()
+    if "tin" in units or package == "tin":
+        return "tins"
+    if "box" in units or package == "box":
+        return "boxes"
+    return "bags" if "bag" in units or "sack" in units else None
+
+
+async def compute_stock_weight(db: AsyncSession, business_id: uuid.UUID) -> dict[str, float | int]:
+    """Bags, boxes, tins and kg on the shelf (in hand) and in the book (System). Same kg rule as each item's own page."""
+    rows = await db.execute(
+        select(
+            CatalogItem,
+            in_hand_expr(),
+            exists().where(StockPhysicalCount.item_id == CatalogItem.id).correlate(CatalogItem),
+        ).where(CatalogItem.business_id == business_id, CatalogItem.deleted_at.is_(None))
+    )
+    out: dict[str, float | int] = {f"{k}_{u}": 0.0 for k in ("physical", "system") for u in ("bags", "boxes", "tins", "kg")}
+    out["unchecked_items"] = 0
+    for item, hand, checked in rows.all():
+        system = Decimal(str(item.current_stock or 0))
+        shelf = Decimal(str(hand or 0))
+        if not checked and system > 0:
+            out["unchecked_items"] += 1
+        family = _pack_family(item)
+        for key, qty in (("physical", shelf), ("system", system)):
+            if qty <= 0:
+                continue
+            if family:
+                out[f"{key}_{family}"] += float(qty)
+            out[f"{key}_kg"] += float(current_stock_kg(item, qty) or 0)
+    return out
 
 
 def line_qty_for_stock_commit(line: Any, item: CatalogItem) -> Decimal:

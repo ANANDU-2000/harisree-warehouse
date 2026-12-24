@@ -59,7 +59,9 @@ def test_public_item_json_stock_only_no_financials():
 
     pub = client.get(f"/public/items/{token}.json")
     assert pub.status_code == 200, pub.text
+    assert pub.headers["cache-control"] == "no-store"
     body = pub.json()
+    assert not {"business_id", "id", "current_stock", "counted_by", "last_stock_updated_by"} & body.keys()
     for key in (
         "in_hand",
         "stock_unit",
@@ -75,3 +77,11 @@ def test_public_item_json_stock_only_no_financials():
         "supplier_name",
     ):
         assert key not in body, key
+
+
+def test_label_link_needs_a_real_address():
+    from app.config import get_settings
+
+    make = lambda url: get_settings().model_copy(update={"app_url": url}).public_item_url("t0")
+    assert make("https://shop.example.net/") == "https://shop.example.net/item/t0"
+    assert make("http://localhost:8000") is None and make("https://localhost") is None and make("") is None

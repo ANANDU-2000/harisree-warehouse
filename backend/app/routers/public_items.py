@@ -1,5 +1,6 @@
 import html
 import uuid
+from datetime import timezone
 from decimal import Decimal
 
 from fastapi import APIRouter, HTTPException, Query, Request, status
@@ -8,6 +9,7 @@ from starlette.responses import HTMLResponse, JSONResponse
 
 from app.database import async_session_factory
 from app.models import Business, CatalogItem, ItemCategory
+from app.models.stock_physical_count import StockPhysicalCount
 from app.services.stock_in_hand import in_hand_qty
 from app.services.stock_inventory import stock_status
 from app.middleware.rate_limit import SlidingWindowLimiter, client_ip
@@ -25,7 +27,14 @@ def _enforce_public_rate_limit(request: Request) -> None:
         )
 
 
-def _safe_item_payload(item: CatalogItem, category_name: str | None, in_hand: Decimal) -> dict:
+async def _last_change(db, item: CatalogItem) -> str | None:
+    """Newest of the last count and the last System change, so the page never calls a fresh count old."""
+    counted = await db.scalar(select(func.max(StockPhysicalCount.counted_at)).where(StockPhysicalCount.item_id == item.id))
+    times = [t if t.tzinfo else t.replace(tzinfo=timezone.utc) for t in (counted, item.last_stock_updated_at) if t]
+    return max(times).isoformat() if times else None
+
+
+def _safe_item_payload(item: CatalogItem, category_name: str | None, in_hand: Decimal, changed_at: str | None) -> dict:
     """What anyone scanning a label may see (no auth): never rates, suppliers, staff names or book figures."""
     return {
         "name": item.name,
@@ -36,7 +45,7 @@ def _safe_item_payload(item: CatalogItem, category_name: str | None, in_hand: De
         "stock_unit": item.stock_unit or item.default_unit or item.selling_unit or "unit",
         "status": stock_status(in_hand, item.reorder_level),
         "rack_location": item.rack_location,
-        "last_stock_updated_at": item.last_stock_updated_at.isoformat() if item.last_stock_updated_at else None,
+        "last_stock_updated_at": changed_at,
     }
 
 
@@ -68,7 +77,7 @@ async def _load_public_item(
                 detail="Item not found — scan the QR on the label",
             )
         item, category_name = row[0], row[1]
-        return _safe_item_payload(item, category_name, await in_hand_qty(db, item.business_id, item.id))
+        return _safe_item_payload(item, category_name, await in_hand_qty(db, item.business_id, item.id), await _last_change(db, item))
 
 
 async def _resolve_business_id(db, business: str) -> str:
@@ -123,7 +132,7 @@ async def public_lookup(
         if len(rows) != 1:
             raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Item not found")
         item, category_name = rows[0][0], rows[0][1]
-        payload = _safe_item_payload(item, category_name, await in_hand_qty(db, item.business_id, item.id))
+        payload = _safe_item_payload(item, category_name, await in_hand_qty(db, item.business_id, item.id), await _last_change(db, item))
     return JSONResponse(payload, headers={"Cache-Control": "no-store"})
 
 
