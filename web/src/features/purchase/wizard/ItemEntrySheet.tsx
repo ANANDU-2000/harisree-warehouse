@@ -6,7 +6,7 @@ import { clsx } from 'clsx'
 import { ChevronDown, ChevronUp } from '@/ui/icons'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useBusinessId } from '@/auth/session'
-import { Button, Input, Select, Sheet, formatMoney } from '@/ui'
+import { Button, Input, Select, Sheet, formatDate, formatMoney } from '@/ui'
 import type { Row } from '../api'
 import { classifyUnit, draftToPreviewBody, initialDraft, kgFromName, parseDec, type LineDraft } from '../domain/purchaseDraft'
 import { getCatalogItem, lastTradePurchaseDefaults, previewTradePurchaseLines } from '../wizardApi'
@@ -15,10 +15,17 @@ import { SearchPick, type PickItem } from './SearchPick'
 type TaxMode = 'exclusive' | 'inclusive' | 'none'
 const TAX_PREF_KEY = 'purchase_line_tax_mode'
 const num = (v: unknown) => parseDec(v)
+const showWarning = (el: HTMLElement | null) => el?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
 const fmtQty = (n: number) => (Math.abs(n - Math.round(n)) < 1e-9 ? String(Math.round(n)) : String(Number(n.toFixed(3))))
 const fmtMoney = (n: number) => n.toFixed(2)
 const isBagU = (u: string) => ['bag', 'sack'].includes(u.trim().toLowerCase())
 const UNIT_BASE = ['kg', 'bag', 'box', 'tin']
+const seg = (on: boolean) => clsx('min-h-12 flex-1 rounded-lg px-3 text-base font-semibold transition', on ? 'bg-white text-primary shadow-sm' : 'text-body')
+const cap = (u: string) => u.charAt(0).toUpperCase() + u.slice(1)
+const plural = (n: number, u: string) => (n === 1 || !['bag', 'sack', 'box', 'tin'].includes(u.toLowerCase()) ? u : u.toLowerCase() === 'box' ? 'boxes' : `${u}s`)
+/** People quote prices per bag or per kg; remember which one this device used last. */
+const BASIS_KEY = 'purchase_rate_basis'
+const prefersPerKg = () => { try { return localStorage.getItem(BASIS_KEY) !== 'bag' } catch { return true } }
 
 /* PurchaseSmartDefaults (device prefs) */
 const SD = {
@@ -85,10 +92,10 @@ function wireUnitFor(row: Row | null, name: string): string {
 function catalogSubtitle(row: Row): string | undefined {
   const parts: string[] = []
   const unit = String(row.default_unit ?? '').trim()
-  const stock = num(row.current_stock)
-  if (stock != null) parts.push(`Stock ${fmtQty(stock)} ${unit}`.trim())
+  const stock = num(row.in_hand ?? row.current_stock)
+  if (stock != null) parts.push(`Stock now ${fmtQty(stock)} ${unit}`.trim())
   const lpp = num(row.last_purchase_price)
-  if (lpp != null && lpp > 0) parts.push(`Last buy ₹${fmtMoney(lpp)}`)
+  if (lpp != null && lpp > 0) parts.push(`Last price ${formatMoney(lpp)}${unit ? ` per ${unit}` : ''}`)
   return parts.length ? parts.join(' · ') : undefined
 }
 
@@ -124,16 +131,19 @@ function ItemEntryForm({ open, catalog, initial, isEdit, supplierId, brokerId, p
   const [qtyMode, setQtyMode] = useState<'bags' | 'kg'>('bags')
   const [kgPerUnit, setKgPerUnit] = useState<number | null>(kpu0)
   const [kgPerBag, setKgPerBag] = useState(kpu0 ? fmtQty(kpu0) : '')
-  const [rateFieldsPerKg, setRateFieldsPerKg] = useState(true)
+  // A per-kg price that does not multiply back to the saved bag price would change the bill, so open that one per bag.
+  const perKg0 = init && kpu0 ? Number((init.landingCostPerKg && init.landingCostPerKg > 0 ? init.landingCostPerKg : init.landingCost / kpu0).toFixed(2)) : null
+  const basis0 = prefersPerKg() && (perKg0 == null || !init || init.landingCost <= 0 || Math.abs(perKg0 * kpu0! - init.landingCost) < 0.005)
+  const [rateFieldsPerKg, setRateFieldsPerKg] = useState(basis0)
   const [landing, setLanding] = useState(() => {
     if (!init) return ''
-    if (kpu0) return init.landingCostPerKg && init.landingCostPerKg > 0 ? init.landingCostPerKg.toFixed(2) : init.landingCost > 0 ? (init.landingCost / kpu0).toFixed(2) : ''
+    if (kpu0 && basis0) return init.landingCostPerKg && init.landingCostPerKg > 0 ? init.landingCostPerKg.toFixed(2) : init.landingCost > 0 ? (init.landingCost / kpu0).toFixed(2) : ''
     return init.landingCost > 0 ? init.landingCost.toFixed(2) : ''
   })
   const [selling, setSelling] = useState(() => {
     const s = init?.sellingPrice
     if (s == null || s <= 0) return ''
-    return kpu0 ? (s / kpu0).toFixed(2) : s.toFixed(2)
+    return kpu0 && basis0 ? (s / kpu0).toFixed(2) : s.toFixed(2)
   })
   const [taxMode, setTaxMode] = useState<TaxMode>(init ? ((init.taxPercent ?? 0) > 0 ? 'exclusive' : 'none') : savedTax ?? 'exclusive')
   const [tax, setTax] = useState(init?.taxPercent && init.taxPercent > 0 ? String(init.taxPercent) : '')
@@ -225,20 +235,21 @@ function ItemEntryForm({ open, catalog, initial, isEdit, supplierId, brokerId, p
     const sc = num(r.default_selling_cost)
     setSelling(sc != null ? fmtMoney(sc) : '')
   }
+  /** Bag prices into the two boxes, in the unit this device prefers. */
+  const fillBagRates = (buy: number | null, sell: number | null, kg: number) => {
+    const perKg = prefersPerKg() && (buy == null || Math.abs(Number((buy / kg).toFixed(2)) * kg - buy) < 0.005)
+    setRateFieldsPerKg(perKg)
+    if (buy != null && buy > 0) setLanding(fmtMoney(perKg ? buy / kg : buy))
+    if (sell != null && sell >= 0) setSelling(fmtMoney(perKg ? sell / kg : sell))
+  }
   const applyBagKg = (r: Row, kg: number) => {
-    setKgPerUnit(kg); setKgPerBag(fmtQty(kg)); setRateFieldsPerKg(true)
-    const lp = num(r.default_landing_cost)
-    setLanding(lp != null && lp > 0 ? fmtMoney(lp / kg) : '')
-    const sc = num(r.default_selling_cost)
-    setSelling(sc != null ? fmtMoney(sc / kg) : '')
+    setKgPerUnit(kg); setKgPerBag(fmtQty(kg)); setLanding(''); setSelling('')
+    fillBagRates(num(r.default_landing_cost), num(r.default_selling_cost), kg)
   }
   /** _applyLastDefaults */
-  const applyLastDefaults = (d: Row, wire: string, kNow: number | null) => {
+  const applyLastDefaults = (d: Row, wire: string, kNow: number | null, name: string, picked: Row | null) => {
     const src = d.source == null ? null : String(d.source)
-    if (!src || src === 'none') {
-      if (!catalogId) return
-      return
-    }
+    if (!src || src === 'none') return
     onDefaultsResolved?.(d)
     let u = wire
     if (d.unit && String(d.unit).trim()) { u = String(d.unit).trim(); setUnit(u) }
@@ -250,22 +261,22 @@ function ItemEntryForm({ open, catalog, initial, isEdit, supplierId, brokerId, p
     const fv = num(d.freight_value ?? d.freight_amount); if (fv != null && fv >= 0) setFreight(fmtMoney(fv))
     const dr = num(d.delivered_rate); if (dr != null && dr >= 0) setDelivered(fmtMoney(dr))
     const br = num(d.billty_rate); if (br != null && br >= 0) setBillty(fmtMoney(br))
-    const pr = num(d.purchase_rate ?? d.landing_cost), sr = num(d.selling_rate ?? d.selling_cost), lcpk = num(d.landing_cost_per_kg)
-    const c2 = classifyUnit(itemText.trim(), u, row ? String(row.default_unit ?? '') : null, catalogKpb(row))
+    const pr = num(d.purchase_rate ?? d.landing_cost), sr = num(d.selling_rate ?? d.selling_cost)
+    // `name` and `picked` come from the pick itself: state here is still the previous item, which once put a bag price in the kg box.
+    const c2 = classifyUnit(name, u, picked ? String(picked.default_unit ?? '') : null, catalogKpb(picked))
     if (c2.type === 'weightBag' && kEff != null && kEff > 0) {
-      if (lcpk != null && lcpk > 0) { setRateFieldsPerKg(true); setLanding(fmtMoney(lcpk)); if (sr != null && sr >= 0) setSelling(fmtMoney(sr / kEff)) }
-      else { setRateFieldsPerKg(false); if (pr != null && pr > 0) setLanding(fmtMoney(pr)); if (sr != null && sr >= 0) setSelling(fmtMoney(sr)) }
+      fillBagRates(pr, sr, kEff)
     } else {
       if (pr != null && pr > 0) setLanding(fmtMoney(pr))
       if (sr != null && sr >= 0) setSelling(fmtMoney(sr))
     }
     const sup = String(d.supplier_name ?? '').trim()
     const date = String(d.purchase_date ?? '').trim().slice(0, 10)
-    setAutofillHint(`Filled from last purchase${pr != null && pr > 0 ? ` · rate ₹${pr.toFixed(2)}` : ''}${sup ? ` · ${sup}` : ''}${date ? ` · ${date}` : ''}.`)
+setAutofillHint(`Price from last purchase${pr != null && pr > 0 ? `: ${formatMoney(pr)} per ${u}` : ''}${sup ? `, ${sup}` : ''}${date ? `, ${formatDate(date)}` : ''}`)
   }
-  const applySmartDefaults = (id: string) => {
+  const applySmartDefaults = (id: string, bagPriced: boolean) => {
     const r = SD.loadRate(id)
-    setLanding((cur) => { if (r != null && r > 0 && !cur.trim()) { setAutofillHint('Filled from your last entry on this device.'); return fmtMoney(r) } return cur })
+    setLanding((cur) => { if (r != null && r > 0 && !cur.trim() && !bagPriced) { setAutofillHint('Filled from your last entry on this device.'); return fmtMoney(r) } return cur })
     const q = SD.suggestQty(id)
     setQty((cur) => (!cur.trim() && q ? String(q) : cur))
   }
@@ -302,11 +313,11 @@ function ItemEntryForm({ open, catalog, initial, isEdit, supplierId, brokerId, p
         if (seq !== pickSeq.current) return
         try {
           const d = await lastTradePurchaseDefaults(bid, it.id, supplierId, brokerId)
-          if (seq === pickSeq.current) applyLastDefaults(d, wire, kNow)
-          if (!d.source || d.source === 'none') applySmartDefaults(it.id)
-        } catch { applySmartDefaults(it.id) }
+          if (seq === pickSeq.current) applyLastDefaults(d, wire, kNow, name, r)
+          if (!d.source || d.source === 'none') applySmartDefaults(it.id, kNow != null)
+        } catch { applySmartDefaults(it.id, kNow != null) }
       }, 300)
-    } else applySmartDefaults(it.id)
+    } else applySmartDefaults(it.id, kNow != null)
   }
 
   const onUnitChange = (v0: string) => {
@@ -331,6 +342,7 @@ function ItemEntryForm({ open, catalog, initial, isEdit, supplierId, brokerId, p
       if (s != null && s > 0) setSelling(fmtMoney(wantPerKg ? s / k : s * k))
     }
     setRateFieldsPerKg(wantPerKg)
+    try { localStorage.setItem(BASIS_KEY, wantPerKg ? 'kg' : 'bag') } catch { /* */ }
   }
 
   /** _validateAndBuildLine */
@@ -352,12 +364,19 @@ function ItemEntryForm({ open, catalog, initial, isEdit, supplierId, brokerId, p
     const sv = selling.trim() ? num(selling) : 0
     e.selling = sv == null ? 'Enter a valid selling rate' : sv < 0 ? 'Selling rate cannot be negative' : null
     setErr(e)
-    if (Object.values(e).some(Boolean)) return null
+    if (Object.values(e).some(Boolean)) {
+      requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-testid=item-entry-sheet] [aria-invalid=true]')?.focus())
+      return null
+    }
     return buildLine()
   }
-  const commit = (close: boolean) => {
+  const commit = async (close: boolean) => {
     const line = validate()
     if (!line) return
+    if (priceOdd) {
+      const { confirm } = await import('@/ui')
+      if (!(await confirm({ title: 'Is this price right?', message: `One ${unit} costs ${formatMoney(nowPrice!)}. Last time it was ${formatMoney(lastPrice!)}.`, confirmLabel: 'Yes, save', cancelLabel: 'Change price' }))) return
+    }
     onCommit(line, close)
     if (catalogId) {
       const r = num(landing); if (r != null && r > 0) SD.saveRate(catalogId, r)
@@ -367,7 +386,8 @@ function ItemEntryForm({ open, catalog, initial, isEdit, supplierId, brokerId, p
       pickSeq.current++
       setItemText(''); setCatalogId(null); setKgPerUnit(null); setQty('1'); setUnit('kg'); setLanding(''); setDisc(''); setTax(''); setSelling('')
       setKgPerBag(''); setFreight(''); setDelivered(''); setBillty(''); setFreightType('separate'); setErr({}); setHsn(null); setItemCode(null)
-      setNotes(''); setAutofillHint(null); setRateFieldsPerKg(true); setQtyMode('bags')
+      setNotes(''); setAutofillHint(null); setRateFieldsPerKg(prefersPerKg()); setQtyMode('bags')
+      requestAnimationFrame(() => document.querySelector<HTMLInputElement>('[data-testid=item-entry-sheet] [role=combobox]')?.focus())
     }
   }
   const tryClose = async () => {
@@ -387,80 +407,109 @@ function ItemEntryForm({ open, catalog, initial, isEdit, supplierId, brokerId, p
   const qtyLabel = qtyMode === 'kg' && isBagU(unit) ? 'Qty (kg)' : ({ bag: 'No. of bags', sack: 'No. of bags', box: 'No. of boxes', tin: 'No. of tins' } as Record<string, string>)[unit.trim().toLowerCase()] ?? (['kg', 'kgs', 'quintal', 'qtl'].includes(unit.trim().toLowerCase()) ? 'Qty (kg)' : 'Qty')
   const dim = ratesPerKg ? (rateFieldsPerKg ? 'kg' : 'bag') : unit.trim() || 'unit'
   const unitLow = unit.trim().toLowerCase()
-  const banners: { text: string; action?: [string, () => void]; tone: 'info' | 'warn' }[] = []
+  const banners: { text: string; action?: [string, () => void] }[] = []
   if (clf.kgFromName && unitLow === 'kg' && qtyVal > 0 && Math.abs(qtyVal - clf.kgFromName) <= 0.01 * Math.max(1, clf.kgFromName))
-    banners.push({ tone: 'info', text: `This name looks like a ${fmtQty(clf.kgFromName)} kg pack. Record as 1 bag instead?`, action: ['Use 1 bag', () => { setUnit('bag'); setQty('1'); setKgPerUnit(clf.kgFromName); setKgPerBag(fmtQty(clf.kgFromName!)) }] })
+    banners.push({ text: `This name looks like a ${fmtQty(clf.kgFromName)} kg pack. Record as 1 bag instead?`, action: ['Use 1 bag', () => { setUnit('bag'); setQty('1'); setKgPerUnit(clf.kgFromName); setKgPerBag(fmtQty(clf.kgFromName!)) }] })
   if (isBagU(unitLow) && k && qtyVal > 0 && (qtyVal * k > 50000 || qtyVal > 200))
-    banners.push({ tone: 'warn', text: `Did you mean ${fmtQty(qtyVal)} kg (not ${fmtQty(qtyVal)} bags × ${fmtQty(k)} kg)?`, action: ['Use kg', () => { setUnit('kg'); setQty(fmtQty(qtyVal)); setKgPerUnit(null); setKgPerBag('') }] })
+    banners.push({ text: `Did you mean ${fmtQty(qtyVal)} kg (not ${fmtQty(qtyVal)} bags × ${fmtQty(k)} kg)?`, action: ['Use kg', () => { setUnit('kg'); setQty(fmtQty(qtyVal)); setKgPerUnit(null); setKgPerBag('') }] })
   if (misconfiguredLooseKg(row) && (isBagU(unitLow) || (err.unit ?? '').includes('loose KG')))
-    banners.push({ tone: 'warn', text: 'This item should use bag tracking (e.g. 30 kg per bag). Fix the catalog unit, then enter bags here.' })
+    banners.push({ text: 'This item should use bag tracking (e.g. 30 kg per bag). Fix the catalog unit, then enter bags here.' })
   if (clf.type === 'weightBag' && clf.kgFromName && unitLow === 'kg')
-    banners.push({ tone: 'info', text: `Name looks like a ${fmtQty(clf.kgFromName)} kg/bag item — quantity is in kg, not bags. Switch unit to bag to count bags.` })
+    banners.push({ text: `Name looks like a ${fmtQty(clf.kgFromName)} kg/bag item — quantity is in kg, not bags. Switch unit to bag to count bags.` })
+  // Bag price typed in the kg box (or the reverse) makes the bill 50 times wrong: compare with the last price paid.
+  const lastPrice = num(row?.last_purchase_price), nowPrice = num(landing) ? buildLine().landingCost : null
+  const sameUnit = unitLow === String(row?.default_unit ?? '').trim().toLowerCase()
+  const ratio = sameUnit && lastPrice && nowPrice ? nowPrice / lastPrice : 1
+  const priceOdd = ratio > 5 || ratio < 0.2
+  const switchBasis = ratesPerKg && ((ratio > 5 && rateFieldsPerKg) || (ratio < 0.2 && !rateFieldsPerKg))
   const softWarn: string[] = []
   if (more && freightType === 'included' && (num(freight) ?? 0) > 1e-9) softWarn.push('Freight is set to Included — the freight value may not add to the line total. Use Separate if you need to add it.')
   if (more && profit != null && (num(selling) ?? 0) > 0 && lineTotal != null && profit < Math.max(50, lineTotal * 0.01)) softWarn.push('Profit looks unusually low after tax and charges — check Tax % and rates.')
 
   return (
-    <Sheet open={open} onClose={() => void tryClose()} title={isEdit ? 'Edit item' : 'Add item'} size="lg"
+    <Sheet open={open} onClose={() => void tryClose()} title={isEdit ? 'Edit item' : 'Add item'} size="full"
       footer={
-        <div className="flex gap-2">
-          {!isEdit && <Button variant="secondary" block onClick={() => commit(false)}>Add more</Button>}
-          <Button block onClick={() => commit(true)}>Save line</Button>
+        <div className="flex flex-col gap-3">
+          <div className="flex items-baseline justify-between gap-3" data-testid="line-preview">
+            <span className="text-lg font-semibold text-text">Line total</span>{' '}
+            <span className="text-2xl font-extrabold whitespace-nowrap text-text">{lineTotal != null ? formatMoney(lineTotal) : '—'}</span>
+          </div>
+          <div className={clsx('grid gap-3', !isEdit && 'grid-cols-2')}>
+            {!isEdit && <Button variant="secondary" block onClick={() => void commit(false)}>Add another</Button>}
+            <Button block onClick={() => void commit(true)}>Save item</Button>
+          </div>
         </div>
       }>
-      <div className="flex flex-col gap-4" data-testid="item-entry-sheet">
-        <SearchPick label="Item" required placeholder="Search item (name, code, HSN)…" items={items} value={itemText} priorityIds={priorityIds}
+      <div className="flex flex-col gap-6" data-testid="item-entry-sheet">
+        <SearchPick label="Item" required autoFocus={!init} placeholder="Type item name or code" items={items} value={itemText} priorityIds={priorityIds}
           onPick={(it) => void onPick(it)} error={err.item}
           onClear={() => { pickSeq.current++; setCatalogId(null); setItemText(''); setKgPerUnit(null); setKgPerBag(''); setAutofillHint(null); setHsn(null); setItemCode(null) }}
-          status={catalog.length === 0 ? <p className="text-sm text-muted">Loading catalog…</p> : autofillHint ? <p className="text-sm text-info">{autofillHint}</p> : undefined} />
+          status={catalog.length === 0 ? <p className="text-base text-body">Loading items…</p> : undefined} />
+        {itemText.trim() && <>
         {banners.map((b) => (
-          <div key={b.text} className={clsx('flex items-start gap-2 rounded-md px-3 py-2 text-sm font-bold', b.tone === 'warn' ? 'bg-warning-bg text-warning' : 'bg-info-bg text-info')}>
-            <span className="flex-1">{b.text}</span>
-            {b.action && <button type="button" className="shrink-0 font-bold text-primary" onClick={b.action[1]}>{b.action[0]}</button>}
+          <div key={b.text} className="flex flex-col items-start gap-2 rounded-xl border border-border-strong bg-surface2 p-4 text-base font-semibold text-text">
+            <span>{b.text}</span>
+            {b.action && <Button small variant="secondary" onClick={b.action[1]}>{b.action[0]}</Button>}
           </div>
         ))}
-        <div className="grid grid-cols-2 gap-3">
-          <Select label="Unit" required value={unit} error={err.unit ?? undefined} onChange={(e) => onUnitChange(e.target.value)} options={unitChoices.map((u) => ({ value: u, label: u }))} />
-          <Input className="text-xl font-bold" label={qtyLabel} required inputMode="decimal" value={qty} error={err.qty ?? undefined} onChange={(e) => { setQty(e.target.value); setErr((x) => ({ ...x, qty: null })) }} />
-        </div>
-        {isBagU(unit) && k != null && k > 0 && (
-          <div role="group" aria-label="Quantity entry" className="flex gap-1 rounded-xl bg-surface2 p-1">
-            {(['Bags', 'Kg'] as const).map((l) => (
-              <button key={l} type="button" aria-pressed={(qtyMode === 'kg') === (l === 'Kg')} onClick={() => { setQtyMode(l === 'Bags' ? 'bags' : 'kg'); setErr((x) => ({ ...x, qty: null })) }}
-                className={clsx('h-10 flex-1 rounded-lg text-sm font-semibold transition', (qtyMode === 'kg') === (l === 'Kg') ? 'bg-white text-primary shadow-sm' : 'text-body')}>{l}</button>
-            ))}
+        <section className="flex flex-col gap-3" aria-label="How many">
+          <div className="flex items-center justify-between gap-3">
+            <h3 className="text-lg font-bold text-text">How many?</h3>
+            {unitChoices.length > 1 && unitChoices.length <= 3 && (
+              <div role="group" aria-label="Unit" className="flex w-44 gap-1 rounded-xl bg-surface2 p-1">
+                {unitChoices.map((u) => <button key={u} type="button" aria-pressed={unitLow === u} onClick={() => unitLow !== u && onUnitChange(u)} className={seg(unitLow === u)}>{cap(u)}</button>)}
+              </div>
+            )}
           </div>
-        )}
-        {isBagU(unit) && (
-          <Input label="Kg per bag" required inputMode="decimal" value={kgPerBag} error={err.kg ?? undefined}
-            onChange={(e) => { setKgPerBag(e.target.value); const v = num(e.target.value); setKgPerUnit(v != null && v > 0 ? v : null) }} />
-        )}
-        {!isBagU(unit) && err.kg && <p role="alert" className="text-base text-error">{err.kg}</p>}
-        {qtyVal > 0 && (
-          <p className="text-sm text-muted" data-testid="qty-summary">
-            {`${fmtQty(qtyVal)} ${unit}`}{isBagU(unit) && k ? ` • ${fmtQty(qtyVal * k)} kg` : ''}
-          </p>
-        )}
-        {ratesPerKg && (
-          <div role="group" aria-label="Rate basis" className="flex gap-1 self-start rounded-xl bg-surface2 p-1">
-            {[true, false].map((perKg) => (
-              <button key={String(perKg)} type="button" aria-pressed={rateFieldsPerKg === perKg} onClick={() => onRateBasis(perKg)}
-                className={clsx('h-10 rounded-lg px-5 text-sm font-semibold transition', rateFieldsPerKg === perKg ? 'bg-white text-primary shadow-sm' : 'text-body')}>{perKg ? '₹/kg' : '₹/bag'}</button>
-            ))}
+          {unitChoices.length > 3 && <Select label="Unit" required value={unit} onChange={(e) => onUnitChange(e.target.value)} options={unitChoices.map((u) => ({ value: u, label: cap(u) }))} />}
+          {err.unit && <p role="alert" className="text-base font-medium text-error">{err.unit}</p>}
+          <div className="grid grid-cols-[3.75rem_1fr_3.75rem] items-start gap-3">
+            <button type="button" aria-label="One less" disabled={rawQty <= 1} onClick={() => setQty(fmtQty(Math.max(1, rawQty - 1)))} className="h-17 rounded-xl border border-field-border bg-white text-3xl font-semibold text-link active:bg-surface2 disabled:text-disabled">−</button>
+            <Input label={qtyLabel} required inputMode="decimal" value={qty} error={err.qty ?? undefined} onFocus={(e) => e.target.select()} onChange={(e) => { setQty(e.target.value); setErr((x) => ({ ...x, qty: null })) }} />
+            <button type="button" aria-label="One more" onClick={() => setQty(fmtQty(rawQty + 1))} className="h-17 rounded-xl border border-field-border bg-white text-3xl font-semibold text-link active:bg-surface2">+</button>
           </div>
-        )}
-        <div className="grid grid-cols-2 gap-3">
-          <Input className="text-xl font-bold" label={`Purchase Rate (₹/${dim})`} required inputMode="decimal" value={landing} error={err.landing ?? undefined} onChange={(e) => { setLanding(e.target.value); setErr((x) => ({ ...x, landing: null })) }} />
-          <Input label={`Selling rate (optional) (₹/${dim})`} inputMode="decimal" value={selling} error={err.selling ?? undefined} onChange={(e) => { setSelling(e.target.value); setErr((x) => ({ ...x, selling: null })) }} />
-        </div>
-        <div className="sticky bottom-0 z-10 -mx-4 -mb-4 border-t border-border/70 bg-card px-4 py-3 text-[15px] font-semibold text-text backdrop-blur-xl" data-testid="line-preview">
-          {lineTotal != null ? `Line total ${formatMoney(lineTotal)}${profit != null ? ` · Profit ${formatMoney(profit)}` : ''}` : 'Line total —'}
-        </div>
-        <button type="button" className="flex min-h-11 items-center gap-2 font-semibold text-primary" aria-expanded={more} onClick={() => setMore((m) => !m)}>
-          More charges {more ? <ChevronUp className="size-4" /> : <ChevronDown className="size-4" />}
+          {isBagU(unit) && (
+            <Input label="Kg per bag" required inputMode="decimal" value={kgPerBag} error={err.kg ?? undefined}
+              onChange={(e) => { setKgPerBag(e.target.value); const v = num(e.target.value); setKgPerUnit(v != null && v > 0 ? v : null) }} />
+          )}
+          {!isBagU(unit) && err.kg && <p role="alert" className="text-base text-error">{err.kg}</p>}
+          {qtyVal > 0 && isBagU(unit) && k && <p className="text-base font-semibold text-body" data-testid="qty-summary">{`${fmtQty(qtyVal)} ${plural(qtyVal, unit)} = ${fmtQty(qtyVal * k)} kg`}</p>}
+        </section>
+        <section className="flex flex-col gap-3" aria-label="Price">
+          <h3 className="text-lg font-bold text-text">Price</h3>
+          {autofillHint && <p className="text-base text-body">{autofillHint}</p>}
+          {ratesPerKg && (
+            <div role="group" aria-label="Rate basis" className="flex gap-1 rounded-xl bg-surface2 p-1">
+              {[true, false].map((perKg) => (
+                <button key={String(perKg)} type="button" aria-pressed={rateFieldsPerKg === perKg} onClick={() => onRateBasis(perKg)} className={seg(rateFieldsPerKg === perKg)}>{perKg ? 'Price for 1 kg' : 'Price for 1 bag'}</button>
+              ))}
+            </div>
+          )}
+          <Input label={`Purchase rate (₹/${dim})`} required inputMode="decimal" value={landing} error={err.landing ?? undefined} onFocus={(e) => e.target.select()} onChange={(e) => { setLanding(e.target.value); setErr((x) => ({ ...x, landing: null })) }} />
+          {ratesPerKg && k && (num(landing) ?? 0) > 0 && !priceOdd && (
+            <p className="text-base font-semibold text-body" data-testid="rate-equals">{rateFieldsPerKg ? `= ${formatMoney(num(landing)! * k)} per bag` : `= ${formatMoney(num(landing)! / k)} per kg`}</p>
+          )}
+          {priceOdd && (
+            <div role="alert" data-testid="price-odd" ref={showWarning} className="flex flex-col items-start gap-2 rounded-xl border-2 border-error bg-white p-4 text-base text-text">
+              <p><b>Check this price.</b> {`It makes one ${unit} ${formatMoney(nowPrice!)}. Last time it was ${formatMoney(lastPrice!)}.`}</p>
+              {switchBasis && <Button small variant="secondary" onClick={() => setRateFieldsPerKg((v) => !v)}>{rateFieldsPerKg ? 'I typed the price for 1 bag' : 'I typed the price for 1 kg'}</Button>}
+            </div>
+          )}
+          <Input label={`Selling rate (₹/${dim})`} inputMode="decimal" value={selling} error={err.selling ?? undefined} hint={profit != null && (num(selling) ?? 0) > 0 ? `Profit on this line ${formatMoney(profit)}` : 'You can leave this empty'} onChange={(e) => { setSelling(e.target.value); setErr((x) => ({ ...x, selling: null })) }} />
+        </section>
+        <button type="button" className="-my-2 flex min-h-12 items-center gap-2 self-start text-base font-semibold text-primary" aria-expanded={more} onClick={() => setMore((m) => !m)}>
+          Tax, freight and notes {more ? <ChevronUp className="size-4" /> : <ChevronDown className="size-4" />}
         </button>
         {more && (
           <div className="flex flex-col gap-3">
+            {isBagU(unit) && k != null && k > 0 && (
+              <div role="group" aria-label="Quantity entry" className="flex gap-1 rounded-xl bg-surface2 p-1">
+                {(['Bags', 'Kg'] as const).map((l) => (
+                  <button key={l} type="button" aria-pressed={(qtyMode === 'kg') === (l === 'Kg')} onClick={() => { setQtyMode(l === 'Bags' ? 'bags' : 'kg'); setErr((x) => ({ ...x, qty: null })) }}
+                    className={seg((qtyMode === 'kg') === (l === 'Kg'))}>{l === 'Bags' ? 'Count in bags' : 'Count in total kg'}</button>
+                ))}
+              </div>
+            )}
             <div role="group" aria-label="Tax mode" className="flex gap-1 rounded-xl bg-surface2 p-1">
               {([['exclusive', 'Excl GST'], ['inclusive', 'Incl GST'], ['none', 'No GST']] as [TaxMode, string][]).map(([m, l]) => (
                 <button key={m} type="button" aria-pressed={taxMode === m}
@@ -470,7 +519,7 @@ function ItemEntryForm({ open, catalog, initial, isEdit, supplierId, brokerId, p
                     if (m === 'none') setTax('')
                     else if (!tax.trim()) { const rt = num(row?.tax_percent); if (rt != null && rt > 0) setTax(rt.toFixed(2)) }
                   }}
-                  className={clsx('h-10 flex-1 rounded-lg text-sm font-semibold transition', taxMode === m ? 'bg-white text-primary shadow-sm' : 'text-body')}>{l}</button>
+                  className={seg(taxMode === m)}>{l}</button>
               ))}
             </div>
             <div className="grid grid-cols-2 gap-3">
@@ -482,12 +531,13 @@ function ItemEntryForm({ open, catalog, initial, isEdit, supplierId, brokerId, p
               <Input label="Billty rate" inputMode="decimal" value={billty} onChange={(e) => setBillty(e.target.value)} />
             </div>
             <Input label="Notes" value={notes} onChange={(e) => setNotes(e.target.value)} />
-            {softWarn.map((w) => <p key={w} className="rounded-md bg-warning-bg px-3 py-2 text-sm font-semibold text-warning">{w}</p>)}
+            {softWarn.map((w) => <p key={w} className="rounded-md bg-surface2 px-3 py-2 text-base font-semibold text-text">{w}</p>)}
           </div>
         )}
         {((num(tax) ?? 0) > 0 || isBagU(unit) || clf.type === 'weightBag') && (hsn || itemCode) && (
           <p className="text-sm text-muted">{[hsn && `HSN: ${hsn}`, itemCode && `Item code: ${itemCode}`].filter(Boolean).join(' · ')}</p>
         )}
+        </>}
       </div>
       {bagPrompt && <BagWeightPrompt name={bagPrompt.name} itemId={bagPrompt.id} onDone={(kg) => {
         setBagPrompt(null)
@@ -527,7 +577,7 @@ function BagWeightPrompt({ name, itemId, onDone }: { name: string; itemId: strin
         {newName && <p className="rounded-md bg-surface2 px-3 py-2 text-sm">{`Item will be renamed to:\n"${newName}"`}</p>}
         <div className="flex gap-2">
           <Button variant="secondary" block onClick={() => onDone(null)}>Skip</Button>
-          <Button block loading={busy} onClick={() => void save()}>DONE +</Button>
+          <Button block loading={busy} onClick={() => void save()}>Save</Button>
         </div>
       </div>
     </div>

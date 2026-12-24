@@ -58,11 +58,11 @@ export function SectionTitle({ children, action }: { children: ReactNode; action
 /** Key numbers in one box split by hairlines: 2 across on phones, all across from tablet up. */
 export function StatStrip({ items, className, ...rest }: { items: { label: string; value: ReactNode; tone?: string }[] } & HTMLAttributes<HTMLDListElement>) {
   return (
-    <dl className={clsx('grid gap-px overflow-hidden rounded-2xl border border-border bg-border', items.length === 3 ? 'grid-cols-3' : 'grid-cols-2 tablet:grid-cols-4', className)} {...rest}>
+    <dl className={clsx('grid gap-px overflow-hidden rounded-2xl border border-border bg-border', items.length === 3 ? 'grid-cols-[repeat(3,auto)]' : 'grid-cols-2 tablet:grid-cols-4', className)} {...rest}>
       {items.map((i) => (
         <div key={i.label} className="min-w-0 bg-card px-3.5 py-3">
           <dt className="text-xs font-medium text-muted">{i.label}</dt>
-          <dd className={clsx('mt-0.5 text-lg leading-6 font-bold break-words', i.tone ?? 'text-text')}>{i.value}</dd>
+          <dd className={clsx('mt-0.5 leading-6 font-bold', items.length === 3 ? 'text-base whitespace-nowrap tablet:text-lg' : 'text-lg break-words', i.tone ?? 'text-text')}>{i.value}</dd>
         </div>
       ))}
     </dl>
@@ -154,7 +154,7 @@ export function PageHeader({ title, subtitle, actions, back }: { title: string; 
 /** Form group: titled card, fields stacked with a 12px gap. Use <FieldPair> for two short fields side by side. */
 export function FormSection({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="flex flex-col gap-3.5 rounded-2xl py-1 tablet:glass tablet:p-4">
+    <section className="form-grid rounded-2xl py-1 tablet:glass tablet:p-4">
       <h2 className="text-[13px] font-bold tracking-wide text-muted uppercase">{title}</h2>
       {children}
     </section>
@@ -168,7 +168,7 @@ export function StickyActions({ children }: { children: ReactNode }) {
   return (
     <>
       <div aria-hidden className="h-16 shrink-0 tablet:hidden" />
-      <div className="fixed inset-x-0 bottom-[var(--nav-h,0px)] z-10 flex gap-2 border-t border-border bg-card px-4 py-3 tablet:sticky tablet:inset-x-auto tablet:bottom-0 tablet:rounded-xl tablet:border">
+      <div className="fixed inset-x-0 bottom-[var(--nav-h,0px)] z-10 flex gap-2 border-t border-border bg-card px-4 py-3 tablet:sticky tablet:inset-x-auto tablet:bottom-0 tablet:justify-end tablet:border-0 tablet:bg-transparent tablet:px-0">
         {children}
       </div>
     </>

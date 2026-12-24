@@ -40,7 +40,7 @@ export function SupplierFields({ initial, onDone, submitLabel }: { initial?: Obj
     onError: (e) => toast.error(friendlyApiError(e)),
   })
   return (
-    <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); const m = validateSupplierName(name); setErr(m); if (!m) save.mutate() }}>
+    <form className="form-grid" onSubmit={(e) => { e.preventDefault(); const m = validateSupplierName(name); setErr(m); if (!m) save.mutate() }}>
       <Input label="Supplier Name *" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g., Suraj Rice Traders" error={err ?? undefined} />
       <FieldPair>
         <Input label="Phone" value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" />
@@ -74,7 +74,7 @@ export function BrokerFields({ initial, onDone, submitLabel }: { initial?: Obj; 
     onError: (e) => toast.error(friendlyApiError(e)),
   })
   return (
-    <form className="space-y-3" onSubmit={(e) => {
+    <form className="form-grid" onSubmit={(e) => {
       e.preventDefault()
       const n = name.trim() ? (name.trim().length < 2 ? 'Name must be at least 2 characters' : null) : 'Broker name is required'
       const c = validateCommission(comm)
@@ -86,7 +86,7 @@ export function BrokerFields({ initial, onDone, submitLabel }: { initial?: Obj; 
         <Input label="Phone" value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" />
         <Input label="Place" value={place} onChange={(e) => setPlace(e.target.value)} />
       </FieldPair>
-      <div className="flex gap-2" role="group" aria-label="Commission type">
+      <div className="form-field flex gap-2 self-end" role="group" aria-label="Commission type">
         {(['percent', 'flat'] as const).map((t) => (
           <button type="button" key={t} aria-pressed={type === t} onClick={() => setType(t)} className={`min-h-11 flex-1 rounded-lg border px-3 font-semibold ${type === t ? 'border-primary bg-primary-soft text-primary' : 'border-border'}`}>{t === 'percent' ? '% of deal' : '₹ Fixed'}</button>
         ))}
@@ -108,7 +108,7 @@ export function BrokerCreatePage() {
 }
 export function EditSheet({ kind, item, open, onClose }: { kind: 'supplier' | 'broker'; item: Obj; open: boolean; onClose: () => void }) {
   return (
-    <Sheet open={open} onClose={onClose} title={kind === 'supplier' ? 'Edit supplier' : 'Edit broker'}>
+    <Sheet open={open} onClose={onClose} title={kind === 'supplier' ? 'Edit supplier' : 'Edit broker'} size="full">
       {kind === 'supplier' ? <SupplierFields initial={item} submitLabel="Save changes" onDone={onClose} /> : <BrokerFields initial={item} submitLabel="Save changes" onDone={onClose} />}
     </Sheet>
   )

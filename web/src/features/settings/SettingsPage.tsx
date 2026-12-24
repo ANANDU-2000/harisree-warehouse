@@ -104,7 +104,6 @@ export default function SettingsPage() {
     case 'System':
       body = (
         <Group title="System">
-          <Nav to="/settings/credentials" title="API credentials" sub="Encrypted WhatsApp and AI provider keys" />
           <Nav to="/settings/owner-dashboard" title="Owner command center" sub="Exceptions, stock, backup, staff tasks" />
           <Nav to="/staff/tasks-board" title="Staff tasks" sub="All assignments and pending work" />
         </Group>)
@@ -117,7 +116,7 @@ export default function SettingsPage() {
   }
   const META: Record<Cat, [typeof Users, string]> = {
     Account: [Users, 'Sign in, session and sign out'], Business: [Receipt, 'Business profile and users'], Notifications: [Bell, 'Alerts, sound and phone push'],
-    Workspace: [Package, 'Purchases, stock, contacts and catalog'], Data: [BarChart3, 'Reorder levels, codes and backup'], System: [Cog, 'API keys, owner centre, staff tasks'], Troubleshooting: [HelpCircle, 'Refresh and fix numbers'],
+    Workspace: [Package, 'Purchases, stock and contacts'], Data: [BarChart3, 'Reorder levels, codes and backup'], System: [Cog, 'Owner centre and staff tasks'], Troubleshooting: [HelpCircle, 'Refresh and fix numbers'],
   }
   const list = (
     <div role="tablist" aria-label="Settings sections" className="overflow-hidden rounded-xl border border-border bg-card">
@@ -127,7 +126,7 @@ export default function SettingsPage() {
           <button key={c} role="tab" type="button" aria-selected={cat === c} onClick={() => setCat(c)}
             className={`flex min-h-16 w-full items-center gap-3 border-b border-border px-3.5 text-left last:border-0 active:bg-surface2 ${cat === c && wide ? 'bg-surface2' : ''}`}>
             <span className="grid size-10 shrink-0 place-items-center rounded-full bg-surface2 text-text"><Ico className="size-5" /></span>
-            <span className="min-w-0 flex-1"><span className="block font-semibold text-text">{c}</span><span className="block truncate text-sm text-muted">{sub}</span></span>
+            <span className="min-w-0 flex-1"><span className="block font-semibold text-text">{c}</span><span className="block text-sm leading-5 text-muted">{sub}</span></span>
             <ChevronRight className="size-5 shrink-0 text-muted" />
           </button>
         )

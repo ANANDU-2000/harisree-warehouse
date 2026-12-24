@@ -60,15 +60,17 @@
 
 html { -webkit-text-size-adjust: 100%; }
 body { background: linear-gradient(160deg, var(--color-page-a) 0%, var(--color-page-c) 45%, var(--color-page-b) 100%) fixed; @apply text-text font-sans antialiased; font-size: 16px; font-variant-numeric: tabular-nums; }
-:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+/* Base layer: a field that draws its own focus ring (outline-none) must not get a second one. */
+@layer base { :focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; } }
 
 @keyframes fade {
   from { opacity: 0; }
   to { opacity: 1; }
 }
 
-/* Long unbroken names (pasted codes, URLs) must wrap instead of widening the page. */
-body { overflow-wrap: anywhere; }
+/* Long unbroken codes and URLs wrap instead of widening the page. Never "anywhere": it lets a tight row
+   squeeze normal words and buttons until they split ("CA / NCEL"). */
+body { overflow-wrap: break-word; }
 
 /* Motion: short, calm, and off for people who ask for reduced motion. */
 @keyframes sheet-up { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
@@ -77,15 +79,17 @@ body { overflow-wrap: anywhere; }
 @keyframes tick-draw { to { stroke-dashoffset: 0; } }
 @keyframes tick-pop { 0% { transform: scale(0.6); opacity: 0; } 60% { transform: scale(1.08); opacity: 1; } 100% { transform: scale(1); } }
 @keyframes bar-run { 0% { transform: translateX(-100%); } 100% { transform: translateX(250%); } }
-@keyframes page-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+/* Fade only: a transform here would drag the fixed save bars off the bottom edge while it runs. */
+@keyframes page-in { from { opacity: 0; } to { opacity: 1; } }
 .sheet-phone[open] { animation: sheet-up 0.32s cubic-bezier(.2, .9, .25, 1); }
+.sheet-full[open] { animation: page-in 0.18s ease-out; }
 .sheet-desk[open] { animation: sheet-pop 0.16s ease-out; }
 .toast-in { animation: toast-in 0.18s ease-out; }
 .tick-circle { animation: tick-pop 0.35s ease-out both; }
 .tick-path { stroke-dasharray: 30; stroke-dashoffset: 30; animation: tick-draw 0.35s 0.15s ease-out forwards; }
 .page-in { animation: page-in 0.18s ease-out; }
 @media (prefers-reduced-motion: reduce) {
-  .sheet-phone[open], .sheet-desk[open], .toast-in, .tick-circle, .page-in { animation: none; }
+  .sheet-phone[open], .sheet-full[open], .sheet-desk[open], .toast-in, .tick-circle, .page-in { animation: none; }
   .tick-path { animation: none; stroke-dashoffset: 0; }
 }
 
@@ -94,6 +98,20 @@ body { overflow-wrap: anywhere; }
 .chip-row::-webkit-scrollbar { display: none; }
 .chip-row > * { flex-shrink: 0; white-space: nowrap; }
 @media (min-width: 600px) { .chip-row { flex-wrap: wrap; overflow: visible; margin-inline: 0; padding-inline: 0; } }
+
+/* Forms: one column on phones and in pop-ups, two columns where there is room, so fields never stretch across the page. */
+.form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 0.875rem; align-items: start; }
+.form-grid > :not(.form-field) { grid-column: 1 / -1; }
+@media (min-width: 600px) {
+  .shell-main .btn-block { width: auto; min-width: min(100%, 11rem); max-width: 20rem; justify-self: start; align-self: flex-start; }
+  .shell-main .btn-fill .btn-block { width: 100%; max-width: none; }
+  /* Pop-ups on wide screens: short buttons at the bottom right, never a bar across the box. */
+  .sheet-desk .btn-block { width: auto; min-width: 9rem; max-width: 20rem; justify-self: end; align-self: flex-end; }
+  .sheet-desk form.form-grid > .btn-block, .sheet-desk .sheet-foot > * { margin-left: auto; }
+  .sheet-desk .sheet-foot { display: flex; }
+  .sheet-desk .sheet-foot > .flex { justify-content: flex-end; }
+  .shell-main > div > .form-field { max-width: 28rem; }
+}
 
 /* One icon weight everywhere (reference: thin outline icons). */
 svg.lucide { stroke-width: 2; }
@@ -137,6 +155,18 @@ body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-even
 
 /* Form controls: defined 1.5px border, inset + outer shadow, strong focus ring. */
 .field { min-height: 3.25rem; width: 100%; border-radius: 0.75rem; border: 1.5px solid var(--color-field-border); background: var(--color-field-bg); box-shadow: var(--shadow-field); padding-inline: 1rem; font-size: 1rem; font-weight: 600; color: var(--color-text); transition: border-color .12s, box-shadow .12s; }
+/* A labelled field is one box: small label inside at the top, value under it (reference: Instagram log in). */
+.fbox > label { position: absolute; z-index: 1; top: 1.5px; left: 1.5px; max-width: calc(100% - 1.5rem); padding: .42rem .5rem 0 .9rem; border-radius: .7rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .75rem; line-height: 1rem; font-weight: 500; color: var(--color-muted); pointer-events: none; }
+.fbox .field { min-height: 3.5rem; padding: 1.4rem .9rem .35rem; border-width: 1px; box-shadow: none; line-height: 1.5rem; }
+.fbox .field:focus { box-shadow: var(--shadow-field-focus); }
+.fbox .field[aria-invalid="true"] { box-shadow: none; }
+.fbox .field.has-suffix { padding-right: 3.25rem; }
+select.field { appearance: none; padding-right: 2.25rem; text-overflow: ellipsis; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%23737373' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right .8rem center; }
+.fbox textarea.field { padding-top: 1.55rem; }
+/* Entry pages used all day, often by older staff: larger labels, values and touch areas. */
+.sheet-full .fbox > label { font-size: .9375rem; line-height: 1.25rem; padding-top: .55rem; color: var(--color-body); }
+.sheet-full .fbox .field { min-height: 4.25rem; padding-top: 1.85rem; font-size: 1.1875rem; }
+.sheet-full .fbox textarea.field { padding-top: 2rem; }
 .field::placeholder { color: var(--color-muted); font-weight: 500; opacity: .8; }
 .field:hover:not(:disabled) { border-color: var(--color-field-border-hover); }
 .field:focus { outline: none; border-color: var(--color-primary); box-shadow: var(--shadow-field), var(--shadow-field-focus); }

@@ -62,8 +62,8 @@ export default function BatchItemsPage() {
       <div className="space-y-3">{lines.map((l, i) => (
         <Card key={i} className="space-y-3 p-4" data-testid="batch-line">
           <div className="flex items-center"><span className="flex-1 font-extrabold">Item {i + 1}</span>{lines.length > 1 && <Button small variant="ghost" onClick={() => setLines((ls) => ls.filter((_, k) => k !== i))}>Remove</Button>}</div>
-          <Input label="Item name" value={l.name} onChange={(e) => set(i, { name: e.target.value })} />
-          <div className="grid gap-3 tablet:grid-cols-3"><Select label="Category *" placeholder="Select" value={l.categoryId} onChange={(e) => set(i, { categoryId: e.target.value, typeId: '' })} options={(cats.data ?? []).map((c) => ({ value: String(c.id), label: String(c.name) }))} />
+          <div className="grid gap-3 tablet:grid-cols-2"><Input label="Item name" value={l.name} onChange={(e) => set(i, { name: e.target.value })} />
+          <Select label="Category *" placeholder="Select" value={l.categoryId} onChange={(e) => set(i, { categoryId: e.target.value, typeId: '' })} options={(cats.data ?? []).map((c) => ({ value: String(c.id), label: String(c.name) }))} />
           <TypeSelect categoryId={l.categoryId} value={l.typeId} onChange={(v) => set(i, { typeId: v })} />
           <Select label="Unit" value={l.mode} onChange={(e) => set(i, { mode: e.target.value })} options={PACKAGING_MODES.map((m) => ({ value: m, label: MODE_LABEL[m] ?? m }))} /></div>
         </Card>))}</div>

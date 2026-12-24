@@ -56,7 +56,7 @@ export function buildStockListPdf(businessName: string, rows: Obj[], filterSumma
     if (y + rowH > H - M) { doc.addPage(); y = M; header(); row(headers, true) }
     row([
       safePdfText(String(r.name ?? '')), safePdfText(String(r.item_code ?? '')), safePdfText(String(r.barcode ?? '')),
-      fmtQty(r.current_stock), safePdfText(String(r.stock_unit ?? r.unit ?? '')), safePdfText(String(r.stock_status ?? '')),
+      fmtQty(r.in_hand ?? r.current_stock), safePdfText(String(r.stock_unit ?? r.unit ?? '')), safePdfText(String(r.stock_status ?? '')),
     ], false)
   }
   return doc.output('blob')

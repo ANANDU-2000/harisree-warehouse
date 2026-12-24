@@ -47,7 +47,7 @@ export default function ReorderPage() {
           return (
             <li key={id} data-testid="reorder-row" className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3 pr-2 pl-4 tablet:flex-nowrap">
               <Link to={`/catalog/item/${itemId}`} className="flex min-w-0 basis-full tablet:basis-auto tablet:flex-1"><RowText wrap title={s(r.item_name) || '—'} sub={<>
-                <span className="block text-body">Stock {qty(unit, r.current_stock)} · Reorder at {qty(unit, r.reorder_level)} {unit}</span>
+                <span className="block text-body">Stock now {qty(unit, r.in_hand ?? r.current_stock)} · Reorder at {qty(unit, r.reorder_level)} {unit}</span>
                 {[s(r.supplier_name), Number(r.last_purchase_rate) > 0 ? formatMoney(Number(r.last_purchase_rate)) : '', `by ${s(r.added_by_name) || '—'}`, formatDate(s(r.created_at))].filter(Boolean).join(' · ')}</>} /></Link>
               <div className="flex w-full items-center gap-2 tablet:w-auto">
                 {status === 'pending' && <><Button small className="px-4" onClick={() => nav(purchaseLink([itemId]))}>Order</Button><Button small variant="secondary" className="px-3.5 whitespace-nowrap" onClick={() => patch.mutate({ id, st: 'ordered' })}>Mark ordered</Button></>}

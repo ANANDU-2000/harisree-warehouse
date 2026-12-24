@@ -8,7 +8,7 @@ import { listTradePurchases } from '@/features/purchase/api'
 import { lineInclusive, purchaseRateSuffix, displayPurchaseRate } from '@/features/purchase/domain/detailDisplay'
 import { parseDeliveryStatus, parsePurchaseStatus, parseTradePurchase, type DeliveryStatus, type TradePurchase, type TradePurchaseLine } from '@/features/purchase/domain/tradePurchase'
 import { buildStockChangesFeedRaw, isPhysicalFloorRow, parseAuditTimestamp } from '@/features/stock/stockChanges'
-import { formatStockQtyForUnit, formatStockQtyNumber, type Obj } from '@/features/stock/stockList'
+import { formatStockQtyForUnit, formatStockQtyNumber, inHandQty, type Obj } from '@/features/stock/stockList'
 
 const num = (v: unknown) => { const x = typeof v === 'number' ? v : Number(v); return Number.isFinite(x) ? x : 0 }
 const str = (v: unknown) => (v == null ? '' : String(v)).trim()
@@ -63,88 +63,19 @@ export async function fetchItemPurchases(bid: string, id: string): Promise<Trade
   for (const r of raw) { try { out.push(parseTradePurchase(r)) } catch { /* skip malformed */ } }
   return out
 }
-export const patchReorderLevel = (bid: string, id: string, level: number) =>
-  api<Obj>(bizPath(bid, `/catalog-items/${id}`), { method: 'PATCH', body: { reorder_level: level } })
 
-/* ---------- ItemStockSnapshot (domain/item_stock_snapshot.dart) ---------- */
-export type SnapshotStatus = 'healthy' | 'lowStock' | 'outOfStock' | 'negative' | 'mismatch' | 'pendingVerification'
-export interface ItemSnapshot {
-  unitLabel: string; openingQty: number; purchasedQty: number; physicalQty: number; systemQty: number; diffQty: number; reorderLevel: number
-  hasPendingIncoming: boolean; pendingIncomingDays: number | null; lastUpdatedAt: Date | null; lastUpdatedBy: string | null; needsVerification: boolean
-}
-export function snapshotStatus(s: ItemSnapshot): SnapshotStatus {
-  if (s.systemQty < -0.0001) return 'negative'
-  if (s.needsVerification || !Number.isFinite(s.diffQty)) return 'pendingVerification'
-  if (Math.abs(s.diffQty) > 0.0001) return 'mismatch'
-  if (s.systemQty <= 0.0001) return 'outOfStock'
-  if (s.reorderLevel > 0.0001 && s.systemQty <= s.reorderLevel) return 'lowStock'
-  return 'healthy'
-}
-export const STATUS_CHIP: Record<SnapshotStatus, string> = {
-  healthy: 'HEALTHY', lowStock: 'LOW STOCK', outOfStock: 'OUT OF STOCK', negative: 'NEGATIVE STOCK', mismatch: 'MISMATCH', pendingVerification: 'PENDING VERIFICATION',
-}
-export const STATUS_TONE: Record<SnapshotStatus, 'success' | 'warning' | 'error' | 'info'> = {
-  healthy: 'success', lowStock: 'warning', outOfStock: 'error', negative: 'error', mismatch: 'error', pendingVerification: 'info',
-}
 const fmtDiff = (n: number) => {
   const s = n.toFixed(Math.abs(n) < 1 ? 2 : 0)
   return s.replace(/\.0+$/, '').replace(/(\.\d*[1-9])0+$/, '$1')
 }
-export function diffLabel(s: ItemSnapshot): string {
-  if (!Number.isFinite(s.diffQty)) {
-    if (s.needsVerification) return 'Verify needed'
-    if (s.openingQty <= 0.0001 && s.systemQty <= 0.0001) return 'Opening not set'
-    return 'Count pending'
-  }
-  const abs = Math.abs(s.diffQty)
-  if (abs <= 0.0001) return s.needsVerification ? 'Verify needed' : 'No difference'
-  const n = fmtDiff(abs)
-  return s.diffQty < 0 ? `${n} ${s.unitLabel} missing` : `${n} ${s.unitLabel} extra`
-}
-/** ItemStockSnapshotCard._buildWithStock derivation (card variant, not the list-row factory). */
-export function snapshotFromStock(stock: Obj): ItemSnapshot {
-  const unit = str(stock.stock_unit ?? stock.unit ?? 'piece') || 'piece'
-  const physicalQty = num(stock.physical_stock_qty)
-  const systemQty = num(stock.current_stock)
-  const hasPhysicalCount = physicalQty > 0.001 || stock.physical_stock_counted_at != null
-  const diffField = stock.physical_stock_difference_qty
-  const lifetimeDelivered = num(stock.total_delivered_qty)
-  const upd = stock.last_stock_updated_at ? new Date(String(stock.last_stock_updated_at)) : null
-  const by = str(stock.last_stock_updated_by)
-  return {
-    unitLabel: unit.toUpperCase(), openingQty: num(stock.opening_stock_qty), purchasedQty: lifetimeDelivered > 0 ? lifetimeDelivered : num(stock.period_purchased_qty),
-    physicalQty, systemQty, diffQty: diffField != null ? num(diffField) : hasPhysicalCount ? physicalQty - systemQty : 0, reorderLevel: num(stock.reorder_level),
-    hasPendingIncoming: stock.has_pending_order === true, pendingIncomingDays: typeof stock.pending_order_days === 'number' ? stock.pending_order_days : null,
-    lastUpdatedAt: upd && !Number.isNaN(upd.getTime()) ? upd : null, lastUpdatedBy: by || null, needsVerification: stock.needs_verification === true,
-  }
-}
-export function timeAgo(d: Date, now = new Date()): string {
-  const mins = Math.floor((now.getTime() - d.getTime()) / 60000)
-  if (mins < 1) return 'just now'
-  if (mins < 60) return `${mins}m ago`
-  const h = Math.floor(mins / 60)
-  return h < 24 ? `${h}h ago` : `${Math.floor(h / 24)}d ago`
-}
 export const qtyText = (n: number, unit: string) => (!Number.isFinite(n) ? '—' : Math.abs(n) < 0.001 ? '0' : formatStockQtyForUnit(unit, n))
-export function trackingParts(stock: Obj, openingQty: number): string[] {
-  const out: string[] = []
-  if (str(stock.item_code)) out.push(`Code ${str(stock.item_code)}`)
-  if (str(stock.barcode)) out.push(`Barcode ${str(stock.barcode)}`)
-  if (str(stock.rack_location)) out.push(`Rack ${str(stock.rack_location)}`)
-  const mode = stock.stock_tracking && typeof stock.stock_tracking === 'object' ? str((stock.stock_tracking as Obj).mode) : ''
-  if (mode) out.push(mode.replace(/_/g, ' '))
-  if (stock.is_perishable === true) out.push('Perishable')
-  if (openingQty > 0.001) out.push(`Opening ${formatStockQtyNumber(openingQty)}`)
-  return out
-}
-
 /* ---------- verification log ---------- */
 export function stockAdjustmentTypeLabel(raw: unknown): string {
   const t = str(raw).toLowerCase()
   switch (t) {
-    case 'purchase': case 'delivery_receive': return 'DELIVERED'
+    case 'purchase': case 'delivery_receive': return 'Received'
     case 'quick_purchase': return 'PURCHASED'
-    case 'verification': case 'physical_count': return 'VERIFICATION'
+    case 'verification': case 'physical_count': return 'COUNT'
     case 'correction': return 'CORRECTION'
     case 'damaged': case 'damage': return 'DAMAGE'
     case 'opening_stock': case 'opening_stock_setup': return 'OPENING'
@@ -159,7 +90,7 @@ export const fmtQ = (n: number) => (!Number.isFinite(n) ? '—' : Math.abs(n) < 
 export interface AnalyticsView { empty: boolean; current: number; purchased: number; usage: number; daily: number; needsVerify: boolean; openingUnset: boolean; unitLabel: string; hint: string }
 export function analyticsView(stock: Obj, intel: Obj): AnalyticsView {
   const unit = str(stock.stock_unit ?? stock.unit).toUpperCase()
-  const current = num(stock.current_stock)
+  const current = inHandQty(stock)
   const purchased = num(intel.period_purchased_qty ?? stock.period_purchased_qty)
   const usage = num(intel.period_usage_qty)
   const needsVerify = intel.needs_verification === true || stock.needs_verification === true
@@ -340,12 +271,12 @@ export function historyRowView(r: Obj): HistoryRowView {
   const newQ = num(r.new_qty ?? r.counted_qty)
   const diff = physical ? num(r.difference_qty ?? newQ - oldQ) : newQ - oldQ
   const at = parseAuditTimestamp(r)
-  const reason = str(r.reason) || (physical ? 'Physical remaining' : str(r.adjustment_type) || 'Stock update')
+  const reason = str(r.reason) || str(r.adjustment_type) || 'Stock update'
   const who = str(r.updated_by_name) || str(r.counted_by_name) || '—'
   const s = diff > 0 ? '+' : ''
   return {
-    title: physical ? `Floor ${whole(newQ)} (system ${oldQ.toFixed(0)}, diff ${s}${whole(diff)})` : `${s}${whole(diff)} (${oldQ.toFixed(0)} → ${newQ.toFixed(0)})`,
-    sub: `${reason} · by ${who}`,
+    title: physical ? `Physical stock ${whole(newQ)}` : `${s}${whole(diff)} (${oldQ.toFixed(0)} → ${newQ.toFixed(0)})`,
+    sub: physical ? `by ${who}` : `${reason} · by ${who}`,
     time: at ? histTime.format(at).replace(',', ' ·') : '',
     tone: physical ? 'teal' : diff > 0 ? 'success' : diff < 0 ? 'error' : 'muted',
   }

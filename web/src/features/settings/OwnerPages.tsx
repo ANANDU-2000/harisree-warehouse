@@ -47,7 +47,7 @@ export function OwnerDashboardPage() {
             <section className="min-w-0">
               <SectionTitle>Needs attention</SectionTitle>
               {exceptions.length === 0 ? <Quiet title="No exceptions right now" sub="Low stock and delivery issues will show here." link="Stock" onClick={() => nav('/stock')} />
-                : <ul className="space-y-2">{exceptions.map((e, i) => <li key={i} className="rounded-xl bg-warning-bg px-4 py-3 text-sm font-semibold">{s(e.message) || '—'}</li>)}</ul>}
+                : <ul className="space-y-2">{exceptions.map((e, i) => <li key={i} className="rounded-xl border border-border-strong bg-white text-text px-4 py-3 text-sm font-semibold">{s(e.message) || '—'}</li>)}</ul>}
             </section>
             <section className="min-w-0">
               <SectionTitle>Staff tasks</SectionTitle>

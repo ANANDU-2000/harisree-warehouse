@@ -18,11 +18,13 @@ export function filterNotifications(rows: Obj[], filter: string, q: string): Obj
     return !t || s(n.title).toLowerCase().includes(t) || s(n.body).toLowerCase().includes(t)
   })
 }
+/** The server stores UTC; without an offset the browser would read it as local time. */
+const utc = (v: unknown) => (/T[\d:.]+$/.test(s(v)) ? `${s(v)}Z` : s(v))
 export function groupByDay(rows: Obj[], now = new Date()): [string, Obj[]][] {
   const day = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
   const today = day(now), yest = today - 86_400_000
   const g: Record<string, Obj[]> = { Today: [], Yesterday: [], Earlier: [] }
-  for (const n of rows) { const d = day(new Date(s(n.created_at))); (d === today ? g.Today! : d === yest ? g.Yesterday! : g.Earlier!).push(n) }
+  for (const n of rows) { const d = day(new Date(utc(n.created_at))); (d === today ? g.Today! : d === yest ? g.Yesterday! : g.Earlier!).push(n) }
   return Object.entries(g).filter(([, v]) => v.length)
 }
 
@@ -60,7 +62,7 @@ export default function NotificationsPage() {
                 <Card className={`p-3 ${n.read_at ? '' : 'border-primary'}`}>
                   <span className="block font-extrabold">{s(n.title)}</span>
                   {s(n.body) && <span className="block text-body">{s(n.body)}</span>}
-                  <span className="block text-sm text-muted">{formatDateTime(s(n.created_at))}{n.read_at ? '' : ' · Unread'}</span>
+                  <span className="block text-sm text-muted">{formatDateTime(utc(n.created_at))}{n.read_at ? '' : ' · Unread'}</span>
                 </Card></button></li>))}</ul></section>))}
     </div>
   )

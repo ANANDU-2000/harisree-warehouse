@@ -38,7 +38,7 @@ export function AuthShell({ children, compact, back }: { children: ReactNode; co
         <AuthBrandHero compact={compact} />
         {back}
       </div>
-      <div className="relative -mt-6 min-h-[calc(100dvh-236px)] rounded-t-3xl bg-bg px-5 pt-6 pb-8 desktop:mt-0 desktop:flex desktop:min-h-dvh desktop:items-center desktop:justify-center desktop:rounded-none desktop:p-10">
+      <div className="relative -mt-6 min-h-[calc(100dvh-156px)] rounded-t-3xl bg-bg px-5 pt-6 pb-8 desktop:mt-0 desktop:flex desktop:min-h-dvh desktop:items-center desktop:justify-center desktop:rounded-none desktop:p-10">
         <div className="mx-auto w-full max-w-[420px]">{children}</div>
       </div>
     </main>

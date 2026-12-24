@@ -68,8 +68,8 @@ export function feedRowView(r: Obj, now = new Date()): FeedRowView {
   const isBill = !physical && r.adjustment_type === 'purchase' && Math.abs(auditQtyDelta(r)) < 0.001
   const delta = physical ? num(r.difference_qty ?? auditQtyDelta(r)) : auditQtyDelta(r)
   const reason = physical
-    ? String(r.reason ?? 'Physical remaining update')
-    : isBill ? String(r.reason ?? 'Purchase bill') : String(r.reason ?? r.adjustment_type ?? 'Update')
+    ? 'Physical stock'
+    : isBill ? String(r.reason ?? 'Purchase bill') : String(r.reason ?? r.adjustment_type ?? 'Update').replace(/^Purchase received \((.+)\)$/, 'Received $1')
   const at = parseAuditTimestamp(r) ?? now
   const by = String(r.updated_by_name ?? r.counted_by_name ?? r.user_name ?? '')
   let trailing: string

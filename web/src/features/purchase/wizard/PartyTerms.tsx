@@ -74,7 +74,7 @@ export function PartyStep(p: PartyStepProps) {
           <p className="text-lg font-bold text-text" data-testid="wizard-human-id">{p.isEdit ? (p.humanId ?? '—') : (p.humanId ?? 'Auto')}</p>
           {p.isEdit && p.loadedStatus && <p className="text-sm text-body">{`Payment: ${p.loadedStatus.derived} · Bal ₹${p.loadedStatus.remaining.toFixed(2)}`}</p>}
         </div>
-        <div className="min-w-48 flex-1">
+        <div className="min-w-44 flex-1 tablet:max-w-60">
           <Input label="Invoice date" type="date" value={ymd(d.purchaseDate)}
             onChange={(e) => { const [y, m, dd] = e.target.value.split('-').map(Number); if (y && m && dd) { setDraft((x) => ({ ...x, purchaseDate: new Date(y, m - 1, dd) })); p.onChanged() } }} />
         </div>
@@ -126,11 +126,15 @@ export function TermsStep({ onChanged, compact }: { onChanged: () => void; compa
       {!compact && <h2 className="text-[13px] font-bold tracking-wide text-muted uppercase">Terms &amp; charges</h2>}
       {!d.supplierId ? <p className="text-sm text-muted">Pick a supplier to fill these in. You can still edit them.</p>
         : d.supplierName ? <p className="text-sm text-muted">{`Defaults from ${d.supplierName}`}</p> : null}
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid grid-cols-2 gap-3 tablet:grid-cols-4">
         <Input label="Payment days" inputMode="numeric" value={payText} hint={due ?? undefined}
           onChange={(e) => { const t = e.target.value; setPayText(t); const n = Number.parseInt(t.trim(), 10); setDraft((x) => ({ ...x, paymentDays: t.trim() && !Number.isNaN(n) ? n : null })); onChanged() }} />
         <Input label="Discount %" inputMode="decimal" value={discText}
           onChange={(e) => { const t = e.target.value; setDiscText(t); setDraft((x) => ({ ...x, headerDiscountPercent: t.trim() ? parseDec(t) : null })); onChanged() }} />
+        <div className="col-span-2">
+          <Input label="Narration / ref (optional)" value={d.invoiceNumber ?? ''} maxLength={64}
+            onChange={(e) => { const t = e.target.value; setDraft((x) => ({ ...x, invoiceNumber: t.trim() ? t : null })); onChanged() }} />
+        </div>
       </div>
       {hasBroker && (
         <div className="flex flex-col gap-3 rounded-md border border-border p-4" data-testid="broker-commission">
@@ -162,8 +166,6 @@ export function TermsStep({ onChanged, compact }: { onChanged: () => void; compa
           )}
         </div>
       )}
-      <Input label="Narration / ref (optional)" value={d.invoiceNumber ?? ''} maxLength={64}
-        onChange={(e) => { const t = e.target.value; setDraft((x) => ({ ...x, invoiceNumber: t.trim() ? t : null })); onChanged() }} />
     </section>
   )
 }
@@ -194,10 +196,9 @@ function SupplierCreateSheet({ open, onClose, onSaved }: { open: boolean; onClos
     } catch (x) { setError(friendlyApiError(x)) } finally { setBusy(false) }
   }
   return (
-    <Sheet open={open} onClose={onClose} title="New Supplier" footer={<Button block loading={busy} onClick={() => void save()}>Save Supplier</Button>}>
+    <Sheet open={open} onClose={onClose} title="New supplier" size="full" footer={<Button block loading={busy} onClick={() => void save()}>Save supplier</Button>}>
       <div className="flex flex-col gap-4">
-        <p className="text-sm text-muted">Fill basic details to get started</p>
-        <Input label="Supplier Name" required placeholder="e.g., Suraj Rice Traders" value={f.name} error={errs.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
+        <Input label="Supplier name" required placeholder="e.g., Suraj Rice Traders" value={f.name} error={errs.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
         <Input label="Phone (optional)" inputMode="tel" placeholder="+91 98765 43210" value={f.phone} error={errs.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} />
         <Input label="Place" required placeholder="e.g., Bangalore" value={f.place} error={errs.place} onChange={(e) => setF({ ...f, place: e.target.value })} />
         <button type="button" className="self-start font-bold text-primary" aria-expanded={more} onClick={() => setMore((m) => !m)}>Add more details (optional)</button>
@@ -238,22 +239,22 @@ function BrokerCreateSheet({ open, onClose, onSaved }: { open: boolean; onClose:
   }
   const seg = (sel: boolean) => clsx('h-11 flex-1 rounded-full border font-bold', sel ? 'border-primary bg-primary-soft text-primary' : 'border-border')
   return (
-    <Sheet open={open} onClose={onClose} title="New broker" footer={<Button block loading={busy} onClick={() => void save()}>Save broker</Button>}>
+    <Sheet open={open} onClose={onClose} title="New broker" size="full" footer={<Button block loading={busy} onClick={() => void save()}>Save broker</Button>}>
       <div className="flex flex-col gap-4">
-        <Input label="Broker Name" required value={f.name} error={nameErr} onChange={(e) => { setF({ ...f, name: e.target.value }); setNameErr(undefined) }} />
+        <Input label="Broker name" required value={f.name} error={nameErr} onChange={(e) => { setF({ ...f, name: e.target.value }); setNameErr(undefined) }} />
         <Input label="Phone (optional)" inputMode="tel" maxLength={15} value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} />
-        <Input label="Location" value={f.location} onChange={(e) => setF({ ...f, location: e.target.value })} />
-        <Input label="Notes" value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} />
+        <Input label="Location (optional)" value={f.location} onChange={(e) => setF({ ...f, location: e.target.value })} />
+        <Input label="Notes (optional)" value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} />
         <div role="group" aria-label="Commission type" className="flex gap-2">
           <button type="button" aria-pressed={f.type === 'percent'} className={seg(f.type === 'percent')} onClick={() => setF({ ...f, type: 'percent' })}>Percentage %</button>
           <button type="button" aria-pressed={f.type === 'flat'} className={seg(f.type === 'flat')} onClick={() => setF({ ...f, type: 'flat' })}>Fixed ₹</button>
         </div>
         <Input label={f.type === 'percent' ? 'Commission %' : 'Commission ₹'} inputMode="decimal" value={f.value} onChange={(e) => setF({ ...f, value: e.target.value })} />
-        <div className="grid grid-cols-2 gap-3">
-          <Input label="Payment days (optional)" inputMode="numeric" value={f.days} onChange={(e) => setF({ ...f, days: e.target.value })} />
-          <Input label="Header discount % (optional)" inputMode="decimal" value={f.disc} onChange={(e) => setF({ ...f, disc: e.target.value })} />
-          <Input label="Default delivered rate ₹ (optional)" inputMode="decimal" value={f.delivered} onChange={(e) => setF({ ...f, delivered: e.target.value })} />
-          <Input label="Default billty rate ₹ (optional)" inputMode="decimal" value={f.billty} onChange={(e) => setF({ ...f, billty: e.target.value })} />
+        <div className="grid grid-cols-1 gap-3 tablet:grid-cols-2">
+          <Input label="Payment days" inputMode="numeric" value={f.days} onChange={(e) => setF({ ...f, days: e.target.value })} />
+          <Input label="Discount %" inputMode="decimal" value={f.disc} onChange={(e) => setF({ ...f, disc: e.target.value })} />
+          <Input label="Delivered rate ₹" inputMode="decimal" value={f.delivered} onChange={(e) => setF({ ...f, delivered: e.target.value })} />
+          <Input label="Billty rate ₹" inputMode="decimal" value={f.billty} onChange={(e) => setF({ ...f, billty: e.target.value })} />
         </div>
         <p className="font-semibold text-text">Freight handling</p>
         <div role="group" aria-label="Freight handling" className="flex gap-2">

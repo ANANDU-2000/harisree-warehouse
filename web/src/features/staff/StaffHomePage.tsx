@@ -1,5 +1,5 @@
 /** Port of staff_home_page.dart + staff_home_dashboard_widgets.dart (/staff/home). */
-import { useAlertSound } from '@/lib/useAlertSound'
+import { StockTotals } from '@/features/stock/StockTotals'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Boxes, ClipboardList, History, LayoutGrid, Layers, LogOut, PackageOpen, QrCode, Receipt, Search, Settings, Tag, Truck, TriangleAlert, Scale, type LucideIcon } from '@/ui/icons'
 import { useState } from 'react'
@@ -31,7 +31,8 @@ export function staffActivityLabel(a: string): string {
     case 'STAFF_LOGOUT': case 'LOGOUT': return 'Signed out'
     case 'PURCHASE_CREATE': return 'Purchase saved'
     case 'SCAN': case 'BARCODE_SCAN': return 'Barcode scan'
-    default: return a.replace(/_/g, ' ')
+    case 'PHYSICAL_STOCK_COUNT': return 'Physical stock checked'
+    default: { const t = a.replace(/_/g, ' ').toLowerCase(); return t.charAt(0).toUpperCase() + t.slice(1) }
   }
 }
 export function summarizeStaffToday(activity: Obj[], audits: Obj[]) {
@@ -88,8 +89,6 @@ export default function StaffHomePage() {
   const mismatch = useQuery({ ...on, queryKey: ['staff', bid, 'variances-today'], queryFn: async ({ signal }) => (await api<unknown[]>(bizPath(bid, '/stock/variances/today'), { signal })).length })
   const activity = useQuery({ ...on, queryKey: ['staff', bid, 'activity-today'], queryFn: ({ signal }) => api<Obj[]>(bizPath(bid, '/activity-log'), { signal, query: { period: 'today', page: 1, per_page: 80 } }) })
   const audits = useQuery({ ...on, queryKey: ['staff', bid, 'audit-today'], queryFn: ({ signal }) => api<Obj[]>(bizPath(bid, '/stock/audit/feed'), { signal, query: { limit: 200, on: todayApi() } }) })
-  const unread = useQuery({ ...on, queryKey: ['staff', bid, 'unread'], queryFn: async ({ signal }) => n((await api<Obj>(bizPath(bid, '/notifications/unread-count'), { signal })).unread) })
-  useAlertSound(unread.data)
   const deliveries = useStaffDeliveries()
 
   const pendingP = pipeline.data
@@ -129,7 +128,7 @@ export default function StaffHomePage() {
     <div className="mx-auto max-w-3xl" data-testid="staff-home-page">
       <div className="flex items-center gap-2">
         <button type="button" aria-label="Profile" onClick={() => setProfileOpen(true)} className="grid size-11 shrink-0 place-items-center rounded-full bg-primary-soft font-bold text-primary">{initials(name)}</button>
-        <p className="min-w-0 flex-1 text-body"><b className="text-text" data-testid="staff-name">{name}</b> · STAFF · {dEEE.format(new Date())}</p>
+        <p className="min-w-0 flex-1 text-body"><b className="text-text" data-testid="staff-name">{name}</b> · Staff · {dEEE.format(new Date())}</p>
       </div>
 
       <div className="mt-3 flex gap-2">
@@ -141,6 +140,8 @@ export default function StaffHomePage() {
           </>
         )}
       </div>
+
+      <div className="mt-3"><StockTotals bid={bid} to="/staff/stock" /></div>
 
       <Link to="/staff/scan" className="mt-3 flex h-13 items-center justify-center gap-2.5 rounded-xl bg-primary font-bold text-white active:opacity-90" data-testid="staff-scan-cta"><QrCode className="size-6" />Scan barcode</Link>
 

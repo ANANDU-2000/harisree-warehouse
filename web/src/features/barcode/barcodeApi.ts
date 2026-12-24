@@ -1,6 +1,12 @@
 import { api, ApiError, bizPath } from '@/api/client'
 
 export type Obj = Record<string, unknown>
+/** New labels hold a web link (…/item/<token>), so any phone camera opens the item. Inside the app only the token matters. */
+export function codeFromScan(raw: string): string {
+  const t = raw.trim()
+  return /^https?:\/\/[^\s]+\/(?:item|scan)\/([A-Za-z0-9-]{8,64})\/?(?:[?#].*)?$/i.exec(t)?.[1] ?? t
+}
+export const isLabelToken = (code: string) => /^[0-9a-f]{32}$/i.test(code)
 export const lookupBarcode = (bid: string, code: string, signal?: AbortSignal) => api<Obj>(bizPath(bid, '/stock/barcode/lookup'), { query: { code: code.trim() }, signal })
 export const assignBarcode = (bid: string, itemId: string, barcode: string) => api<Obj>(bizPath(bid, `/catalog-items/${itemId}/barcode`), { method: 'PATCH', body: { barcode: barcode.trim() } })
 export const barcodeLabel = (bid: string, itemId: string) => api<Obj>(bizPath(bid, `/stock/barcode/${itemId}`))

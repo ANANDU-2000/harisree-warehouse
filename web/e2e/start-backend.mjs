@@ -1,13 +1,17 @@
 // Starts the local backend for e2e on port 8010 with a throwaway SQLite DB (no secrets needed).
+// `node start-backend.mjs live` = port 8020 with its own database that is kept, so test runs never sign the preview out.
 import { spawn } from 'node:child_process'
 import { rmSync } from 'node:fs'
 import { resolve } from 'node:path'
 
 const backend = resolve(import.meta.dirname, '../../backend')
-const db = resolve(backend, 'e2e.db')
-try { rmSync(db) } catch { /* first run */ }
+const live = process.argv[2] === 'live'
+const db = resolve(backend, live ? 'live-preview.db' : 'e2e.db')
+if (!live) try { rmSync(db) } catch { /* first run */ }
 const py = resolve(backend, process.platform === 'win32' ? '.venv/Scripts/python.exe' : '.venv/bin/python')
-const child = spawn(py, ['-m', 'uvicorn', 'app.main:app', '--port', '8010'], {
+// Tests of one file share a sign-in token for minutes; the app itself refuses reuse after 30 seconds (tests/test_refresh_reuse.py).
+const boot = 'import datetime, uvicorn; from app.routers import auth; auth._REFRESH_REUSE_GRACE = datetime.timedelta(hours=1); uvicorn.run("app.main:app", port=' + (live ? 8020 : 8010) + ')'
+const child = spawn(py, ['-c', boot], {
   cwd: backend,
   stdio: 'inherit',
   env: {

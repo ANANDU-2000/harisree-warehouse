@@ -7,7 +7,7 @@ import { useBusinessId } from '@/auth/session'
 import { friendlyApiError } from '@/lib/friendlyApiError'
 import { Button, Chip, EmptyState, ErrorState, Input, ListCard, PageHeader, RowText, SearchField, Sheet, SkeletonList, Textarea, toast } from '@/ui'
 import { setOpeningStock } from './stockUpdate'
-import { OpeningStockSheet } from './StockUpdateSheet'
+import { OpeningStockSheet } from './OpeningStockSheet'
 import { formatStockQtyForUnit } from './stockList'
 
 type Obj = Record<string, unknown>

@@ -176,7 +176,7 @@ export function filterStockListClient(items: Obj[], op: StockOperationalFilters)
   return items.filter((it) => {
     if (op.missingBarcodeOnly && it.missing_barcode !== true) return false
     if (op.missingItemCodeOnly && it.missing_item_code !== true) return false
-    if (op.reorderOnly) { const ro = n(it.reorder_level); if (ro <= 0 || n(it.current_stock) > ro) return false }
+    if (op.reorderOnly) { const ro = n(it.reorder_level); if (ro <= 0 || inHandQty(it) > ro) return false }
     if (op.unit && String(it.unit ?? '').toLowerCase() !== op.unit.toLowerCase()) return false
     if (op.purchasedInPeriodOnly && n(it.period_purchased_qty) <= 0) return false
     return true
@@ -203,8 +203,8 @@ function prefixRank(it: Obj, q: string) {
 }
 function compareByApiSort(a: Obj, b: Obj, sort: string) {
   switch (sort) {
-    case 'stock_asc': return cmp(n(a.current_stock), n(b.current_stock))
-    case 'stock_desc': return cmp(n(b.current_stock), n(a.current_stock))
+    case 'stock_asc': return cmp(inHandQty(a), inHandQty(b))
+    case 'stock_desc': return cmp(inHandQty(b), inHandQty(a))
     case 'recent': {
       const da = typeof a.days_since_last_purchase === 'number' ? a.days_since_last_purchase : 99999
       const db = typeof b.days_since_last_purchase === 'number' ? b.days_since_last_purchase : 99999
@@ -262,38 +262,29 @@ const daysSince = (iso: unknown, now: Date) => {
   return Math.floor((now.getTime() - t) / 86_400_000)
 }
 export const rowUnit = (it: Obj) => String(it.stock_unit ?? it.unit ?? 'piece').toUpperCase()
-export const ledgerQty = (it: Obj) => n(it.current_stock)
+/** What is on the shelf. Falls back to System for rows from endpoints that do not carry it. */
+export const inHandQty = (it: Obj) => nn(it.in_hand) ?? n(it.current_stock)
 export const physicalQty = (it: Obj) => nn(it.physical_stock_qty)
 export const pendingDeliveryQty = (it: Obj) => nn(it.pending_delivery_qty)
 export const purchasedQty = (it: Obj) => nn(it.period_purchased_qty)
 export const openingQty = (it: Obj) => nn(it.opening_stock_qty)
-export function diffQty(it: Obj): number {
-  const p = physicalQty(it)
-  if (p != null) return p - ledgerQty(it)
-  return nn(it.physical_stock_difference_qty) ?? Number.NaN
-}
 export const isNeverCounted = (it: Obj) => physicalQty(it) == null
-export const systemCellLabel = (it: Obj) => formatStockQtyForUnit(rowUnit(it), ledgerQty(it))
+export const inHandLabel = (it: Obj) => formatStockQtyForUnit(rowUnit(it), inHandQty(it))
+export const systemCellLabel = (it: Obj) => formatStockQtyForUnit(rowUnit(it), n(it.current_stock))
 export function physicalCellLabel(it: Obj) { const p = physicalQty(it); return p == null ? '—' : formatStockQtyForUnit(rowUnit(it), p) }
-export function diffCellLabel(it: Obj) {
-  const d = diffQty(it)
-  if (!Number.isFinite(d)) return '—'
-  if (Math.abs(d) < 0.001) return '0'
-  return `${d > 0 ? '+' : ''}${formatStockQtyForUnit(rowUnit(it), d)}`
-}
-/** signedDiffLine (pane), newline replaced by a space. */
-export function signedDiffLine(d: number, unit: string) {
-  if (!Number.isFinite(d)) return '—'
-  if (Math.abs(d) < 0.001) return '0 Balanced'
-  return `${d > 0 ? '+' : ''}${formatStockQtyForUnit(unit, d)} ${unit} ${d > 0 ? 'Excess' : 'Deficit'}`
-}
 export type Tone = 'muted' | 'success' | 'error' | 'warning' | 'info' | 'teal' | 'primary'
-export const diffTone = (d: number): Tone => (!Number.isFinite(d) || Math.abs(d) < 0.001 ? 'muted' : d > 0 ? 'success' : 'error')
+export const TONE_TEXT: Record<Tone, string> = {
+  muted: 'text-muted', success: 'text-success', error: 'text-error', warning: 'text-[#ea580c]', info: 'text-info', teal: 'text-[#0f766e]', primary: 'text-primary',
+}
+/** In the catalog but never bought, stocked or counted: empty, not "out". The server's Out count skips these too. */
+export const neverStocked = (it: Obj) => String(it.stock_status ?? '').toLowerCase() === 'out' && !it.last_purchase_at && !(Number(it.opening_stock_qty) > 0) && !it.physical_stock_counted_at && !it.last_stock_updated_at && !it.last_movement_at
+export const statusLabel = (it: Obj) => neverStocked(it) ? 'No stock yet' : ({ out: 'Out of stock', low: 'Low', critical: 'Very low' })[String(it.stock_status ?? '').toLowerCase()] ?? 'In stock'
 /** stockDisplayStatusFromApi → stockNumberColor. */
 export function statusTone(it: Obj): Tone {
+  if (neverStocked(it)) return 'muted'
   const st = String(it.stock_status ?? 'healthy').toLowerCase()
-  if (st === 'out') return 'warning'
-  if (st === 'low' || st === 'critical') return 'error'
+  if (st === 'out' || st === 'critical') return 'error'
+  if (st === 'low') return 'warning'
   if (st === 'healthy') return 'success'
   return 'primary'
 }
@@ -312,20 +303,9 @@ export function matchesDeliveryFilter(it: Obj, f: DeliveryFilter, now = new Date
   if (f === 'all') return true
   return deliveryIndicator(it, now) === f
 }
-/** pendingCellDisplay → inlineDeliveryCue text (null when '—'). */
-export function deliveryCue(it: Obj, now = new Date()): { primary: string; secondary: string | null } | null {
-  const pending = pendingDeliveryQty(it) ?? 0
-  if (pending > 0.001 || deliveryIndicator(it, now) === 'pending') {
-    const days = typeof it.pending_order_days === 'number' ? it.pending_order_days : null
-    return {
-      primary: pending > 0.001 ? formatStockQtyForUnit(rowUnit(it), pending) : '•',
-      secondary: days == null ? null : days <= 0 ? 'today' : `${days}d`,
-    }
-  }
-  return null
-}
-function shortRelative(iso: unknown, now: Date): string | null {
-  const s = String(iso ?? ''); if (!s) return null
+export function shortRelative(iso: unknown, now: Date): string | null {
+  let s = String(iso ?? ''); if (!s) return null
+  if (/T[\d:.]+$/.test(s)) s += 'Z' // server times are UTC; without a zone the browser would read them as local
   const t = Date.parse(s); if (Number.isNaN(t)) return null
   const mins = Math.floor((now.getTime() - t) / 60_000)
   if (mins < 1) return 'just now'
@@ -335,50 +315,25 @@ function shortRelative(iso: unknown, now: Date): string | null {
   const d = new Date(t)
   return `${d.getDate()}/${d.getMonth() + 1}`
 }
-/** relativeUpdatedLabel. */
-export function relativeUpdatedLabel(it: Obj, now = new Date()): string | null {
-  const mv = String(it.last_movement_at ?? '')
-  const rel = shortRelative(mv || it.last_stock_updated_at, now)
-  return rel == null ? null : `Updated ${rel}`
+/** System minus Physical. Null until someone has checked the shelf. */
+export const stockDiff = (it: Obj): number | null => (isNeverCounted(it) ? null : n(it.current_stock) - inHandQty(it))
+/** One line under the item name: when the shelf was last checked. */
+export function countedLine(it: Obj, now = new Date()): string {
+  if (it.physical_stock_counted_at == null && physicalQty(it) == null) return 'Not checked yet'
+  const by = String(it.physical_stock_counted_by ?? '').trim()
+  return ['Checked', shortRelative(it.physical_stock_counted_at, now), by && `by ${by}`].filter(Boolean).join(' ')
 }
-/** lastActivityMetaLine. */
-export function lastActivityMetaLine(it: Obj, now = new Date()): string | null {
-  const physBy = String(it.physical_stock_counted_by ?? '').trim()
-  if (physBy) { const rel = shortRelative(it.physical_stock_counted_at, now); return rel ? `Verified · ${physBy} · ${rel}` : `Verified · ${physBy}` }
-  const by = String(it.last_stock_updated_by ?? '').trim()
-  const rel = relativeUpdatedLabel(it, now)
-  if (by && rel) return `${by} · ${rel.replace('Updated ', '')}`
-  return rel ?? (by || null)
-}
-/** StockWarehouseRow: meta line under the item name. */
-export function rowMetaLine(it: Obj, now = new Date()) {
-  const sub = String(it.subcategory_name ?? '').trim()
-  const cat = String(it.category_name ?? '').trim()
-  return lastActivityMetaLine(it, now) ?? (sub || cat)
-}
-export function rowPendingLine(it: Obj) {
-  const p = pendingDeliveryQty(it) ?? 0
-  return p > 0.001 ? `Pending ${formatStockQtyForUnit(rowUnit(it), p)} ${rowUnit(it)}` : ''
-}
-/** Left accent of a row: low/critical/out → error, else delivery pending → warning, delivered → success. */
-export function rowAccent(it: Obj, now = new Date()): 'error' | 'warning' | 'success' | null {
-  const st = String(it.stock_status ?? 'healthy').toLowerCase()
-  if (st === 'low' || st === 'critical' || st === 'out') return 'error'
-  const d = deliveryIndicator(it, now)
-  return d === 'pending' ? 'warning' : d === 'delivered' ? 'success' : null
-}
-
 /* ---------------- CSV (_exportStockExcel) ---------------- */
 
 const dartDouble = (v: unknown) => { const x = n(v); return Number.isInteger(x) ? `${x}.0` : String(x) }
 export function stockCsv(rows: Obj[]): string {
   const esc = (s: string) => `"${s.replaceAll('"', '""')}"`
-  const lines = ['Item,Category,Subcategory,Unit,Current Stock,Opening Stock,Purchased,Reorder Level,Last Updated']
+  const lines = ['Item,Category,Subcategory,Unit,System stock,Physical stock,Opening Stock,Purchased,Reorder Level,Last Updated']
   for (const r of rows) {
     lines.push([
       esc(String(r.name ?? '')), esc(String(r.category_name ?? '')), esc(String(r.subcategory_name ?? '')),
       esc(String(r.stock_unit ?? r.unit ?? '')),
-      dartDouble(r.current_stock), dartDouble(r.opening_stock_qty), dartDouble(r.period_purchased_qty), dartDouble(r.reorder_level),
+      dartDouble(r.current_stock), dartDouble(inHandQty(r)), dartDouble(r.opening_stock_qty), dartDouble(r.period_purchased_qty), dartDouble(r.reorder_level),
       esc(String(r.last_stock_updated_at ?? '')),
     ].join(','))
   }
@@ -388,7 +343,7 @@ export function stockCsv(rows: Obj[]): string {
 /** Hint only (the server owns stock): how much to order so stock + pending reaches the reorder level. 0 = no hint. */
 export function suggestOrderQty(it: Obj): number {
   const reorder = nn(it.reorder_level) ?? 0
-  const need = reorder - ledgerQty(it) - (pendingDeliveryQty(it) ?? 0)
+  const need = reorder - inHandQty(it) - (pendingDeliveryQty(it) ?? 0)
   return need > 0 ? Math.ceil(need) : 0
 }
 export interface PlanCell { kind: 'pending' | 'order' | 'none'; primary: string; sub?: string; qty: number }
@@ -396,10 +351,11 @@ export interface PlanCell { kind: 'pending' | 'order' | 'none'; primary: string;
 export function planCell(it: Obj): PlanCell {
   const pending = pendingDeliveryQty(it) ?? nn(it.total_pending_delivery_qty) ?? 0
   const unit = rowUnit(it)
-  if (pending > 0.001) return { kind: 'pending', primary: `+${formatStockQtyForUnit(unit, pending)}`, sub: 'coming', qty: 0 }
+  if (pending > 0.001) return { kind: 'pending', primary: `+${formatStockQtyForUnit(unit, pending)}`, sub: 'on the way', qty: 0 }
+  if (neverStocked(it)) return { kind: 'none', primary: '—', qty: 0 }
   const st = String(it.stock_status ?? '').toLowerCase()
-  const low = st === 'low' || st === 'critical' || st === 'out' || ledgerQty(it) <= 0
+  const low = st === 'low' || st === 'critical' || st === 'out' || inHandQty(it) <= 0
   if (!low) return { kind: 'none', primary: '—', qty: 0 }
   const q = suggestOrderQty(it)
-  return { kind: 'order', primary: q > 0 ? `~${formatStockQtyForUnit(unit, q)}` : 'Order', sub: q > 0 ? 'to order' : undefined, qty: q }
+  return { kind: 'order', primary: q > 0 ? `${formatStockQtyForUnit(unit, q)}` : 'Order', sub: q > 0 ? 'to order' : undefined, qty: q }
 }

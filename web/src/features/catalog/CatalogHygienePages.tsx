@@ -57,7 +57,7 @@ export function MissingCodesPage() {
         out.push(...(r.items ?? []))
         if (page * 500 >= Number(r.total ?? 0)) break
       }
-      return out.sort((a, b) => Number(b.current_stock ?? 0) - Number(a.current_stock ?? 0))
+      return out.sort((a, b) => Number(b.in_hand ?? b.current_stock ?? 0) - Number(a.in_hand ?? a.current_stock ?? 0))
     },
   })
   const gen = async (id: string, name: string) => {
@@ -76,7 +76,7 @@ export function MissingCodesPage() {
       {q.isLoading ? <SkeletonList rows={8} /> : q.isError ? <ErrorState message="Unable to load items" onRetry={() => void q.refetch()} />
         : rows.length === 0 ? <EmptyState title="All items have codes" message="Every catalog item already has an item code assigned." action={<Button onClick={() => nav('/catalog')}>Open catalog</Button>} />
         : <>
-          <p className="mb-3 rounded-xl bg-warning-bg px-4 py-3 text-sm font-semibold">{rows.length === 1 ? '1 item has no barcode. Generate a code, then print its label.' : `${rows.length} items have no barcode. Generate a code, then print the label.`}</p>
+          <p className="mb-3 rounded-xl border border-border-strong bg-white text-text px-4 py-3 text-sm font-semibold">{rows.length === 1 ? '1 item has no barcode. Generate a code, then print its label.' : `${rows.length} items have no barcode. Generate a code, then print the label.`}</p>
           <ListCard>{rows.map((it) => { const id = s(it.id); const name = s(it.name) || 'Item'; return (
             <li key={id} data-testid="missing-code-row" className="flex min-h-16 items-center gap-1 py-1.5 pr-1 pl-4">
               <RowText wrap title={name} sub={s(it.category_name) || 'No barcode code'} />

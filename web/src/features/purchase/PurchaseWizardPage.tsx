@@ -137,11 +137,13 @@ function Wizard({ purchaseId }: { purchaseId: string | null }) {
       return
     }
     const ctrl = new AbortController()
+    let left = false
     const kill = setTimeout(() => ctrl.abort(), 12_000)
     const slow = setTimeout(() => setBoot((b) => ({ ...b, slow: true })), 8_000)
     setBoot({ loading: true, slow: false, error: null })
     getTradePurchase(bid, purchaseId!, ctrl.signal)
       .then((raw) => {
+        if (left) return
         if (!tradePurchaseMapLooksValid(raw)) throw new Error('incomplete')
         const d = draftFromServer(raw)
         useWizardDraft.getState().replace(d)
@@ -150,13 +152,14 @@ function Wizard({ purchaseId }: { purchaseId: string | null }) {
         setBoot({ loading: false, slow: false, error: null })
       })
       .catch((e: unknown) => {
+        if (left) return
         const msg = e instanceof ApiError && e.status === 401
           ? 'Could not load your session. Sign in again to continue.'
-          : 'Could not load this purchase (timeout or incomplete data). Check your connection, pull to refresh login, then tap Retry.'
+          : 'Could not load this purchase. Check your connection, then tap Retry.'
         setBoot({ loading: false, slow: false, error: msg })
       })
       .finally(() => { clearTimeout(kill); clearTimeout(slow) })
-    return () => { ctrl.abort(); clearTimeout(kill); clearTimeout(slow) }
+    return () => { left = true; ctrl.abort(); clearTimeout(kill); clearTimeout(slow) }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bid, purchaseId, bootNonce])
 
@@ -249,6 +252,7 @@ function Wizard({ purchaseId }: { purchaseId: string | null }) {
     prefillDone.current = true
     const plan = planPrefill(catalog.data, ids, Number(params.get('qty')) || undefined)
     if (!plan.lines.length) { toast.error('That item is no longer in the catalog.'); return }
+    plan.supplierId = params.get('supplierId') || plan.supplierId
     setNotice(null)
     // Bill photo hand-off (ScanDraftPage): the scanned qty/unit/rate win over catalog defaults; the supplier is matched by name.
     const scan = params.get('scan') === '1' ? takeScanHandoff() : null
@@ -279,7 +283,7 @@ function Wizard({ purchaseId }: { purchaseId: string | null }) {
 
   /* ---- items ---- */
   const openItemSheet = (index: number | null) => {
-    if (!draft.supplierId) { toast.error('Select a supplier on the Party step before adding items.'); if (phone) setStep(0); return }
+    if (!draft.supplierId) { toast.error('Choose a supplier first.'); if (phone) setStep(0); return }
     if (!catalog.data) { toast.info('Catalog is still loading. Wait a moment and try again.'); return }
     if (index != null && !draft.lines[index]) { toast.error('That line is no longer available — add a new item.'); return }
     setSheet({ open: true, index })
@@ -382,7 +386,7 @@ function Wizard({ purchaseId }: { purchaseId: string | null }) {
     const id = String(s.row.id ?? '')
     const go = (to: string) => { setSaved(null); void navigate(to) }
     switch (c) {
-      case 'delivery_yes': toast.success('Saved. Count what arrived to add it to stock.'); go(`/purchase/detail/${id}`); break
+      case 'delivery_yes': go(`/purchase/receive/${id}`); break
       case 'delivery_no': go('/purchase'); break
       case 'add_more': setSaved(null); setStep(0); if (isEdit) void navigate('/purchase/new'); break
       case 'edit_missing': go(`/purchase/edit/${id}`); break

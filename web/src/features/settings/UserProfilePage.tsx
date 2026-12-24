@@ -102,7 +102,7 @@ function EditUser({ open, u, onClose, onSaved }: { open: boolean; u: Obj; onClos
     onError: (e) => toast.error(friendlyApiError(e)),
   })
   return (
-    <Sheet open={open} onClose={onClose} title="Edit user">
+    <Sheet open={open} onClose={onClose} title="Edit user" size="full">
       <div className="space-y-3">
         <Input label="Full name" value={name} onChange={(e) => setName(e.target.value)} />
         <Input label="Email" value={email} onChange={(e) => setEmail(e.target.value)} />

@@ -39,6 +39,7 @@ export const ROUTES: RouteSpec[] = [
   { path: '/purchase/new', source: F + 'purchase/presentation/purchase_entry_wizard.dart', phase: 1, shell: 'owner' },
   { path: '/purchase/edit/:purchaseId', source: F + 'purchase/presentation/purchase_entry_wizard.dart', phase: 1, shell: 'owner' },
   { path: '/purchase/detail/:purchaseId', source: F + 'purchase/presentation/purchase_detail_page.dart', phase: 1, shell: 'owner' },
+  { path: '/purchase/receive/:purchaseId', source: 'web: one-tap Receive', phase: 1, shell: 'owner' },
   { path: '/purchase/scan', source: F + 'purchase (scan into wizard) — see app_router.dart', phase: 2, shell: 'owner' },
   { path: '/purchase/scan-draft', source: F + 'purchase (bill OCR draft) — see app_router.dart', phase: 4, shell: 'owner' },
 

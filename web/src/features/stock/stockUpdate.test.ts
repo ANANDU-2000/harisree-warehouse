@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 import { ApiError } from '@/api/client'
 import {
-  approvalNote, composeReason, differenceText, historyLabel, itemIsFresh, lastPhysicalLabel, parseEnteredQty, parseStaleConflict, qtyErrorText,
-  runWithStockVersionRetry, seedQty, stockDisplayPrimary, stockVersionOf, validateOpening,
+  parseEnteredQty, parseStaleConflict, runWithStockVersionRetry, stockVersionOf, validateOpening,
 } from './stockUpdate'
+import { gapText, inHandSource } from './ItemStockCard'
 
 const stale = (v: number) => new ApiError(409, { code: 'STALE_STOCK_VERSION', stock_version: v })
 
@@ -13,36 +13,21 @@ describe('quantity entry', () => {
     expect(parseEnteredQty('')).toBeNull()
     expect(parseEnteredQty('-1')).toBeNull()
     expect(parseEnteredQty('abc')).toBeNull()
-    expect(qtyErrorText('')).toBe('Enter a quantity')
-    expect(qtyErrorText('x')).toBe('Enter a valid quantity')
-    expect(qtyErrorText('5')).toBeNull()
-  })
-  it('seeds physical from the last count, system from ledger', () => {
-    const it = { current_stock: '10', physical_stock_qty: '8' }
-    expect(seedQty(it, 'physical')).toBe(8)
-    expect(seedQty(it, 'system')).toBe(10)
-    expect(seedQty({ current_stock: '10' }, 'physical')).toBe(10)
-  })
-  it('composes reason and shows the live difference', () => {
-    expect(composeReason('Damage', ' wet ')).toBe('Damage — wet')
-    expect(composeReason('Sale', '')).toBe('Sale')
-    expect(differenceText('Difference', 'hint', 8, 10, 'system', 'bag')).toEqual({ sign: -1, text: 'Difference: -2 BAG  (entered 8 − system 10)' })
-    expect(differenceText('Variance', 'hint', null, 10, 'current', 'bag')).toEqual({ sign: 0, text: 'hint' })
   })
 })
 
-describe('labels', () => {
-  it('formats display, last physical, history and approval', () => {
-    expect(stockDisplayPrimary(1, 'bag')).toBe('1 bag')
-    expect(stockDisplayPrimary(8, 'bag')).toBe('8 bags')
-    expect(stockDisplayPrimary(12.5, 'kg')).toBe('12.5 kg')
-    expect(lastPhysicalLabel({ physical_stock_qty: '8', physical_stock_difference_qty: '-2', unit: 'bag' })).toBe('Last physical: 8 BAG (-2 diff)')
-    expect(historyLabel({ last_stock_updated_by: 'Ravi' })).toBe('History: last system edit by Ravi')
-    expect(approvalNote('owner')).toContain('applies immediately')
-    expect(approvalNote('staff')).toContain('owner is notified')
-    expect(approvalNote(null)).toContain('sign in again')
-    expect(itemIsFresh({ current_stock: 1, last_stock_updated_at: new Date().toISOString() })).toBe(true)
-    expect(itemIsFresh({ current_stock: 1 })).toBe(false)
+describe('item card wording', () => {
+  it('says what a count means', () => {
+    expect(gapText(50, 47, 'BAG').text).toBe('3 BAG sold or missing')
+    expect(gapText(47, 67, 'BAG').text).toBe('20 BAG extra')
+    expect(gapText(50, 50, 'BAG').text).toBe('No change')
+  })
+  it('explains where in hand comes from', () => {
+    const now = new Date('2026-12-24T12:00:00Z')
+    const counted = { physical_stock_counted_at: '2026-12-24T10:00:00Z', physical_stock_qty: '47', physical_stock_counted_by: 'Ravi' }
+    expect(inHandSource({ ...counted, in_hand: '67' }, 'BAG', now)).toBe('Checked 47 by Ravi, 2h ago, +20 received since')
+    expect(inHandSource({ ...counted, in_hand: '47' }, 'BAG', now)).toBe('Checked 47 by Ravi, 2h ago')
+    expect(inHandSource({ current_stock: '5' }, 'BAG', now)).toContain('Not checked yet')
   })
 })
 

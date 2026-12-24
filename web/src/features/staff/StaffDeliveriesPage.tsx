@@ -14,9 +14,9 @@ export function StaffDeliveryTile({ index, p }: { index: number; p: TradePurchas
     <Link to={`/staff/receive/${p.id}`} data-testid="staff-delivery-tile" aria-label={`Receive shipment ${p.humanId}`} className="flex min-h-18 items-center gap-3 px-4 py-3 hover:bg-surface2 active:bg-surface2">
       <span className="grid size-9 shrink-0 place-items-center rounded-full bg-primary-soft text-sm font-bold text-primary">{index}</span>
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-[15px] font-semibold text-text">{p.supplierName?.trim() || 'Supplier'}</span>
+        <span className="block text-[15px] leading-5 font-semibold text-text">{p.supplierName?.trim() || 'Supplier'}</span>
         <span className="block text-sm text-body">{bagsQtySummary(p) || `${formatStockQtyNumber(totalLineQty(p))} qty`}</span>
-        <span className="block text-sm text-muted">{p.humanId} · {dMon.format(p.purchaseDate)}{days > 0 ? ` · ${days} d pending` : ''}</span>
+        <span className="block text-sm text-muted">{p.humanId} · {dMon.format(p.purchaseDate)}{days > 0 ? ` · ${days}\u00a0${days === 1 ? 'day' : 'days'}` : ''}</span>
       </span>
       <span className="flex shrink-0 items-center gap-0.5 text-sm font-bold text-primary">Receive<ChevronRight className="size-4" /></span>
     </Link>
@@ -42,12 +42,12 @@ export default function StaffDeliveriesPage() {
       <PageHeader title={total > 0 ? `Pending deliveries (${total})` : 'Pending deliveries'} />
       {q.isLoading ? <SkeletonList rows={6} />
         : q.isError && !d ? <ErrorState message="Could not load pending deliveries. Check your connection, then retry." onRetry={() => void q.refetch()} />
-        : !d || total === 0 ? <EmptyState title="No pending deliveries" message="When a purchase is dispatched, it shows up here to receive." action={<Button onClick={() => nav('/barcode/scan')}>Scan barcode</Button>} />
+        : !d || total === 0 ? <EmptyState title="No pending deliveries" message="New purchases show up here until they are received." action={<Button onClick={() => nav('/barcode/scan')}>Scan barcode</Button>} />
         : (
           <>
-            {d.dispatched.length > 0 && <Section title="Dispatched" list={d.dispatched} />}
+            {d.dispatched.length > 0 && <Section title="To receive" list={d.dispatched} />}
             {d.arrived.length > 0 && <Section title="Arrived" list={d.arrived} highlight />}
-            {d.pendingVerification.length > 0 && <Section title="Pending verification" list={d.pendingVerification} />}
+            {d.pendingVerification.length > 0 && <Section title="With the owner" list={d.pendingVerification} />}
           </>
         )}
     </div>

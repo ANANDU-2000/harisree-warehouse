@@ -1,170 +1,42 @@
 /**
- * Ports of stock widgets: stock_row_actions.dart (showStockRowActions), item_stock_metric_strip.dart,
- * stock_desktop_detail_pane.dart, operational_stock_filter_sheet.dart, stock_page._StockPeriodSheet.
+ * Stock page panels: desktop detail pane, period sheet and filter sheet.
  */
-import { useQuickPurchase } from './QuickPurchase'
 import { useQuery } from '@tanstack/react-query'
 import { clsx } from 'clsx'
-import { Check, ClipboardCheck, Cpu, Info, Package, PackagePlus, ShoppingCart, SlidersHorizontal, Truck } from '@/ui/icons'
-import { useState, type ReactNode } from 'react'
+import { Check, SlidersHorizontal } from '@/ui/icons'
+import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { listSuppliers } from '@/features/purchase/wizardApi'
 import type { HomePeriod } from '@/features/home/homeData'
-import { Button, Sheet, SkeletonList, toast } from '@/ui'
-import { useStockUpdateUi } from './stockUpdate'
+import { Button, Select, Sheet, SkeletonList } from '@/ui'
+import { ItemStockCard } from './ItemStockCard'
+import type { CardField } from './stockUpdate'
 import {
-  categoryTypesIndex, deliveryIndicator, diffCellLabel, diffQty, diffTone, EMPTY_OP, formatStockQtyForUnit, ledgerQty, openingQty,
-  pendingDeliveryQty, physicalCellLabel, physicalQty, purchasedQty, rowUnit, signedDiffLine, STOCK_PERIOD_OPTIONS, stockItemActivity,
-  systemCellLabel, type Obj, type StockListQuery, type StockOperationalFilters, type StockSort, type StockStatus, type Tone,
+  categoryTypesIndex, EMPTY_OP, STOCK_PERIOD_OPTIONS, stockItemActivity, type Obj, type StockListQuery, type StockOperationalFilters, type StockSort,
+  type StockStatus,
 } from './stockList'
 
-export const TONE_TEXT: Record<Tone, string> = {
-  muted: 'text-muted', success: 'text-success', error: 'text-error', warning: 'text-[#ea580c]', info: 'text-info', teal: 'text-[#0f766e]', primary: 'text-primary',
-}
-const NOT_MIGRATED = 'This stock action opens in the next migration step.'
-
-/** Sheets that belong to later checklist rows (quick stock action / quick purchase / staff delivered detail). */
-export function useStockItemActions(isStaff: boolean) {
-  const navigate = useNavigate()
-  const open = useStockUpdateUi((st) => st.open)
-  return {
-    updatePhysical: (it: Obj) => open({ item: it, mode: 'physical', allowSystem: !isStaff, skipInitialRefresh: true }),
-    updateSystem: (it: Obj) => open({ item: it, mode: 'system', allowSystem: true, skipInitialRefresh: true }),
-    addPurchase: (it: Obj) => useQuickPurchase.getState().open(it),
-    deliveryDetails: (it: Obj) => toast.info(`${String(it.name ?? "Item")}: ${NOT_MIGRATED}`),
-    viewActivity: (it: Obj) => { const id = String(it.id ?? ''); if (id) void navigate(`/catalog/item/${id}?tab=activity`) },
-    isStaff,
-  }
-}
-
-/** ItemStockMetricStrip. */
-export function MetricStrip({ item }: { item: Obj }) {
-  const unit = String(item.stock_unit ?? item.unit ?? 'piece')
-  const pending = Number(item.total_pending_delivery_qty ?? item.pending_delivery_qty ?? 0) || 0
-  const d = diffQty(item)
-  const cells: [string, string, string, string][] = [
-    ['System', systemCellLabel(item), 'text-info', 'ERP digital on-hand'],
-    ['Physical', physicalCellLabel(item), TONE_TEXT.teal, 'Last warehouse count'],
-    ['Pending', pending > 0.001 ? formatStockQtyForUnit(unit, pending) : '—', 'text-[#ea580c]', 'On order — not in system stock yet'],
-    ['Difference', diffCellLabel(item), TONE_TEXT[diffTone(d)], 'Physical minus system'],
-  ]
-  return (
-    <div className="grid grid-cols-4 gap-2" data-testid="stock-metric-strip">
-      {cells.map(([label, value, color, tip]) => (
-        <div key={label} title={tip} className="rounded-lg border border-border bg-card px-1 py-2 text-center">
-          <p className="text-xs font-bold text-muted">{label}</p>
-          <p key={value} className={clsx('pop-in truncate text-lg font-black', color)}>{value}</p>
-        </div>
-      ))}
-    </div>
-  )
-}
-
-function ActionTile({ icon, label, onClick }: { icon: ReactNode; label: string; onClick: () => void }) {
-  return (
-    <button type="button" onClick={onClick} className="flex min-h-12 w-full items-center gap-3 rounded-lg px-3 text-left font-semibold text-text hover:bg-surface2">
-      <span className="text-primary">{icon}</span>{label}
-    </button>
-  )
-}
-
-/** showStockRowActions. */
-export function StockRowActionsSheet({ item, onClose, isStaff }: { item: Obj | null; onClose: () => void; isStaff: boolean }) {
-  const act = useStockItemActions(isStaff)
-  const it = item ?? {}
-  const delivered = item ? deliveryIndicator(item) === 'delivered' : false
-  const run = (fn: (o: Obj) => void) => () => { onClose(); fn(it) }
-  return (
-    <Sheet open={!!item} onClose={onClose} title={String(it.name ?? 'Item')}>
-      {item && (
-        <div className="flex flex-col gap-3" data-testid="stock-row-actions">
-          <div>
-            <p className="text-xl font-extrabold text-text">{String(item.name ?? 'Item')}</p>
-            <p className="font-bold text-body">{`System stock · ${formatStockQtyForUnit(rowUnit(item), ledgerQty(item))}`}</p>
-          </div>
-          <MetricStrip item={item} />
-          <div className="flex flex-col">
-            <ActionTile icon={<Package className="size-5" />} label="Update physical stock" onClick={run(act.updatePhysical)} />
-            {!isStaff && <ActionTile icon={<Cpu className="size-5" />} label="Update system stock" onClick={run(act.updateSystem)} />}
-            {isStaff && delivered && <ActionTile icon={<Truck className="size-5" />} label="Delivery details" onClick={run(act.deliveryDetails)} />}
-            <ActionTile icon={<ShoppingCart className="size-5" />} label="Add purchase quantity" onClick={run(act.addPurchase)} />
-            <ActionTile icon={<Info className="size-5" />} label="View item activity" onClick={run(act.viewActivity)} />
-          </div>
-        </div>
-      )}
-    </Sheet>
-  )
-}
-
-/** StockDesktopDetailPane. */
-export function StockDetailPane({ bid, item, isStaff }: { bid: string; item: Obj | null; isStaff: boolean }) {
-  const navigate = useNavigate()
-  const act = useStockItemActions(isStaff)
-  const [more, setMore] = useState(false)
+/** Desktop right pane: the same card as the phone sheet, plus recent activity. */
+export function StockDetailPane({ bid, item, focus }: { bid: string; item: Obj | null; focus?: { field?: CardField; n: number } }) {
   const id = String(item?.id ?? '')
   const activity = useQuery({ queryKey: ['stock', bid, 'item-activity', id], queryFn: () => stockItemActivity(bid, id), enabled: !!id, staleTime: 30_000 })
   if (!item) {
     return (
-      <aside className="flex flex-col items-center gap-2 rounded-xl border-2 border-border bg-card p-8 text-center" data-testid="stock-detail-pane">
+      <aside className="flex flex-col items-center gap-2 rounded-2xl border border-border bg-card p-8 text-center" data-testid="stock-detail-pane">
         <p className="text-lg font-bold text-text">Select an item</p>
-        <p className="text-body">Choose a row on the left to see stock metrics and recent activity.</p>
+        <p className="text-body">Choose a row on the left to count or edit it.</p>
       </aside>
     )
   }
-  const unit = rowUnit(item)
-  const opening = openingQty(item)
-  const purchased = purchasedQty(item)
-  const pending = pendingDeliveryQty(item)
-  const physical = physicalQty(item)
-  const d = diffQty(item)
-  const delivered = deliveryIndicator(item) === 'delivered'
-  const q = (v: number) => `${formatStockQtyForUnit(unit, v)} ${unit}`
-  const moreActions: [string, () => void][] = [
-    ...(!isStaff ? [['Update system stock', () => act.updateSystem(item)] as [string, () => void]] : []),
-    ...(isStaff && delivered ? [['Delivery details', () => act.deliveryDetails(item)] as [string, () => void]] : []),
-    ['View item activity', () => act.viewActivity(item)],
-    ['Set reorder', () => void navigate(`/catalog/item/${id}/edit`)],
-    ['Full detail', () => void navigate(`/catalog/item/${id}`)],
-  ]
-  const events = (activity.data?.activity ?? []).slice(0, 8)
-  const tile = (label: string, value: string, color: string) => (
-    <div className="rounded-lg border border-border bg-surface2 px-3 py-2">
-      <p className="text-xs font-bold text-muted">{label}</p>
-      <p className={clsx('text-lg font-black', color)}>{value}</p>
-    </div>
-  )
+  const events = (activity.data?.activity ?? []).slice(0, 6)
   return (
-    <aside className="flex flex-col gap-3 rounded-xl border-2 border-border bg-card p-4" data-testid="stock-detail-pane">
-      <h2 className="text-xl font-extrabold text-text">{String(item.name ?? 'Item')}</h2>
-      <dl className="flex flex-col gap-1">
-        <div className="flex gap-2"><dt className="w-28 font-semibold text-muted">Opening</dt><dd className="font-bold text-text">{opening == null ? '—' : q(opening)}</dd></div>
-        {!isStaff && <div className="flex gap-2"><dt className="w-28 font-semibold text-muted">Purchased</dt><dd className="font-bold text-text">{purchased == null ? '—' : q(purchased)}</dd></div>}
-      </dl>
-      <div className="grid grid-cols-2 gap-2">
-        {tile('System', q(ledgerQty(item)), 'text-info')}
-        {tile('Physical', physical == null ? '—' : q(physical), TONE_TEXT.teal)}
-        {tile('Pending', pending == null || pending < 0.001 ? '—' : q(pending), 'text-warning')}
-        {tile('Difference', signedDiffLine(d, unit), TONE_TEXT[diffTone(d)])}
-      </div>
-      <div className="relative flex flex-wrap gap-2">
-        <Button small variant="secondary" icon={<ClipboardCheck className="size-4" />} onClick={() => act.updatePhysical(item)}>Verify physical</Button>
-        {!isStaff && <Button small variant="secondary" icon={<PackagePlus className="size-4" />} onClick={() => act.addPurchase(item)}>New purchase</Button>}
-        <Button small variant="ghost" aria-haspopup="menu" aria-expanded={more} onClick={() => setMore((v) => !v)}>More</Button>
-        {more && (
-          <div role="menu" className="absolute top-full right-0 z-10 mt-1 flex min-w-52 flex-col rounded-lg border border-border bg-card p-1 shadow-lg">
-            {moreActions.map(([label, fn]) => (
-              <button key={label} role="menuitem" type="button" className="min-h-11 rounded-md px-3 text-left font-semibold text-text hover:bg-surface2" onClick={() => { setMore(false); fn() }}>{label}</button>
-            ))}
-          </div>
-        )}
-      </div>
+    <aside className="flex max-h-[calc(100dvh-6rem)] flex-col gap-3 overflow-y-auto rounded-2xl border border-border bg-card p-4" data-testid="stock-detail-pane">
+      <ItemStockCard key={`${id}:${focus?.n ?? 0}`} item={item} field={focus?.field} showName />
       <h3 className="pt-1 text-base font-extrabold text-text">Recent activity</h3>
-      {activity.isLoading ? <SkeletonList rows={4} />
-        : activity.isError ? (
-          <div className="flex flex-col items-start gap-2"><p className="font-bold text-text">Could not load activity</p><p className="text-body">Check your connection, then retry.</p><Button small variant="secondary" onClick={() => void activity.refetch()}>Retry</Button></div>
-        ) : events.length === 0 ? (
-          <div><p className="font-bold text-text">No recent activity</p><p className="text-body">Stock updates and purchases for this item will show here.</p></div>
-        ) : (
+      {activity.isLoading ? <SkeletonList rows={3} />
+        : activity.isError ? <div className="flex items-center gap-2"><p className="flex-1 text-body">Could not load activity.</p><Button small variant="secondary" onClick={() => void activity.refetch()}>Retry</Button></div>
+        : events.length === 0 ? <p className="text-body">Counts and purchases for this item will show here.</p>
+        : (
           <ul className="flex flex-col divide-y divide-border" data-testid="stock-pane-activity">
             {events.map((e, i) => (
               <li key={String(e.id ?? i)} className="py-2">
@@ -204,9 +76,7 @@ export function StockFilterSheet({ open, bid, isStaff, query, op, onApply, onClo
   onApply: (q: Partial<StockListQuery>, op: StockOperationalFilters, close: boolean) => void; onClose: () => void
 }) {
   return (
-    <Sheet open={open} onClose={onClose} title="Filters">
-      {open && <FilterBody bid={bid} isStaff={isStaff} query={query} op={op} onApply={onApply} onClose={onClose} />}
-    </Sheet>
+    open ? <FilterBody bid={bid} isStaff={isStaff} query={query} op={op} onApply={onApply} onClose={onClose} /> : null
   )
 }
 function FilterBody({ bid, isStaff, query, op, onApply, onClose }: {
@@ -234,8 +104,8 @@ function FilterBody({ bid, isStaff, query, op, onApply, onClose }: {
       <input type="checkbox" role="switch" className="size-6 accent-primary" checked={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.checked })} />
     </label>
   )
-  const sel = 'min-h-12 w-full rounded-lg border-2 border-border bg-card px-3 text-base text-text'
   return (
+    <Sheet open onClose={onClose} title="Filters" footer={<div className="flex gap-2"><Button variant="secondary" onClick={clear}>Clear</Button><Button block onClick={apply}>Apply</Button></div>}>
     <div className="flex flex-col gap-3" data-testid="stock-filter-sheet">
       <p className="font-bold text-muted">Stock status</p>
       <div className="flex flex-wrap gap-2">
@@ -248,26 +118,12 @@ function FilterBody({ bid, isStaff, query, op, onApply, onClose }: {
       {toggle('purchasedInPeriodOnly', 'Purchased in period')}
       {toggle('missingBarcodeOnly', 'Missing barcode')}
       {toggle('missingItemCodeOnly', 'Missing item code')}
-      <label className="flex flex-col gap-1 font-bold text-muted">Subcategory
-        {types.isError ? (
-          <span className="flex items-center gap-2 font-normal text-body">Could not load subcategories <Button small variant="ghost" onClick={() => void types.refetch()}>Retry</Button></span>
-        ) : (
-          <select className={sel} value={sub} onChange={(e) => setSub(e.target.value)} aria-label="Subcategory">
-            <option value="">All subcategories</option>
-            {subOptions.map((o) => <option key={o} value={o}>{o}</option>)}
-          </select>
-        )}
-      </label>
-      <label className="flex flex-col gap-1 font-bold text-muted">Supplier
-        {suppliers.isError ? (
-          <span className="flex items-center gap-2 font-normal text-body">Could not load suppliers <Button small variant="ghost" onClick={() => void suppliers.refetch()}>Retry</Button></span>
-        ) : (
-          <select className={sel} value={supplier} onChange={(e) => setSupplier(e.target.value)} aria-label="Supplier">
-            <option value="">All suppliers</option>
-            {supOptions.map((o) => <option key={o} value={o}>{o}</option>)}
-          </select>
-        )}
-      </label>
+      {types.isError
+        ? <p className="flex items-center gap-2 text-body">Could not load subcategories <Button small variant="ghost" onClick={() => void types.refetch()}>Retry</Button></p>
+        : <Select label="Subcategory" value={sub} onChange={(e) => setSub(e.target.value)} options={[{ value: '', label: 'All subcategories' }, ...subOptions.map((o) => ({ value: o, label: o }))]} />}
+      {suppliers.isError
+        ? <p className="flex items-center gap-2 text-body">Could not load suppliers <Button small variant="ghost" onClick={() => void suppliers.refetch()}>Retry</Button></p>
+        : <Select label="Supplier" value={supplier} onChange={(e) => setSupplier(e.target.value)} options={[{ value: '', label: 'All suppliers' }, ...supOptions.map((o) => ({ value: o, label: o }))]} />}
       {!isStaff && <Button small variant="ghost" className="self-start" onClick={() => { onClose(); void navigate('/contacts') }}>+ Add supplier</Button>}
       <p className="font-bold text-muted">Unit</p>
       <div className="flex flex-wrap gap-2">
@@ -277,17 +133,9 @@ function FilterBody({ bid, isStaff, query, op, onApply, onClose }: {
             className={clsx('min-h-11 rounded-full border-2 px-4 font-semibold', on ? 'border-primary bg-primary-soft text-primary' : 'border-border text-body')}>{u}</button>
         })}
       </div>
-      <label className="flex flex-col gap-1 font-bold text-muted">Sort
-        <select className={sel} value={sort} onChange={(e) => setSort(e.target.value as StockSort)} aria-label="Sort">
-          {SORTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-        </select>
-      </label>
-      <div className="sticky bottom-0 flex flex-wrap gap-2 border-t border-border bg-card pt-3">
-        <Button onClick={apply}>Apply</Button>
-        <Button variant="ghost" onClick={clear}>Clear advanced</Button>
-        {!isStaff && <Button variant="secondary" icon={<SlidersHorizontal className="size-4" />} onClick={() => { onClose(); toast.info(NOT_MIGRATED) }}>Barcode bulk print</Button>}
-      </div>
+      <Select label="Sort" value={sort} onChange={(e) => setSort(e.target.value as StockSort)} options={SORTS.map(([value, label]) => ({ value, label }))} />
+      {!isStaff && <Button variant="ghost" className="self-start" icon={<SlidersHorizontal className="size-4" />} onClick={() => { onClose(); void navigate('/barcode/bulk-print') }}>Print labels in bulk</Button>}
     </div>
+    </Sheet>
   )
 }
-

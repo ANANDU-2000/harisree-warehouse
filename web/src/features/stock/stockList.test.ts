@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { buildStockChangesFeed, feedRowView } from './stockChanges'
 import {
-  countActiveFilters, deliveryIndicator, diffCellLabel, EMPTY_OP, filterStockListClient, formatStockQtyForUnit, initialStockQuery,
-  lastActivityMetaLine, prepareStockItems, scopedCounts, scopedFetchStatus, sortStockListOperational, statusCountsFromSummary, stockCsv,
+  countActiveFilters, countedLine, deliveryIndicator, EMPTY_OP, filterStockListClient, formatStockQtyForUnit, initialStockQuery,
+  inHandLabel, prepareStockItems, scopedCounts, scopedFetchStatus, sortStockListOperational, statusCountsFromSummary, stockCsv,
   planCell, stockPeriodStrings, stockQueryParams, suggestOrderQty,
 } from './stockList'
 
@@ -52,16 +52,17 @@ describe('client filter + operational sort', () => {
 })
 
 describe('row metrics', () => {
-  it('formats qty per unit and diff/delivery/meta lines', () => {
+  it('formats qty per unit, in hand, delivery and counted lines', () => {
     expect(formatStockQtyForUnit('BAG', 1234.6)).toBe('1,235')
     expect(formatStockQtyForUnit('KG', 12.5)).toBe('12.5')
-    expect(diffCellLabel({ current_stock: 10, physical_stock_qty: 8, unit: 'bag' })).toBe('-2')
-    expect(diffCellLabel({ current_stock: 10, unit: 'bag' })).toBe('—')
+    expect(inHandLabel({ current_stock: 70, in_hand: '67', unit: 'bag' })).toBe('67')
+    expect(inHandLabel({ current_stock: 10, unit: 'bag' })).toBe('10')
+    expect(countedLine({ current_stock: 10 }, now)).toBe('Not checked yet')
     expect(deliveryIndicator({ has_pending_order: true }, now)).toBe('pending')
     expect(deliveryIndicator({ last_purchase_human_id: 'P1', last_purchase_delivered: true, last_purchase_at: '2026-12-15T10:00:00Z' }, now)).toBe('delivered')
     expect(deliveryIndicator({ last_purchase_human_id: 'P1', last_purchase_delivered: true, last_purchase_at: '2026-11-01T10:00:00Z' }, now)).toBe('none')
-    expect(lastActivityMetaLine({ physical_stock_counted_by: 'Ravi', physical_stock_counted_at: new Date(now.getTime() - 2 * 3600_000).toISOString() }, now)).toBe('Verified · Ravi · 2h ago')
-    expect(stockCsv([{ name: 'A "x"', current_stock: '5', reorder_level: 0 }]).split('\n')[1]).toBe('"A ""x""","","","",5.0,0.0,0.0,0.0,""')
+    expect(countedLine({ physical_stock_counted_by: 'Ravi', physical_stock_counted_at: new Date(now.getTime() - 2 * 3600_000).toISOString() }, now)).toBe('Checked 2h ago by Ravi')
+    expect(stockCsv([{ name: 'A "x"', current_stock: '5', reorder_level: 0 }]).split('\n')[1]).toBe('"A ""x""","","","",5.0,5.0,0.0,0.0,0.0,""')
   })
 })
 
@@ -84,9 +85,10 @@ describe('purchase plan column', () => {
     expect(suggestOrderQty({ reorder_level: 10.2, current_stock: 0 })).toBe(11)
   })
   it('pending truck wins, low items show an order hint, healthy items show nothing', () => {
-    expect(planCell({ unit: 'bag', current_stock: 0, pending_delivery_qty: 3 })).toMatchObject({ kind: 'pending', sub: 'coming' })
+    expect(planCell({ unit: 'bag', current_stock: 0, pending_delivery_qty: 3 })).toMatchObject({ kind: 'pending', sub: 'on the way' })
     expect(planCell({ unit: 'bag', stock_status: 'low', reorder_level: 10, current_stock: 4 })).toMatchObject({ kind: 'order', qty: 6 })
-    expect(planCell({ unit: 'bag', stock_status: 'out', current_stock: 0 })).toMatchObject({ kind: 'order', primary: 'Order', qty: 0 })
+    expect(planCell({ unit: 'bag', stock_status: 'out', current_stock: 0, last_purchase_at: '2026-01-01' })).toMatchObject({ kind: 'order', primary: 'Order', qty: 0 })
+    expect(planCell({ unit: 'bag', stock_status: 'out', current_stock: 0 })).toMatchObject({ kind: 'none' }) // never stocked
     expect(planCell({ unit: 'bag', stock_status: 'healthy', current_stock: 50, reorder_level: 10 }).kind).toBe('none')
   })
 })

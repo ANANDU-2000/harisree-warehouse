@@ -60,7 +60,7 @@ function Item({ item, expanded, badge = 0 }: { item: NavItem; expanded: boolean;
       {expanded && <span className="min-w-0 flex-1 truncate">{item.label}</span>}
       {expanded && badge > 0 && <span className="grid min-w-5 place-items-center rounded-full bg-error px-1 text-[11px] font-bold text-white" aria-label={`${badge} unread`}>{badge > 99 ? '99+' : badge}</span>}
       {!expanded && (
-        <span role="tooltip" className="pointer-events-none absolute top-1/2 left-full z-50 ml-2 -translate-y-1/2 rounded-md bg-text px-2 py-1 text-xs font-medium whitespace-nowrap text-white opacity-0 shadow-lg transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
+        <span role="tooltip" className="pointer-events-none absolute top-1/2 left-full z-50 ml-2 -translate-y-1/2 rounded-md bg-text px-2 py-1 text-xs font-medium whitespace-nowrap text-white opacity-0 shadow-lg transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 group-aria-[current=page]:hidden">
           {item.label}
         </span>
       )}

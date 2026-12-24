@@ -47,6 +47,13 @@ export default function SplashPage() {
     return () => clearTimeout(t)
   }, [warmup, restore])
 
+  // Then keep trying quietly, so the app opens by itself when the server is back.
+  useEffect(() => {
+    if (busy || !error || status !== 'unreachable') return
+    const t = setTimeout(() => void restore(), 5_000)
+    return () => clearTimeout(t)
+  }, [busy, error, status, restore])
+
   const retry = () => {
     setError(null)
     void restore()

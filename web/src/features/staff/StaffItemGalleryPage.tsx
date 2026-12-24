@@ -1,5 +1,4 @@
 /** Port of staff_item_gallery_page.dart (/staff/items): category > subcategory grouped stock rows with filters. */
-import { QuickPurchaseHost } from '@/features/stock/QuickPurchase'
 import { useQuery } from '@tanstack/react-query'
 import { clsx } from 'clsx'
 import { ChevronDown, ChevronUp, Plus } from '@/ui/icons'
@@ -7,9 +6,8 @@ import { useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { api, bizPath } from '@/api/client'
 import { useBusinessId } from '@/auth/session'
-import { StockUpdateSheet } from '@/features/stock/StockUpdateSheet'
-import { formatStockQtyNumber } from '@/features/stock/stockList'
-import { useStockUpdateUi } from '@/features/stock/stockUpdate'
+import { formatStockQtyNumber, inHandQty } from '@/features/stock/stockList'
+import { useItemCard } from '@/features/stock/stockUpdate'
 import { Button, Chip, EmptyState, ErrorState, PageHeader, SearchField, SkeletonList } from '@/ui'
 
 type Obj = Record<string, unknown>
@@ -28,7 +26,7 @@ export function galleryFilterFromQuery(raw: string | null): GalleryFilter {
   }
 }
 export function itemLowOrOut(it: Obj): boolean {
-  const stock = num(it.current_stock), reorder = num(it.reorder_level)
+  const stock = inHandQty(it), reorder = num(it.reorder_level)
   const st = String(it.stock_status ?? '').toLowerCase()
   return stock <= 0 || st === 'out' || st === 'low' || st === 'critical' || (reorder > 0 && stock <= reorder)
 }
@@ -64,9 +62,7 @@ export default function StaffItemGalleryPage() {
   const [text, setText] = useState('')
   const [open, setOpen] = useState<Set<string>>(new Set())
   const [subTab, setSubTab] = useState<Record<string, string | null>>({})
-  const updateReq = useStockUpdateUi((st) => st.req)
-  const openUpdate = useStockUpdateUi((st) => st.open)
-  const closeUpdate = useStockUpdateUi((st) => st.close)
+  const openCard = useItemCard((st) => st.open)
 
   const q = useQuery({
     queryKey: ['staff', bid, 'gallery'], enabled: !!bid, staleTime: 60_000,
@@ -132,12 +128,11 @@ export default function StaffItemGalleryPage() {
                         const hideSub = sel !== null || sb === '—'
                         return (
                           <div key={id || String(it.name)} className="flex items-center border-t border-border bg-bg" data-testid="gallery-item">
-                            <button type="button" disabled={!id} onClick={() => nav(`/catalog/item/${id}`)} className="min-w-0 flex-1 px-4 py-2 text-left">
+                            <button type="button" disabled={!id} onClick={() => openCard(it)} className="min-w-0 flex-1 px-4 py-2 text-left">
                               <span className="block truncate font-semibold">{s(it.name) || 'Item'}</span>
                               {!hideSub && sub && <span className="block text-body">{sub}</span>}
-                              <span className={clsx('block', low ? 'font-bold text-error' : 'text-body')}>Stock: {formatStockQtyNumber(num(it.current_stock))} {unit}{code ? ` · ${code}` : ' · No code'}{it.missing_barcode === true ? ' · No barcode' : ''}</span>
+                              <span className={clsx('block', low ? 'font-bold text-error' : 'text-body')}>Stock {formatStockQtyNumber(inHandQty(it))} {unit}{code ? ` · ${code}` : ' · No code'}{it.missing_barcode === true ? ' · No barcode' : ''}</span>
                             </button>
-                            <Button small variant="ghost" disabled={!id} onClick={() => openUpdate({ item: it, mode: 'physical' })}>Update stock</Button>
                           </div>
                         )
                       }))}
@@ -148,8 +143,6 @@ export default function StaffItemGalleryPage() {
             })}</div>}
           </>
         )}
-      <StockUpdateSheet req={updateReq} onClose={closeUpdate} />
-      <QuickPurchaseHost />
     </div>
   )
 }

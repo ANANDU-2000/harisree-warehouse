@@ -139,7 +139,7 @@ export default function LoginPage() {
       <Button type="submit" block loading={loading}>
         Sign In
       </Button>
-      <div className="mt-2">
+      <div className="mt-2 text-center">
         <button
           type="button"
           disabled={loading}
@@ -149,9 +149,9 @@ export default function LoginPage() {
           Forgot password?
         </button>
       </div>
-      <p className={`mb-2 text-base text-muted`}>Contact your manager to reset password</p>
+      <p className="mb-2 text-center text-sm text-muted">Contact your manager to reset password</p>
       {BUILD_SHA && <p className="mt-2 text-center text-base text-muted">Build {BUILD_SHA}</p>}
-      <p className="mt-2 text-center text-base text-muted">© 2026</p>
+      <p className="mt-2 text-center text-sm text-muted">© 2026</p>
     </form>
   )
 

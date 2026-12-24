@@ -1,9 +1,10 @@
 import { clsx } from 'clsx'
 import { ChevronRight, LogOut, MoreHorizontal, Plus } from '@/ui/icons'
-import { useRef, useState } from 'react'
+import { lazy, Suspense, useRef, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import { useAlertWatcher } from '@/realtime/useAlertWatcher'
 import { useRealtime } from '@/realtime/useRealtime'
+import { roleLabel } from '@/auth/permissions'
 import { useSession } from '@/auth/session'
 import { OfflineBanner, UpdateBanner, Sheet, TopProgress, useBreakpoint } from '@/ui'
 import { OWNER_MAIN, OWNER_MANAGE, OWNER_TABS, STAFF_TABS, type NavItem } from './nav'
@@ -15,18 +16,37 @@ import { TopBar } from './TopBar'
 import { hasHistory, parentPath, usePageH1 } from './titleHooks'
 import './shell.css'
 
-function MoreLink({ item }: { item: NavItem }) {
-  const loc = useLocation().pathname
-  const Icon = item.icon
-  return (
-    <NavLink to={item.to} className={clsx('flex min-h-14 items-center gap-3 rounded-xl px-2 text-[15px] font-medium', isActive(loc, item.to) ? 'bg-primary-soft text-primary' : 'text-text active:bg-surface2')}>
-      <span className={clsx('grid size-10 shrink-0 place-items-center rounded-xl', isActive(loc, item.to) ? 'bg-card text-primary' : 'bg-surface2 text-body')}>
-        <Icon className="size-5" strokeWidth={1.75} />
-      </span>
-      <span className="min-w-0 flex-1 truncate">{item.label}</span>
-      <ChevronRight className="size-4 shrink-0 text-muted" />
-    </NavLink>
-  )
+const StockSheets = lazy(() => import('@/features/stock/ItemStockCard'))
+const Sheets = () => <Suspense fallback={null}><StockSheets /></Suspense>
+
+const TILE_TINT: Record<string, string> = {
+  '/reports': 'bg-info-bg text-info', '/reports/ai': 'bg-info-bg text-info', '/sales': 'bg-success-bg text-success', '/contacts': 'bg-primary-soft text-primary',
+  '/catalog': 'bg-warning-bg text-warning', '/barcode/scan': 'bg-warning-bg text-warning', '/assistant': 'bg-primary-soft text-primary', '/search': 'bg-surface2 text-text',
+  '/staff/deliveries': 'bg-warning-bg text-warning', '/staff/tasks': 'bg-success-bg text-success',
+}
+const MORE_GROUPS: [string, string[]][] = [
+  ['Business', ['/reports', '/reports/ai', '/sales', '/contacts']],
+  ['Items and tools', ['/catalog', '/barcode/scan', '/assistant', '/search']],
+  ['Account', ['/settings', '/settings/help']],
+]
+/** Phone "More": groups of icon tiles; anything not in a group still shows, under "Other". */
+function MoreTiles({ items }: { items: NavItem[] }) {
+  const known = MORE_GROUPS.flatMap(([, r]) => r)
+  const groups = MORE_GROUPS.map(([g, r]) => [g, r.map((to) => items.find((i) => i.to === to)).filter(Boolean) as NavItem[]] as const)
+  const rest = items.filter((i) => !known.includes(i.to))
+  const shown = [...groups, ['Work', rest] as const].filter(([, l]) => l.length > 0)
+  return <>{shown.map(([g, list]) => (
+    <section key={g} className="mt-4 first:mt-0">
+      <h3 className="mb-2 text-[13px] font-semibold text-muted">{g}</h3>
+      <div className="grid grid-cols-4 gap-x-2 gap-y-3">{list.map((i) => {
+        const Icon = i.icon
+        return (
+          <NavLink key={i.to} to={i.to} end className="flex min-w-0 flex-col items-center gap-1.5 rounded-xl text-center text-[13px] leading-4 font-medium text-text active:opacity-70">
+            <span className={clsx('grid size-14 place-items-center rounded-2xl', TILE_TINT[i.to] ?? 'bg-surface2 text-text')}><Icon className="size-6" /></span>
+            {i.label}
+          </NavLink>)
+      })}</div>
+    </section>))}</>
 }
 
 export function AppShell({ variant }: { variant: 'owner' | 'staff' }) {
@@ -36,7 +56,7 @@ export function AppShell({ variant }: { variant: 'owner' | 'staff' }) {
   const bp = useBreakpoint()
   const loc = useLocation().pathname
   const nav = useNavigate()
-  const { business, signOut } = useSession()
+  const { business, profile, signOut } = useSession()
   const [more, setMore] = useState(false)
   const [quick, setQuick] = useState(false)
   const side = useSidebar()
@@ -114,17 +134,19 @@ export function AppShell({ variant }: { variant: 'owner' | 'staff' }) {
           </nav>
         )}
         <Sheet open={more} onClose={() => setMore(false)} title="More">
-          <div className="flex flex-col gap-0.5 pb-[max(1rem,env(safe-area-inset-bottom))]" onClick={() => setMore(false)}>
-            {overflow.map((i) => (
-              <MoreLink key={i.to} item={i} />
-            ))}
-            <button type="button" onClick={logout} className="mt-2 flex min-h-14 items-center gap-3 rounded-xl border-t border-border px-2 pt-1 text-[15px] font-medium text-error active:bg-error/5">
-              <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-error/10"><LogOut className="size-5" strokeWidth={1.75} /></span> Sign out
+          <div className="pb-[max(1rem,env(safe-area-inset-bottom))]" onClick={() => setMore(false)} data-testid="more-menu">
+            <button type="button" disabled={variant !== 'owner'} onClick={() => void nav('/settings')} className="mb-4 flex w-full items-center gap-3 rounded-2xl border border-border bg-card p-3 text-left">
+              <span aria-hidden className="grid size-11 shrink-0 place-items-center rounded-full bg-primary text-lg font-bold text-white">{(profile?.name || title).trim().charAt(0).toUpperCase()}</span>
+              <span className="min-w-0 flex-1"><span className="block truncate text-[15px] font-semibold">{profile?.name || title}</span><span className="block truncate text-sm text-muted">{business ? `${roleLabel(business.role, profile?.is_super_admin)} · ${title}` : title}</span></span>
+              {variant === 'owner' && <ChevronRight className="size-4 shrink-0 text-muted" />}
             </button>
+            <MoreTiles items={overflow} />
+            <button type="button" onClick={logout} className="mt-5 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-error-bg text-[15px] font-semibold text-error"><LogOut className="size-5" />Sign out</button>
           </div>
         </Sheet>
-        {chrome && variant === 'owner' && !loc.startsWith('/assistant') && <AssistantFab />}
+        {chrome && variant === 'owner' && !/^\/(assistant|stock)/.test(loc) && <AssistantFab />}
         <QuickActions open={quick} onClose={() => setQuick(false)} />
+        <Sheets />
       </div>
     )
   }
@@ -137,7 +159,7 @@ export function AppShell({ variant }: { variant: 'owner' | 'staff' }) {
     <div className="flex min-h-dvh">
       <Sidebar variant={variant} expanded={side.expanded} onToggle={side.toggle} onSignOut={logout} />
       <main className="flex min-w-0 flex-1 flex-col">
-        <TopBar title={atHome ? 'Home' : (h1 || deskLabel || title)} unread={unread} onBack={isRoot || /^\/purchase\/(new|[^/]+\/edit)/.test(loc) ? undefined : goBack} onNew={variant === 'owner' && !fullScreen ? () => setQuick(true) : undefined} />
+        <TopBar title={atHome ? 'Home' : (h1 || deskLabel || title)} unread={unread} onBack={isRoot || fullScreen ? undefined : goBack} onNew={variant === 'owner' && !fullScreen ? () => setQuick(true) : undefined} />
         <TopProgress />
         <OfflineBanner />
         <UpdateBanner />
@@ -146,6 +168,7 @@ export function AppShell({ variant }: { variant: 'owner' | 'staff' }) {
         </div>
       </main>
       <QuickActions open={quick} onClose={() => setQuick(false)} />
+      <Sheets />
     </div>
   )
 }

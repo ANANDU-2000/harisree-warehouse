@@ -70,7 +70,7 @@ export default function StaffTasksPage() {
             })}
           </ListCard>
         )}
-      <Sheet open={assign} onClose={() => setAssign(false)} title="Assign task" footer={<Button block disabled={!staffId} loading={busy} onClick={create}>Create</Button>}>
+      <Sheet open={assign} onClose={() => setAssign(false)} title="Assign task" size="full" footer={<Button block disabled={!staffId} loading={busy} onClick={create}>Create</Button>}>
         <div className="flex flex-col gap-3">
           <Select label="Staff" value={staffId} onChange={(e) => setStaffId(e.target.value)} placeholder="Select staff"
             options={(users.data ?? []).map((u) => ({ value: String(u.id), label: String(u.full_name ?? u.email ?? u.id) }))} />

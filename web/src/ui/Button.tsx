@@ -37,12 +37,12 @@ export function Button({ variant = 'primary', loading, icon, block, small, class
       aria-busy={loading || undefined}
       className={clsx(
         'inline-flex items-center justify-center gap-2 [&>svg]:shrink-0 rounded-xl px-5 font-bold transition duration-150 select-none active:scale-[0.98]',
-        small ? 'min-h-11 text-[15px]' : 'min-h-[50px] text-base',
+        small ? clsx('min-h-11 text-[15px] whitespace-nowrap', !block && 'shrink-0') : 'min-h-[50px] text-base',
         off && variant !== 'ghost'
           ? 'cursor-not-allowed bg-surface2 text-disabled'
           : styles[variant],
         off && variant === 'ghost' && 'cursor-not-allowed text-disabled',
-        block && 'w-full',
+        block && 'btn-block w-full min-w-0',
         className,
       )}
       {...rest}

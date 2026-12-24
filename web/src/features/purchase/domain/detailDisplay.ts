@@ -3,8 +3,8 @@
  * unit_classifier.dart, purchase_detail_summary_strip.dart). Totals shown as money come from the server
  * (total_amount, line_total, total_line_profit, remaining); the charges breakdown restates the stored header terms.
  */
-import { lineKg } from './packDisplay'
-import type { TradePurchase, TradePurchaseLine } from './tradePurchase'
+import { lineKg, purchasePackSummary } from './packDisplay'
+import { isDeliveryCommitted, type TradePurchase, type TradePurchaseLine } from './tradePurchase'
 
 const inr2f = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const inr0f = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 0, maximumFractionDigits: 0 })
@@ -217,4 +217,10 @@ export function formatStockQtyNumber(n: number): string {
   if (Math.abs(n - r) < 0.001) return r.toLocaleString('en-IN')
   const s = n.toFixed(2)
   return s.endsWith('0') ? s.slice(0, -1) : s
+}
+
+/** What deleting this bill does to stock, in plain words. */
+export function deleteWarning(p: TradePurchase): string {
+  const pack = purchasePackSummary(p)
+  return isDeliveryCommitted(p) ? `${p.humanId}: ${pack || 'its goods'} will be removed from System stock.` : `${p.humanId} was not received, so stock does not change.`
 }

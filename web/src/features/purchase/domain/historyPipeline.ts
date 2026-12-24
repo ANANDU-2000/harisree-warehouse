@@ -42,7 +42,7 @@ export function businessPriority(p: TradePurchase): number {
 
 export function showQuickDeliver(p: TradePurchase): boolean {
   const st = statusOf(p)
-  return st !== 'deleted' && st !== 'cancelled' && deliveryReadyForOwnerCommit(deliveryOf(p))
+  return st !== 'deleted' && st !== 'cancelled' && st !== 'draft' && deliveryOf(p) !== 'cancelled' && !isDeliveryCommitted(p)
 }
 export function showQuickPaid(p: TradePurchase): boolean {
   const st = statusOf(p)

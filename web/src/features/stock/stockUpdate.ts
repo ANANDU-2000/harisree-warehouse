@@ -1,17 +1,9 @@
-/**
- * Stock write APIs + form logic — ports of quick_stock_action_sheet.dart, core/stock/stock_version_retry.dart,
- * hexa_api_stock.dart (getStockItem, patchStockItemWithRetry, recordPhysicalStockCount, undoLastStockChange,
- * setOpeningStock) and widgets/opening_stock_set_sheet.dart.
- */
+/** Stock write APIs and the store that opens the item card. */
+import { create } from 'zustand'
+import type { QueryClient } from '@tanstack/react-query'
 import { api, ApiError, bizPath } from '@/api/client'
-import { formatStockQtyForUnit, type Obj } from './stockList'
+import type { Obj } from './stockList'
 
-export type StockUpdateMode = 'physical' | 'system'
-
-/** _kReasonChips (label, adjustment_type). */
-export const REASON_CHIPS: [string, string][] = [
-  ['Physical count', 'verification'], ['Sale', 'sale'], ['Damage', 'damaged'], ['Correction', 'correction'], ['Wastage', 'damaged'],
-]
 export const STALE_STOCK_MESSAGE = 'Stock was updated by another user. Please review and try again.'
 export const INTEGRITY_MESSAGE = 'Database schema not up to date. Ask owner to update the server.'
 
@@ -21,6 +13,8 @@ export const recordPhysicalCount = (bid: string, itemId: string, countedQty: num
 export const patchStockItem = (bid: string, itemId: string, body: { new_qty: number; adjustment_type: string; reason?: string; last_seen_stock_version?: number | null; idempotency_key: string }, force = false) =>
   api<Obj>(bizPath(bid, `/stock/${itemId}`), { method: 'PATCH', body, query: force ? { force: 'true' } : undefined })
 export const undoLastStockChange = (bid: string, itemId: string) => api<Obj>(bizPath(bid, `/stock/${itemId}/undo-last`), { method: 'POST', body: {} })
+export const undoCount = (bid: string, itemId: string, countId: string) => api<void>(bizPath(bid, `/stock/${itemId}/physical-count/${countId}`), { method: 'DELETE' })
+export const patchReorderLevel = (bid: string, itemId: string, level: number) => api<Obj>(bizPath(bid, `/catalog-items/${itemId}`), { method: 'PATCH', body: { reorder_level: level } })
 export const setOpeningStock = (bid: string, itemId: string, b: { qty: number; override: boolean; reason?: string | null; notes?: string | null; idempotency_key: string }) =>
   api<Obj>(bizPath(bid, `/stock/${itemId}/opening-stock`), {
     method: 'POST',
@@ -79,15 +73,6 @@ export function patchStockItemWithRetry(bid: string, itemId: string, b: { newQty
 
 /* ---------------- form logic ---------------- */
 
-const n = (v: unknown) => { const x = typeof v === 'number' ? v : Number(v); return Number.isFinite(x) ? x : 0 }
-const nn = (v: unknown): number | null => { if (v == null || v === '') return null; const x = Number(v); return Number.isFinite(x) ? x : null }
-
-export const sheetUnit = (it: Obj) => { const u = String(it.stock_unit ?? it.unit ?? '').trim(); return u || 'piece' }
-/** _seedQtyForMode: physical seeds from last count (≥0), else system qty. */
-export function seedQty(it: Obj, mode: StockUpdateMode): number {
-  if (mode === 'physical') { const p = nn(it.physical_stock_qty); if (p != null && p >= 0) return p }
-  return n(it.current_stock)
-}
 /** _parseEnteredQty: commas stripped, finite, ≥ 0. */
 export function parseEnteredQty(text: string): number | null {
   const t = text.trim().replaceAll(',', '')
@@ -95,71 +80,6 @@ export function parseEnteredQty(text: string): number | null {
   const v = Number(t)
   return Number.isFinite(v) && v >= 0 ? v : null
 }
-export const qtyErrorText = (text: string) => (parseEnteredQty(text) != null ? null : text.trim() ? 'Enter a valid quantity' : 'Enter a quantity')
-/** Composite reason sent to the API: "label — note". */
-export const composeReason = (label: string, note: string) => (note.trim() ? `${label} — ${note.trim()}` : label)
-
-/** stockDisplayPrimary: "8 bags" / "1 box" / "12.5 kg". */
-export function stockDisplayPrimary(qty: number, unit: string): string {
-  const u = unit.trim().toLowerCase()
-  const label = u === 'sack' ? 'bag' : u
-  const r = Math.round(qty)
-  const q = Math.abs(qty - r) < 0.001 ? String(r) : qty.toFixed(2).replace(/0$/, '')
-  if (!label) return q
-  const plural = label === 'bag' ? (qty === 1 ? 'bag' : 'bags') : label === 'box' ? (qty === 1 ? 'box' : 'boxes') : label === 'tin' ? (qty === 1 ? 'tin' : 'tins') : label
-  return `${q} ${plural}`
-}
-/** _lastPhysicalLabel. */
-export function lastPhysicalLabel(it: Obj): string | null {
-  const phys = nn(it.physical_stock_qty)
-  if (phys == null) return null
-  const unit = sheetUnit(it)
-  const diff = nn(it.physical_stock_difference_qty)
-  const part = diff != null && Math.abs(diff) > 0.001 ? ` (${diff >= 0 ? '+' : ''}${formatStockQtyForUnit(unit, diff)} diff)` : ''
-  return `Last physical: ${formatStockQtyForUnit(unit, phys)} ${unit.toUpperCase()}${part}`
-}
-/** _historyLabel ('d MMM · HH:mm'). */
-export function historyLabel(it: Obj): string | null {
-  const by = String(it.last_stock_updated_by ?? '').trim()
-  const raw = String(it.last_stock_updated_at ?? '').trim()
-  let when: string | null = null
-  if (raw) {
-    const t = Date.parse(raw)
-    if (!Number.isNaN(t)) {
-      const d = new Date(t)
-      when = `${d.getDate()} ${d.toLocaleString('en-US', { month: 'short' })} · ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
-    }
-  }
-  if (by && when) return `History: last system edit by ${by} · ${when}`
-  if (by) return `History: last system edit by ${by}`
-  if (when) return `History: last system edit · ${when}`
-  return null
-}
-/** _approvalNote (sessionIsPrivilegedStockRole). */
-export function approvalNote(role: string | null | undefined, superAdmin = false): string {
-  if (role == null) return 'Approval: sign in again before saving system stock.'
-  const r = role.toLowerCase()
-  if (superAdmin || ['owner', 'admin', 'super_admin', 'manager'].includes(r)) return 'Approval: applies immediately (owner/manager). Undo available for 15 min.'
-  return 'Approval: owner is notified when staff updates system stock.'
-}
-/** _DifferenceBanner text. */
-export function differenceText(label: string, emptyHint: string, entered: number | null, baseline: number, baselineName: string, unit: string): { text: string; sign: -1 | 0 | 1 } {
-  if (entered == null) return { text: emptyHint, sign: 0 }
-  const d = entered - baseline
-  const ul = unit.toUpperCase()
-  const sign = Math.abs(d) < 0.001 ? 0 : d > 0 ? 1 : -1
-  return {
-    sign,
-    text: `${label}: ${d > 0.001 ? '+' : ''}${formatStockQtyForUnit(unit, d)} ${ul}  (entered ${formatStockQtyForUnit(unit, entered)} − ${baselineName} ${formatStockQtyForUnit(unit, baseline)})`,
-  }
-}
-/** _itemIsFresh: current_stock known and updated < 5 min ago. */
-export function itemIsFresh(it: Obj, now = Date.now()) {
-  if (it.current_stock == null) return false
-  const t = Date.parse(String(it.last_stock_updated_at ?? ''))
-  return !Number.isNaN(t) && now - t < 5 * 60_000
-}
-
 /** Opening stock sheet validation (locked + changed → reason required). */
 export function validateOpening(text: string, current: number, locked: boolean, reason: string): { qty: number | null; qtyError: string | null; reasonError: string | null } {
   const v = Number(text.trim().replaceAll(',', ''))
@@ -168,12 +88,18 @@ export function validateOpening(text: string, current: number, locked: boolean, 
   return { qty: v, qtyError: null, reasonError: null }
 }
 
-/** Which update sheet is open (rendered once by StockPage); set by row actions, detail pane. */
-import { create } from 'zustand'
-export interface StockUpdateRequest { item: Obj; mode?: StockUpdateMode; allowSystem?: boolean; skipInitialRefresh?: boolean }
-export const useStockUpdateUi = create<{ req: StockUpdateRequest | null; open: (r: StockUpdateRequest) => void; close: () => void; opening: Obj | null; openOpening: (it: Obj | null) => void }>((set) => ({
-  req: null, opening: null,
-  open: (req) => set({ req }),
-  close: () => set({ req: null }),
+/** Refetch stock and Home at once; every other page follows from the write listener in queryClient. */
+export function invalidateStockSurfaces(qc: QueryClient, bid: string) {
+  void qc.invalidateQueries({ queryKey: ['stock', bid] })
+  void qc.invalidateQueries({ queryKey: ['home', bid] })
+}
+
+/** Which item card or opening-stock sheet is open. StockSheets (app shell) renders it. */
+/** The number to open ready for typing. */
+export type CardField = 'system' | 'physical'
+export const useItemCard = create<{ item: Obj | null; field: CardField | null; open: (item: Obj, field?: CardField) => void; close: () => void; opening: Obj | null; openOpening: (it: Obj | null) => void }>((set) => ({
+  item: null, field: null, opening: null,
+  open: (item, field) => set({ item, field: field ?? null }),
+  close: () => set({ item: null, field: null }),
   openOpening: (opening) => set({ opening }),
 }))

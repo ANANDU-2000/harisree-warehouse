@@ -91,8 +91,9 @@ export const useSession = create<SessionState>((set, get) => ({
       set({ ...loaded, status: 'signedIn', expired: false })
       scheduleWorkspaceBootstrap(loaded.business!.id)
     } catch (e) {
-      // Network problem: keep the tokens so Retry can resume (splash_page.dart).
-      if (e instanceof ApiError && e.status === 0) return set({ status: 'unreachable' })
+      // Keep the sign-in unless the server really refused it: a restart, an update or a dropped network must not ask for the password again.
+      const refused = e instanceof NoWorkspaceError || (e instanceof ApiError && (e.status === 401 || e.status === 403))
+      if (!refused) return set({ status: 'unreachable' })
       if (tokenStore.refresh()) tokenStore.clear()
       set({ status: 'signedOut', ...signedOutState, expired: e instanceof ApiError && e.status === 401 })
     }

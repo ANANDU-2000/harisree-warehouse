@@ -5,8 +5,7 @@ import { useNavigate } from 'react-router'
 import { useBusinessId } from '@/auth/session'
 import { Button, Skeleton } from '@/ui'
 import type { HomeActivityItem } from './activityFeed'
-import { ActivityDetailRow, ActivityDetailSheet, ActivityTableHeader, PeriodFilterRow, activityTitle, useWarehouseActivity } from './activityUi'
-import { isPurchaseDelivery } from './activityFeed'
+import { ActivityDetailRow, ActivityDetailSheet, PeriodFilterRow, activityTitle, useWarehouseActivity } from './activityUi'
 import { useHomePeriod } from './homeData'
 
 export default function HomeActivityPage() {
@@ -54,7 +53,6 @@ export default function HomeActivityPage() {
             <p className="text-base text-muted" data-testid="activity-count">{`${items.length} events in period`}</p>
           </div>
           <div className="overflow-hidden rounded-2xl border border-border bg-card">
-            {items.some(isPurchaseDelivery) && <ActivityTableHeader />}
             <div className="divide-y divide-border">
               {items.map((it, i) => <ActivityDetailRow key={`${it.routeId ?? ''}-${it.at.getTime()}-${i}`} item={it} onTap={() => setSheet(it)} />)}
             </div>

@@ -40,7 +40,7 @@ export default function BusinessProfilePage() {
   return (
     <div data-testid="business-profile-page">
       <PageHeader title="Business profile" subtitle={readOnly ? 'Read-only' : undefined} back={<BackBtn to="/settings" />} />
-      <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); const n = name.trim() ? null : 'Registered business name cannot be empty'; const g = validateGstin(gst); const p = validateBizPhone(phone); setNameErr(n); setGstErr(g); setPhErr(p); if (!n && !g && !p) save.mutate() }}>
+      <form className="form-grid" onSubmit={(e) => { e.preventDefault(); const n = name.trim() ? null : 'Registered business name cannot be empty'; const g = validateGstin(gst); const p = validateBizPhone(phone); setNameErr(n); setGstErr(g); setPhErr(p); if (!n && !g && !p) save.mutate() }}>
         <Input label="Registered business name" value={name} onChange={(e) => setName(e.target.value)} disabled={readOnly} error={nameErr ?? undefined} />
         <Input label="Order PDF header title" value={title} onChange={(e) => setTitle(e.target.value)} disabled={readOnly} />
         <Input label="GSTIN (optional)" value={gst} onChange={(e) => setGst(e.target.value.toUpperCase())} disabled={readOnly} error={gstErr ?? undefined} />

@@ -7,7 +7,7 @@ import { catalogFuzzyScore } from '@/lib/fuzzy'
 export interface PickItem { id: string; label: string; subtitle?: string; search?: string }
 
 export function SearchPick({
-  label, placeholder, items, value, onPick, onClear, action, error, status, max = 12, required, testId, priorityIds,
+  label, placeholder, items, value, onPick, onClear, action, error, status, max = 12, required, testId, priorityIds, autoFocus,
 }: {
   label: string
   placeholder: string
@@ -22,6 +22,7 @@ export function SearchPick({
   required?: boolean
   testId?: string
   priorityIds?: string[]
+  autoFocus?: boolean
 }) {
   const [text, setText] = useState<string | null>(null)
   const [open, setOpen] = useState(false)
@@ -45,9 +46,11 @@ export function SearchPick({
   return (
     <div className="flex flex-col gap-1.5" ref={box} data-testid={testId}
       onBlur={(e) => { if (!box.current?.contains(e.relatedTarget as Node)) { setOpen(false); setText(null) } }}>
-      <label htmlFor={id} className="px-0.5 text-[13px] font-bold text-text">{label}{required && <span className="text-error"> *</span>}</label>
-      <div className="relative">
+      <div className="fbox relative">
+        <label htmlFor={id}>{label}{required && <span className="text-error"> *</span>}</label>
         <input
+          // The attribute (not React's autoFocus) is what a <dialog> looks for when it opens.
+          ref={(el) => { if (el && autoFocus) el.setAttribute('autofocus', '') }}
           id={id} role="combobox" aria-expanded={open} aria-controls={`${id}-list`} aria-invalid={!!error || undefined} autoComplete="off"
           placeholder={placeholder} value={shown}
           onFocus={() => { setOpen(true); setActive(0) }}
@@ -61,7 +64,7 @@ export function SearchPick({
               else if (action) { setOpen(false); action.onClick() }
             } else if (e.key === 'Escape') { setOpen(false); setText(null) }
           }}
-          className="field pr-12"
+          className="field has-suffix"
         />
         {onClear && value && (
           <button type="button" aria-label={`Clear ${label.toLowerCase()}`} onClick={() => { onClear(); setText(null) }}

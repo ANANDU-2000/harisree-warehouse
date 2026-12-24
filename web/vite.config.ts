@@ -7,6 +7,8 @@ import { fileURLToPath, URL } from 'node:url'
 const api = process.env.API_PROXY_TARGET ?? 'http://127.0.0.1:8010'
 
 export default defineConfig({
+  // A second dev server (live preview beside tests) needs its own cache folder.
+  cacheDir: process.env.VITE_CACHE_DIR ?? 'node_modules/.vite',
   plugins: [
     react(),
     tailwindcss(),

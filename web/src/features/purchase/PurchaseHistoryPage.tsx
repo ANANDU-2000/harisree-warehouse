@@ -1,23 +1,23 @@
 /** Port of features/purchase/presentation/purchase_home_page.dart (Purchase History). */
 import { useQueryClient } from '@tanstack/react-query'
-import { CalendarDays, CheckCheck, ChevronRight, Download, Filter, History, Home, ListChecks, MoreVertical, Plus, RefreshCw, Search, Trash2, Truck, X } from '@/ui/icons'
+import { CalendarDays, CheckCheck, ChevronRight, Download, Filter, History, Home, ListChecks, MoreVertical, Plus, RefreshCw, Trash2, Truck, X } from '@/ui/icons'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { ApiError } from '@/api/client'
 import { useBusinessId, usePermission, useIsStaff, useSession } from '@/auth/session'
 import { friendlyApiError } from '@/lib/friendlyApiError'
 import { useAnalyticsRange } from '@/state/analyticsRange'
-import { Button, confirm, EmptyState, SkeletonList, toast, useBreakpoint } from '@/ui'
+import { Button, confirm, EmptyState, SearchField, SkeletonList, toast, useBreakpoint } from '@/ui'
 import { deleteTradePurchase, getTradePurchase, HISTORY_FETCH_LIMIT, markPurchasePaid } from './api'
 import { FiltersSheet, inferPreset, PeriodSheet, presetRange, type PeriodPreset } from './components/HistorySheets'
 import { formatInr0, PurchaseRow } from './components/PurchaseRow'
 import { buildGroupedHistory, exportCsv, overdueCount, visibleSorted } from './domain/historyPipeline'
+import { deleteWarning } from './domain/detailDisplay'
 import { computeRangeStats, formatRangePackLine } from './domain/packDisplay'
 import { localWipDraft } from './domain/purchaseDraft'
 import { parseTradePurchase, withOptimisticMarkedPaid, type TradePurchase } from './domain/tradePurchase'
 import { invalidatePurchases, purchaseKeys, usePurchaseHistory } from './queries'
 import { hasAdvancedFilters, filtersFromRoute, useHistoryFilters } from './state/historyFilters'
-import { commitPurchaseStockFromList, useCommitCtx } from './stockCommit'
 
 const PurchaseDetailView = lazy(() => import('./PurchaseDetailPage').then((m) => ({ default: m.PurchaseDetailView })))
 const sharePurchasePdf = () => import('./pdf/purchasePdf').then((m) => m.sharePurchasePdf)
@@ -32,7 +32,7 @@ const dMMM = (d: Date) => d.toLocaleDateString('en-GB', { day: 'numeric', month:
 
 const CHIPS: [string, typeof Truck | null, string][] = [
   ['all', null, 'All'], ['due', null, 'Due'], ['paid', null, 'Paid'], ['draft', null, 'Draft'],
-  ['pending_delivery', Truck, 'Undelivered'], ['delivery_stuck', null, 'Stuck'], ['delivery_stale', History, 'Stale'], ['received', CheckCheck, 'Done'],
+  ['pending_delivery', Truck, 'Not received'], ['delivery_stuck', null, 'Stuck'], ['delivery_stale', History, 'Stale'], ['received', CheckCheck, 'Received'],
 ]
 
 export default function PurchaseHistoryPage() {
@@ -44,7 +44,6 @@ export default function PurchaseHistoryPage() {
   const canEdit = usePermission('purchase_edit')
   const isStaff = useIsStaff()
   const business = useSession((s) => s.business)
-  const commitCtx = useCommitCtx(bid)
   const f = useHistoryFilters()
   const { range, setRange } = useAnalyticsRange()
   const hist = usePurchaseHistory()
@@ -53,7 +52,6 @@ export default function PurchaseHistoryPage() {
   const [pendingDelete, setPendingDelete] = useState<Set<string>>(new Set())
   const [patches, setPatches] = useState<Record<string, TradePurchase>>({})
   const [search, setSearch] = useState(f.search)
-  const [searchFocus, setSearchFocus] = useState(false)
   const [periodOpen, setPeriodOpen] = useState(false)
   const [filtersOpen, setFiltersOpen] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
@@ -135,7 +133,7 @@ export default function PurchaseHistoryPage() {
     }
   }
   const remove = async (p: TradePurchase) => {
-    if (!(await confirm({ title: 'Delete purchase?', message: `Remove ${p.humanId}?`, confirmLabel: 'Delete', danger: true }))) return
+    if (!(await confirm({ title: 'Delete purchase?', message: deleteWarning(p), confirmLabel: 'Delete', danger: true }))) return
     setPendingDelete((s) => new Set(s).add(p.id))
     try {
       await deleteTradePurchase(bid, p.id)
@@ -149,16 +147,19 @@ export default function PurchaseHistoryPage() {
   }
   const bulkDelete = async () => {
     if (!selected.size) return
-    if (!(await confirm({ title: `Delete ${selected.size} purchases?`, confirmLabel: 'Delete', danger: true }))) return
+    if (!(await confirm({ title: `Delete ${selected.size} ${selected.size === 1 ? 'purchase' : 'purchases'}?`, message: 'Goods already received on them will be removed from System stock.', confirmLabel: 'Delete', danger: true }))) return
     const ids = [...selected]
     setPendingDelete((s) => new Set([...s, ...ids]))
     setSelectMode(false)
     setSelected(new Set())
+    const failed: string[] = []
     for (const id of ids) {
-      try { await deleteTradePurchase(bid, id) } catch { setPendingDelete((s) => { const n = new Set(s); n.delete(id); return n }) }
+      try { await deleteTradePurchase(bid, id) } catch { failed.push(items.find((p) => p.id === id)?.humanId || 'one bill') }
     }
     await invalidatePurchases(qc, bid)
     setPendingDelete((s) => { const n = new Set(s); ids.forEach((i) => n.delete(i)); return n })
+    if (failed.length) toast.error(`Could not delete ${failed.join(', ')}. ${ids.length - failed.length} deleted.`)
+    else toast.success(`${ids.length} deleted`)
   }
   const exportSelected = async () => {
     const pick = visible.filter((p) => selected.has(p.id))
@@ -213,15 +214,9 @@ export default function PurchaseHistoryPage() {
         </>
       ) : (
         <>
-          <div className="min-w-0 flex-1">
-            <h1 className="sr-only">Purchases</h1>
-            {narrowHeader ? (
-              <button type="button" aria-label={`Period ${dMMM(range.from)} to ${dMMM(range.to)}`} onClick={() => setPeriodOpen(true)} className="inline-flex min-h-11 items-center gap-2 rounded-full bg-surface2 px-4 text-sm font-semibold text-text active:opacity-80">
-                <CalendarDays className="size-4 text-muted" aria-hidden />{dMMM(range.from)} → {dMMM(range.to)}
-              </button>
-            ) : <p className="truncate text-base font-medium text-body">{dMMM(range.from)} → {dMMM(range.to)}</p>}
-          </div>
-          {!narrowHeader && <IconBtn label="Filter by period" onClick={() => setPeriodOpen(true)}><CalendarDays /></IconBtn>}
+          <h1 className="sr-only">Purchases</h1>
+          <SearchField label="Search purchases" value={search} onChange={setSearch} />
+          <IconBtn label="Filter by period" onClick={() => setPeriodOpen(true)}><CalendarDays /></IconBtn>
           <IconBtn label="More filters" onClick={() => setFiltersOpen(true)}>
             <span className="relative"><Filter />{hasAdv && <span className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-error" data-testid="adv-badge" />}</span>
           </IconBtn>
@@ -229,7 +224,6 @@ export default function PurchaseHistoryPage() {
             <IconBtn label="More" onClick={() => setMenuOpen((o) => !o)}><MoreVertical /></IconBtn>
             {menuOpen && (
               <div role="menu" className="absolute right-0 z-30 mt-1 w-56 rounded-md border border-border bg-card py-1 shadow-lg" onClick={() => setMenuOpen(false)}>
-                {narrowHeader && <MenuItem icon={CalendarDays} label="Change period" onClick={() => setPeriodOpen(true)} />}
                 <MenuItem icon={RefreshCw} label="Refresh" onClick={() => void refresh()} />
                 <MenuItem icon={ListChecks} label="Select purchases" onClick={() => setSelectMode(true)} />
               </div>
@@ -246,11 +240,13 @@ export default function PurchaseHistoryPage() {
     </div>
   )
 
-  const metrics = !(searchFocus || search.trim()) && (
-    <div className="flex min-h-9 min-w-0 flex-wrap items-center px-1 text-sm font-bold text-body tablet:my-0.5 tablet:min-h-12 tablet:rounded-[3px] tablet:border tablet:border-border tablet:bg-card tablet:px-2 tablet:text-base tablet:font-black" data-testid="history-metrics">
+  const metrics = !search.trim() && (
+    <div className="flex min-h-9 min-w-0 flex-wrap items-center px-1 text-sm font-bold text-body" data-testid="history-metrics">
+      <span className="font-semibold">{dMMM(range.from)} to {dMMM(range.to)}</span>
+      <Sep />
       <span className="text-primary">{stats.purchaseCount === 0 && stats.totalInr < 1e-6 ? '₹0' : compactInr(stats.totalInr)}</span>
       <Sep />
-      {stats.purchaseCount > 0 && <><span>{formatRangePackLine(stats)}</span><Sep /></>}
+      {formatRangePackLine(stats) !== '—' && <><span>{formatRangePackLine(stats)}</span><Sep /></>}
       <span>{stats.purchaseCount} {stats.purchaseCount === 1 ? 'bill' : 'bills'}</span>
       {overdue > 0 && (
         <>
@@ -294,7 +290,7 @@ export default function PurchaseHistoryPage() {
               onLongPress: () => { setSelectMode(true); setSelected((s) => new Set(s).add(e.purchase.id)) },
               onEdit: () => void navigate(canEdit ? `/purchase/edit/${e.purchase.id}` : `/purchase/detail/${e.purchase.id}`),
               onMarkPaid: () => void markPaid(e.purchase),
-              onMarkDelivered: () => void commitPurchaseStockFromList(commitCtx, e.purchase),
+              onReceive: () => void navigate(isStaff ? `/staff/receive/${e.purchase.id}` : `/purchase/receive/${e.purchase.id}`),
               onDelete: () => void remove(e.purchase),
               onShare: () => void share(e.purchase),
             }}
@@ -329,27 +325,12 @@ export default function PurchaseHistoryPage() {
   } else {
     body = (
       <>
-        <div className="py-1">
-          <label className="relative block">
-            <span className="sr-only">Search purchases</span>
-            <Search className="pointer-events-none absolute top-1/2 left-3.5 size-5 -translate-y-1/2 text-muted" aria-hidden />
-            <input
-              type="search"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              onFocus={() => setSearchFocus(true)}
-              onBlur={() => setSearchFocus(false)}
-              placeholder="Search supplier, ID, items…"
-              className="h-12 w-full rounded-xl border-2 border-border bg-card py-1 pr-2.5 pl-10 text-base placeholder:text-muted"
-            />
-          </label>
-        </div>
         <div className="flex items-center justify-between gap-2">
-          {!desktop ? metrics : <span />}
+          {metrics || <span />}
           <SyncPill error={hist.isError} />
         </div>
         <div className="chip-row py-1" role="group" aria-label="Purchase filters">
-          {CHIPS.map(([k, Icon, label]) => (
+          {CHIPS.filter(([k]) => f.primary === k || !/stuck|stale/.test(k)).map(([k, Icon, label]) => (
             <FilterChip key={k} selected={f.secondary === null && f.primary === k} onClick={() => selectPrimary(k)} icon={Icon}>{label}</FilterChip>
           ))}
           <FilterChip selected={f.undeliveredSort} onClick={() => f.set({ undeliveredSort: !f.undeliveredSort })} icon={Truck}>Longest wait</FilterChip>
@@ -367,12 +348,11 @@ export default function PurchaseHistoryPage() {
         )}
         {(refreshing || (hist.isFetching && !hist.isFetchingNextPage && !hist.isPending)) && <p className="py-1 text-center text-sm text-muted">↻ Refreshing…</p>}
         {desktop ? (
-          <div className="flex h-[calc(100dvh-16rem)] min-h-[28rem] items-stretch gap-0 border-t border-border">
-            <div className="min-w-0 flex-1 overflow-y-auto overscroll-contain border-r border-border" data-testid="history-list-pane">
-              {metrics}
+          <div className="flex h-[calc(100dvh-13.5rem)] min-h-[28rem] items-stretch gap-0 border-t border-border">
+            <div className="min-w-0 flex-[2] overflow-y-auto overscroll-contain border-r border-border" data-testid="history-list-pane">
               {visible.length === 0 ? empty : list}
             </div>
-            <div className="min-w-0 flex-1 overflow-y-auto overscroll-contain px-4" data-testid="history-detail-pane">
+            <div className="min-w-0 flex-[3] overflow-y-auto overscroll-contain px-4" data-testid="history-detail-pane">
               {selectedId && (
                 <Suspense fallback={<SkeletonList rows={4} />}>
                   <PurchaseDetailView purchaseId={selectedId} seed={seed} embedded />

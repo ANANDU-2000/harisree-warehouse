@@ -76,8 +76,8 @@ export function EntityLedgerPage({ kind }: { kind: 'supplier' | 'broker' }) {
           <ListCard>{vis.slice(0, shown).map((r) => (
             <li key={r.key} data-testid="ledger-row" className="flex items-center pr-1">
               <button className="flex min-h-16 min-w-0 flex-1 items-center gap-3 py-2.5 pl-4 text-left active:opacity-70" onClick={() => nav(`/purchase/detail/${r.p.id}`)}>
-                <RowText wrap title={r.item} sub={<>{r.p.humanId} · {formatDate(r.p.purchaseDate.toISOString())}{kind === 'broker' && r.p.supplierName ? ` · ${r.p.supplierName}` : ''}</>} />
-                <span className="shrink-0 text-right"><span className="block font-bold text-text">{formatMoney(r.amount)}</span><span className="block text-sm text-muted">{r.qty}{r.rate ? ` · ${r.rate}` : ''}</span></span>
+                <RowText wrap title={r.item} sub={<>{r.qty}{r.rate ? ` · ${r.rate}` : ''}<span className="block">{r.p.humanId} · <span className="whitespace-nowrap">{formatDate(r.p.purchaseDate.toISOString())}</span></span>{kind === 'broker' && r.p.supplierName ? <span className="block">{r.p.supplierName}</span> : ''}</>} />
+                <span className="shrink-0 font-bold text-text">{formatMoney(r.amount)}</span>
               </button>
               <button type="button" aria-label={`Actions for ${r.item}`} className="grid size-11 shrink-0 place-items-center text-muted" onClick={() => setMenu(r)}><MoreVertical className="size-5" /></button>
             </li>))}</ListCard>

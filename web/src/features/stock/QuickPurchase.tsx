@@ -9,7 +9,7 @@ import { Button, Card, EmptyState, ErrorState, formatDateTime, Input, PageHeader
 import { useNavigate } from 'react-router'
 import { useIsStaff } from '@/auth/session'
 import { create } from 'zustand'
-import { formatStockQtyForUnit, formatStockQtyNumber } from './stockList'
+import { formatStockQtyForUnit, formatStockQtyNumber, inHandQty } from './stockList'
 
 type Obj = Record<string, unknown>
 const s = (v: unknown) => (v == null ? '' : String(v))
@@ -30,7 +30,7 @@ function Body({ item, onClose }: { item: Obj; onClose: () => void }) {
   const [err, setErr] = useState<{ qty?: string; supplier?: string }>({}); const [saving, setSaving] = useState(false)
   const key = useRef(`quick-purchase:${s(item.id)}:${Date.now()}`)
   const unit = s(item.stock_unit ?? item.unit) || 'piece'
-  const cur = Number(item.current_stock) || 0
+  const cur = inHandQty(item)
   const v = validatePurchaseQty(qty)
   const save = async () => {
     if (saving) return
@@ -49,9 +49,9 @@ function Body({ item, onClose }: { item: Obj; onClose: () => void }) {
   }
   return (
     <form className="flex flex-col gap-3" data-testid="quick-purchase-sheet" onSubmit={(ev) => { ev.preventDefault(); void save() }}>
-      <div><p className="text-xl font-extrabold">{s(item.name) || 'Item'}</p><p className="font-bold text-body">{`Current stock · ${formatStockQtyForUnit(unit, cur)} ${unit.toUpperCase()}`}</p></div>
+      <div><p className="text-xl font-extrabold">{s(item.name) || 'Item'}</p><p className="font-bold text-body">{`Stock now · ${formatStockQtyForUnit(unit, cur)} ${unit.toUpperCase()}`}</p></div>
       <Input label="Purchase quantity" value={qty} inputMode="decimal" placeholder="e.g. 100" error={err.qty} onChange={(e) => { setQty(e.target.value.replace(/[^\d.,]/g, '')); setErr((x) => ({ ...x, qty: undefined })) }} />
-      {v.qty != null && <p className="font-semibold text-body" data-testid="updated-stock">{`Updated stock · ${formatStockQtyForUnit(unit, cur + v.qty)} ${unit.toUpperCase()}`}</p>}
+      {v.qty != null && <p className="font-semibold text-body" data-testid="updated-stock">{`After adding · ${formatStockQtyForUnit(unit, cur + v.qty)} ${unit.toUpperCase()}`}</p>}
       <Select label="Supplier" placeholder={suppliers.isLoading ? 'Loading suppliers…' : 'Search supplier…'} value={supplier} error={err.supplier} onChange={(e) => { setSupplier(e.target.value); setErr((x) => ({ ...x, supplier: undefined })) }} options={(suppliers.data ?? []).map((x) => ({ value: s(x.id), label: s(x.name) }))} />
       <Select label="Broker (optional)" placeholder={brokers.isLoading ? 'Loading brokers…' : 'Search broker…'} value={broker} onChange={(e) => setBroker(e.target.value)} options={(brokers.data ?? []).map((x) => ({ value: s(x.id), label: s(x.name) }))} />
       <Input label="Optional notes" value={notes} onChange={(e) => setNotes(e.target.value)} />
@@ -61,7 +61,7 @@ function Body({ item, onClose }: { item: Obj; onClose: () => void }) {
 }
 export function QuickPurchaseHost() {
   const { item, close } = useQuickPurchase()
-  return <Sheet open={!!item} onClose={close} title="Add purchase quantity">{item && <Body key={s(item.id)} item={item} onClose={close} />}</Sheet>
+  return <Sheet open={!!item} onClose={close} title="Add purchase quantity" size="full">{item && <Body key={s(item.id)} item={item} onClose={close} />}</Sheet>
 }
 
 export function StaffPurchaseLogsPage() {

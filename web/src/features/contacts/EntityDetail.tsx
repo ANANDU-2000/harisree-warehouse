@@ -56,7 +56,7 @@ function Entity({ kind }: { kind: 'supplier' | 'broker' }) {
               <RowText wrap title={name} sub={s(sup.location)} />
             </div>
             <div className="mt-3 flex gap-2">
-              {phone && <a href={`tel:${phone.replace(/\s/g, '')}`} aria-label={`Call ${phone}`} className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-primary-soft px-3 text-[15px] font-bold text-primary active:opacity-80"><Phone className="size-4" />Call</a>}
+              {phone && <a href={`tel:${phone.replace(/\s/g, '')}`} aria-label={`Call ${phone}`} className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-primary-soft tablet:max-w-48 px-3 text-[15px] font-bold text-primary active:opacity-80"><Phone className="size-4" />Call</a>}
               <Button small className="flex-1 px-3 whitespace-nowrap tablet:hidden" icon={<Plus className="size-4" />} onClick={() => nav('/purchase/new')}>New purchase</Button>
             </div>
             <dl className="mt-2 divide-y divide-border">

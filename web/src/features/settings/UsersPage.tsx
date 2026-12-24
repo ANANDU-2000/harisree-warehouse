@@ -37,8 +37,8 @@ function AddUser({ open, onClose }: { open: boolean; onClose: () => void }) {
         <Button block onClick={() => { void navigator.clipboard?.writeText(`Harisree workspace login\nEmail: ${creds.email}\nPassword: ${creds.password}`); toast.success('Credentials copied') }}>Copy credentials</Button></div>
     </Sheet>)
   return (
-    <Sheet open={open} onClose={onClose} title="Add user">
-      <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); const v = validateUserForm(f); setErrs(v); if (!Object.keys(v).length) create.mutate() }}>
+    <Sheet open={open} onClose={onClose} title="Add user" size="full">
+      <form className="form-grid" onSubmit={(e) => { e.preventDefault(); const v = validateUserForm(f); setErrs(v); if (!Object.keys(v).length) create.mutate() }}>
         <Input label="Full name" value={f.name} onChange={set('name')} error={errs.name} />
         <Input label="Email" value={f.email} onChange={set('email')} error={errs.email} inputMode="email" />
         <Input label="Phone number" value={f.phone} onChange={set('phone')} error={errs.phone} inputMode="tel" />

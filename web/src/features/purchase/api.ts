@@ -74,12 +74,19 @@ export const dispatchPurchase = (bid: string, id: string, b: { truckNumber: stri
     body: { truck_number: opt(b.truckNumber), driver_contact: opt(b.driverContact), dispatch_note: opt(b.dispatchNote), mark_in_transit: b.markInTransit },
   })
 
-export const arrivePurchase = (bid: string, id: string, b: { notes?: string; truckNumber?: string; driverContact?: string } = {}) =>
-  api<Row>(tp(bid, id, '/arrive'), { method: 'POST', body: { notes: b.notes?.trim() || undefined, truck_number: b.truckNumber?.trim() || undefined, driver_contact: b.driverContact?.trim() || undefined } })
-
 export interface VerifyLineIn { line_id: string; received_qty: number; damaged_qty: number; return_qty: number }
-export const verifyPurchaseDelivery = (bid: string, id: string, lines: VerifyLineIn[], notes: string) =>
-  api<Row>(tp(bid, id, '/verify'), { method: 'POST', body: { lines, notes: opt(notes) } })
+/** What the Receive screen must ask: counts and quick adds that may already include this bill's goods. */
+export interface ReceiveCheck {
+  counts: { item_id: string; item_name: string; counted_qty: string | number; unit: string | null; counted_at: string; counted_by: string | null }[]
+  quick_adds: { id: string; item_id: string; item_name: string; qty: string | number; unit: string | null; added_at: string; added_by: string | null; same_supplier: boolean }[]
+}
+export const getReceiveCheck = (bid: string, id: string) => api<ReceiveCheck>(tp(bid, id, '/receive-check'))
+/** Arrival, quantities and stock in one step: all of it is saved, or none of it. */
+export const receivePurchase = (bid: string, id: string, b: { lines: VerifyLineIn[]; notes: string; truckNumber: string; countedIncluded: string[]; quickAddIds: string[] }) =>
+  api<Row>(tp(bid, id, '/receive'), {
+    method: 'POST',
+    body: { lines: b.lines, notes: opt(b.notes), truck_number: opt(b.truckNumber), counted_included: b.countedIncluded, quick_add_ids: b.quickAddIds },
+  })
 
 /** markPurchaseDelivered(isDelivered: false) — revert delivery & stock. */
 export const revertPurchaseDelivery = (bid: string, id: string) =>

@@ -23,6 +23,8 @@ export function RouteGuard() {
   const isStaff = business ? isStaffRole(business.role, profile?.is_super_admin) : true
   // Remember the deep link so sign-in / idle auth bounce can return to it.
   if (!pub) saveIntendedProtectedRoute(loc + search)
+  // Server not answering but the sign-in is still saved: wait on the splash (it retries), never the password page.
+  if (status === 'unreachable' && !pub) return <Navigate to="/splash" replace />
   if (signedIn && (loc === '/splash' || loc === '/login')) {
     return <Navigate to={resolvePostAuthPath(isStaff)} replace />
   }

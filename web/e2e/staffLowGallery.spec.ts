@@ -35,6 +35,8 @@ test('staff item gallery filters, groups and opens an item', async ({ page }) =>
   await expect(item).toBeVisible()
   await page.getByRole('button', { name: 'All', exact: true }).click()
   await item.getByRole('button').first().click()
+  await expect(page.getByTestId('item-stock-card').getByLabel(/Physical stock now/)).toBeVisible()
+  await page.getByRole('button', { name: 'Item details' }).click()
   await expect(page).toHaveURL(new RegExp(`/catalog/item/${ref.itemId}`))
 })
 
@@ -46,8 +48,7 @@ test('staff low stock lists the item and informs the owner', async ({ page }) =>
   await row.getByRole('button', { name: 'Inform' }).click()
   await expect(row.getByRole('button', { name: 'Sent' })).toBeDisabled()
   await row.getByRole('button', { name: ref.itemName }).click()
-  await expect(page.getByTestId('low-detail')).toContainText('Reorder level · 100')
-  await expect(page.getByRole('button', { name: 'Owner informed' })).toBeDisabled()
+  await expect(page.getByTestId('card-reorder')).toContainText('100')
 })
 
 test('owner low stock shows Order and Out tab excludes in-stock items', async ({ page }) => {
@@ -55,7 +56,7 @@ test('owner low stock shows Order and Out tab excludes in-stock items', async ({
   await page.goto('/stock/low-stock')
   await page.getByLabel('Search low stock').fill(ref.itemName)
   const row = page.getByTestId('low-row').filter({ hasText: ref.itemName })
-  await expect(row.getByRole('button', { name: 'Order' })).toBeVisible()
+  await expect(row.getByRole('button', { name: 'Order', exact: true })).toBeVisible()
   await page.getByRole('button', { name: /^Out \(/ }).click()
   await expect(row).toHaveCount(0)
 })

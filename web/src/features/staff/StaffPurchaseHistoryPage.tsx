@@ -36,7 +36,7 @@ export function filterStaffPurchases(all: TradePurchase[], status: 'all' | 'pend
   })
 }
 
-type Low = { name?: string; current_stock?: unknown; reorder_level?: unknown; unit?: string }
+type Low = { name?: string; current_stock?: unknown; in_hand?: unknown; reorder_level?: unknown; unit?: string }
 const num = (v: unknown) => { const n = Number(v); return Number.isFinite(n) ? n : 0 }
 
 const PERIODS: [Period, string][] = [['today', 'Today'], ['week', 'Week'], ['all', 'All time']]
@@ -71,7 +71,7 @@ export default function StaffPurchaseHistoryPage() {
   const rows = useMemo(() => filterStaffPurchases(pq.data ?? [], status, query), [pq.data, status, query])
   const grouped = useMemo(() => buildGroupedHistory(rows), [rows])
   const lows = useMemo(() => (lowQ.data ?? []).filter((it) => {
-    const cur = num(it.current_stock), re = num(it.reorder_level)
+    const cur = num(it.in_hand ?? it.current_stock), re = num(it.reorder_level)
     if (critical && (re <= 0 || cur > re * 0.5)) return false
     return !query || (it.name ?? '').toLowerCase().includes(query)
   }), [lowQ.data, critical, query])
@@ -87,7 +87,7 @@ export default function StaffPurchaseHistoryPage() {
       : (
         <ListCard data-testid="staff-low-list">
           {lows.map((it, i) => {
-            const cur = num(it.current_stock), re = num(it.reorder_level)
+            const cur = num(it.in_hand ?? it.current_stock), re = num(it.reorder_level)
             const crit = re > 0 && cur <= re * 0.5
             const Icon = crit ? CircleAlert : AlertTriangle
             return (

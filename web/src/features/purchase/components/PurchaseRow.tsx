@@ -1,75 +1,39 @@
 /** Port of purchase_history_rows.dart (_PurchaseRow + status line + meta line + days chip). */
 import { clsx } from 'clsx'
-import { AlertCircle, AlertTriangle, Clock, Hourglass, MoreVertical, TimerOff } from '@/ui/icons'
-import { useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from 'react'
-import { AGING_COLORS, agingBandFromDays, agingChipLabel, daysBetween, rowStripeColor, type AgingBand } from '../domain/deliveryAging'
-import { HISTORY_PAYMENT_CHIP_LABEL, showQuickDeliver, showQuickPaid } from '../domain/historyPipeline'
+import { MoreVertical } from '@/ui/icons'
+import { useRef, useState, type PointerEvent as RPointerEvent } from 'react'
+import { StatusBadge } from '@/ui'
+import { agingBandFromDays, daysBetween, rowStripeColor } from '../domain/deliveryAging'
+import { dueBadge } from '../domain/detailDisplay'
+import { showQuickDeliver, showQuickPaid } from '../domain/historyPipeline'
 import { purchaseItemHeadline, purchasePackSummary } from '../domain/packDisplay'
-import { deliveryOf, DELIVERY_STATUS_LABEL, PURCHASE_STATUS_COLOR, statusOf, type TradePurchase } from '../domain/tradePurchase'
-import { DeliveryBadge } from './DeliveryBadge'
+import { deliveryOf, isDeliveryCommitted, statusOf, type TradePurchase } from '../domain/tradePurchase'
 
 const inr0 = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 })
 export const formatInr0 = (n: number) => inr0.format(Math.round(n))
 
-const AGING_ICON: Record<AgingBand, typeof Clock> = { neutral: Clock, warning: Hourglass, strong: AlertTriangle, critical: AlertCircle }
-
-function MetaChip({ label, tone, icon: Icon, big }: { label: string; tone: 'error' | 'warning' | { bg: string; border: string; fg: string }; icon?: typeof Clock; big?: boolean }) {
-  const style = typeof tone === 'string' ? undefined : { background: tone.bg, borderColor: tone.border, color: tone.fg }
-  return (
-    <span
-      className={clsx(
-        'inline-flex items-center gap-1 rounded-md border font-black leading-none',
-        Icon ? 'px-[7px] py-[3px]' : 'px-1.5 py-[3px]',
-        big ? 'text-base' : 'text-[0.8rem]',
-        tone === 'error' && 'border-error bg-error-bg text-error',
-        tone === 'warning' && 'border-warning bg-warning-bg text-warning',
-      )}
-      style={style}
-    >
-      {Icon && <Icon className="size-3.5" aria-hidden />}
-      {label}
-    </span>
-  )
+type Tone = 'neutral' | 'success' | 'warning' | 'error' | 'info'
+/** Where the goods are, in one chip. */
+function deliveryChip(p: TradePurchase): { text: string; tone: Tone } | null {
+  const ds = deliveryOf(p), st = statusOf(p)
+  if (st === 'cancelled' || ds === 'cancelled') return { text: 'Cancelled', tone: 'neutral' }
+  if (st === 'draft') return { text: 'Draft', tone: 'neutral' }
+  if (isDeliveryCommitted(p)) return { text: 'Received', tone: 'success' }
+  if (ds === 'partial') return { text: 'Short, check it', tone: 'warning' }
+  if (ds === 'arrived' || ds === 'staff_verifying' || ds === 'staff_verified') return { text: 'Arrived', tone: 'warning' }
+  const days = Math.max(0, daysBetween(p.purchaseDate, new Date()))
+  const wait = days > 0 ? ` · ${days} ${days === 1 ? 'day' : 'days'}` : ''
+  const band = agingBandFromDays(days)
+  return { text: `${ds === 'pending' ? 'Not received' : 'On the way'}${wait}`, tone: band === 'neutral' ? 'neutral' : band === 'critical' ? 'error' : 'warning' }
 }
-
-/** _purchaseHistoryDaysChip */
-export function DaysChip({ p }: { p: TradePurchase }): ReactNode {
-  if (p.remaining <= 1e-6) return null
+/** What is owed, in one chip. */
+function paymentChip(p: TradePurchase): { text: string; tone: Tone } | null {
   const st = statusOf(p)
-  const today = new Date()
-  const due = p.dueDate
-  if (!p.isDelivered) {
-    if (due) {
-      const diff = daysBetween(today, due)
-      if (diff < 0 || st === 'overdue') return <MetaChip label={diff < 0 ? `${-diff}d over` : 'Overdue'} tone="error" icon={TimerOff} />
-    } else {
-      if (st === 'overdue') return <MetaChip label="Overdue" tone="error" />
-      if (st === 'due_soon') return <MetaChip label="Due soon" tone="warning" />
-    }
-    const wait = Math.max(0, daysBetween(p.purchaseDate, today))
-    const band = agingBandFromDays(wait)
-    return <MetaChip label={agingChipLabel(wait, band).toUpperCase()} tone={AGING_COLORS[band]} icon={AGING_ICON[band]} />
-  }
-  if (!due) {
-    if (st === 'overdue') return <MetaChip label="Overdue" tone="error" />
-    if (st === 'due_soon') return <MetaChip label="Due soon" tone="warning" />
-    return null
-  }
-  const diff = daysBetween(today, due)
-  const overdue = diff < 0 || st === 'overdue'
-  const label = overdue ? (diff < 0 ? `${-diff}d overdue` : 'Due today') : diff === 0 ? 'Due today' : `Due in ${diff}d`
-  return <MetaChip label={label} tone={overdue ? 'error' : 'warning'} />
-}
-
-export function PaymentBadge({ p }: { p: TradePurchase }) {
-  const st = statusOf(p)
-  const c = PURCHASE_STATUS_COLOR[st]
-  return (
-    <span className="inline-flex items-center rounded-full border px-2 py-[2px] text-xs font-bold uppercase leading-tight tracking-[0.2px]"
-      style={{ color: c, background: `${c}1f`, borderColor: `${c}73` }}>
-      {HISTORY_PAYMENT_CHIP_LABEL[st].toUpperCase()}
-    </span>
-  )
+  if (st === 'cancelled' || st === 'draft') return null
+  if (st === 'paid' || p.remaining <= 0.009) return { text: 'Paid', tone: 'success' }
+  const due = dueBadge(p)
+  if (!due) return { text: p.paidAmount > 0 ? 'Part paid' : 'Unpaid', tone: 'neutral' }
+  return { text: due.text, tone: due.tone === 'info' ? 'neutral' : due.tone }
 }
 
 export interface RowActions {
@@ -77,7 +41,7 @@ export interface RowActions {
   onLongPress: () => void
   onEdit: () => void
   onMarkPaid: () => void
-  onMarkDelivered: () => void
+  onReceive: () => void
   onDelete: () => void
   onShare: () => void
 }
@@ -179,16 +143,10 @@ export function PurchaseRow({ p, selectMode, selected, highlighted, actions }: {
               {broker && <span className="truncate font-semibold text-body">{broker}</span>}
             </p>
           )}
-          <div className="mt-1 flex flex-wrap items-center gap-1.5">
-            <DaysChip p={p} />
-            <PaymentBadge p={p} />
-            {!p.isDelivered && p.remaining > 1e-6 && ds === 'pending'
-              ? <span className="sr-only">{DELIVERY_STATUS_LABEL[ds]}</span>
-              : <DeliveryBadge status={ds} compact />}
-            {!selectMode && showQuickDeliver(p) && (
-              <QuickBtn label="COMMIT STOCK" className="bg-warning-bg text-warning" onClick={actions.onMarkDelivered} />
-            )}
-            {!selectMode && showQuickPaid(p) && <QuickBtn label="PAY" className="bg-primary/10 text-primary" onClick={actions.onMarkPaid} />}
+          <div className="mt-1 flex items-center gap-2">
+            <span className="flex min-w-0 flex-1 flex-wrap gap-1.5">{[deliveryChip(p), paymentChip(p)].map((x) => x && <StatusBadge key={x.text} tone={x.tone}>{x.text}</StatusBadge>)}</span>
+            {!selectMode && (showQuickDeliver(p) ? <QuickBtn label="Receive" onClick={actions.onReceive} />
+              : showQuickPaid(p) && <QuickBtn label="Pay" onClick={actions.onMarkPaid} />)}
           </div>
         </div>
         {!selectMode && (
@@ -206,10 +164,10 @@ export function PurchaseRow({ p, selectMode, selected, highlighted, actions }: {
 
 const Dot = () => <span className="px-[5px] text-[#bdbdbd]" aria-hidden>•</span>
 
-function QuickBtn({ label, className, onClick }: { label: string; className: string; onClick: () => void }) {
+function QuickBtn({ label, onClick }: { label: string; onClick: () => void }) {
   return (
     <button type="button" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); onClick() }}
-      className={clsx('inline-flex h-[2.25rem] min-w-14 items-center justify-center rounded-full px-3 text-xs font-black tracking-[0.2px]', className)}>
+      className="ml-auto inline-flex h-9 min-w-16 items-center justify-center rounded-full bg-primary-soft px-4 text-sm font-semibold text-primary">
       {label}
     </button>
   )

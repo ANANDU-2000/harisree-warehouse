@@ -36,7 +36,7 @@ test('opening setup: set one item, bulk validation', async ({ page }) => {
   const row = page.getByTestId('opening-row').filter({ hasText: `OPENX ${tag}` })
   await expect(row).toHaveCount(1)
   await row.getByRole('button', { name: 'Set opening' }).click()
-  await page.getByLabel('Opening stock', { exact: true }).fill('12')
+  await page.getByRole('textbox', { name: 'Opening stock', exact: true }).fill('12')
   await page.getByRole('button', { name: 'Save Opening Stock' }).click()
   await expect(row).toContainText('Opening 12')
   await row.getByLabel(`Select OPENX ${tag}`).check()

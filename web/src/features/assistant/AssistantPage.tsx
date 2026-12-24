@@ -519,7 +519,7 @@ export default function AssistantPage() {
       <HistoryPanel open={historyOpen} items={historyOpen ? historyItems() : []} currentId={convId} onClose={() => setHistoryOpen(false)} onOpen={openChat} onDelete={removeChat} onNew={newChat} />
 
       {alertData && (alertData.low_stock.count > 0 || alertData.notifications.length > 0) && (
-        <section className="mb-2 rounded-xl bg-warning-bg" data-testid="assistant-alerts" aria-label="Live alerts">
+        <section className="mb-2 rounded-xl border border-border-strong bg-white text-text" data-testid="assistant-alerts" aria-label="Live alerts">
           <button type="button" onClick={() => setAlertsOpen((v) => !v)} aria-expanded={alertsOpen} className="flex min-h-11 w-full items-center gap-2 px-3 text-left">
             <AlertTriangle className="size-4 shrink-0 text-warning" />
             <span className="flex-1 text-sm font-semibold text-text">

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { parseTradePurchase } from '@/features/purchase/domain/tradePurchase'
 import {
-  aggregateSuppliers, analyticsView, applyLedgerFilters, applyPurchaseRange, diffLabel, historyRows, itemDetailInitialTabIndex, itemDetailTabsForRole,
-  itemTradeHistoryCommittedTotalsLine, itemTradeHistoryRows, itemTradeHistoryTotalsLine, snapshotFromStock, snapshotStatus, stockAdjustmentTypeLabel, timelineMatches,
+  aggregateSuppliers, analyticsView, applyLedgerFilters, applyPurchaseRange, historyRows, itemDetailInitialTabIndex, itemDetailTabsForRole,
+  itemTradeHistoryCommittedTotalsLine, itemTradeHistoryRows, itemTradeHistoryTotalsLine, stockAdjustmentTypeLabel, timelineMatches,
 } from './itemDetail'
 
 describe('tab matrix', () => {
@@ -18,24 +18,10 @@ describe('tab matrix', () => {
   })
 })
 
-describe('stock snapshot', () => {
-  const base = { stock_unit: 'bag', current_stock: '10', opening_stock_qty: '2', reorder_level: '3' }
-  it('derives status chip order: negative > pending > mismatch > out > low > healthy', () => {
-    expect(snapshotStatus(snapshotFromStock({ ...base, current_stock: '-1' }))).toBe('negative')
-    expect(snapshotStatus(snapshotFromStock({ ...base, needs_verification: true }))).toBe('pendingVerification')
-    expect(snapshotStatus(snapshotFromStock({ ...base, physical_stock_qty: '8', physical_stock_difference_qty: '-2' }))).toBe('mismatch')
-    expect(snapshotStatus(snapshotFromStock({ ...base, current_stock: '0' }))).toBe('outOfStock')
-    expect(snapshotStatus(snapshotFromStock({ ...base, current_stock: '3' }))).toBe('lowStock')
-    expect(snapshotStatus(snapshotFromStock(base))).toBe('healthy')
-  })
-  it('labels the difference', () => {
-    expect(diffLabel(snapshotFromStock({ ...base, physical_stock_qty: '8', physical_stock_difference_qty: '-2' }))).toBe('2 BAG missing')
-    expect(diffLabel(snapshotFromStock({ ...base, physical_stock_qty: '12', physical_stock_difference_qty: '2' }))).toBe('2 BAG extra')
-    expect(diffLabel(snapshotFromStock(base))).toBe('No difference')
-  })
+describe('stock history labels', () => {
   it('names adjustment types', () => {
-    expect(stockAdjustmentTypeLabel('delivery_receive')).toBe('DELIVERED')
-    expect(stockAdjustmentTypeLabel('physical_count')).toBe('VERIFICATION')
+    expect(stockAdjustmentTypeLabel('delivery_receive')).toBe('Received')
+    expect(stockAdjustmentTypeLabel('physical_count')).toBe('COUNT')
     expect(stockAdjustmentTypeLabel(null)).toBe('ADJUSTMENT')
     expect(stockAdjustmentTypeLabel('wet_loss')).toBe('WET LOSS')
   })

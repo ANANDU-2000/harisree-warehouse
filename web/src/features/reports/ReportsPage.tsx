@@ -1,7 +1,7 @@
 /** Port of reports_shell_page.dart + tabs (overview/items/suppliers/categories) + reports_item_report_page.dart. Totals come from the backend. */
 import { useQuery } from '@tanstack/react-query'
 import { Download } from '@/ui/icons'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router'
 import { api, bizPath } from '@/api/client'
 import { useBusinessId } from '@/auth/session'
@@ -11,12 +11,13 @@ import { toApiDate } from '@/state/analyticsRange'
 import { BarCard } from './ReportsCharts'
 import { activeFilterCount, EMPTY_FILTERS, parseFilters, ReportsFilterSheet, type ReportFilters } from './ReportsFilterSheet'
 import { SlidersHorizontal } from '@/ui/icons'
+import { filterStockRows, StockReport, stockReportCsv, stockReportHead, type StockShow, type StockSummary } from './StockReport'
 import { Button, Card, Chip, EmptyState, ErrorState, formatDate, formatMoney, Input, PageHeader, SearchField, SkeletonList } from '@/ui'
 
 type Obj = Record<string, unknown>
 const n = (v: unknown) => { const x = Number(v); return Number.isFinite(x) ? x : 0 }
 const s = (v: unknown) => (v == null ? '' : String(v))
-const TABS = [['overview', 'Overview'], ['items', 'Items'], ['suppliers', 'Suppliers'], ['categories', 'Categories'], ['types', 'Types']] as const
+const TABS = [['overview', 'Overview'], ['items', 'Items'], ['suppliers', 'Suppliers'], ['categories', 'Categories'], ['types', 'Types'], ['stock', 'Stock']] as const
 type Tab = (typeof TABS)[number][0]
 const PERIODS: [Exclude<PeriodPreset, 'custom'>, string][] = [['today', 'Today'], ['week', 'Week'], ['month', 'Month'], ['year', 'Year'], ['allTime', 'All time']]
 
@@ -40,6 +41,8 @@ export default function ReportsPage() {
   const [sheet, setSheet] = useState(false)
   const tab = (sp.get('tab') as Tab) || 'overview'
   const [text, setText] = useState('')
+  const tabRow = useRef<HTMLDivElement>(null)
+  useEffect(() => { const row = tabRow.current, el = row?.querySelector<HTMLElement>('[aria-pressed="true"]'); if (row && el) row.scrollLeft = el.offsetLeft - row.offsetLeft - (row.clientWidth - el.offsetWidth) / 2 }, [tab])
   const key = (k: string) => ['reports', bid, k, range.from, range.to]
   const get = <T,>(path: string, extra: Record<string, unknown> = {}) => ({ queryFn: ({ signal }: { signal: AbortSignal }) => api<T>(bizPath(bid, path), { signal, query: { from: range.from, to: range.to, ...extra } }), enabled: !!bid })
   const fkey = JSON.stringify(filters)
@@ -50,31 +53,35 @@ export default function ReportsPage() {
   const cats = useQuery({ queryKey: key('cats'), ...get<Obj[]>('/reports/trade-categories'), enabled: !!bid && tab === 'categories' })
   const typesQ = useQuery({ queryKey: key('types'), ...get<Obj[]>('/reports/trade-types'), enabled: !!bid && tab === 'types' })
   const topItems = useQuery({ queryKey: key('top-items'), ...get<Obj[]>('/reports/trade-items', { sort: 'highestValue', limit: 6 }), enabled: !!bid && tab === 'overview' })
+  const stockQ = useQuery({ queryKey: key('stock'), ...get<StockSummary>('/stock/physical-counts/summary'), enabled: !!bid && tab === 'stock' })
+  const show = (sp.get('show') as StockShow) || 'all'
   const sm = summary.data
   const minV = Number(filters.min) || 0; const maxV = Number(filters.max) || Infinity
   const itemRows = (items.data ?? []).filter((r) => (filters.unit === 'all' || s(r.unit).toLowerCase() === filters.unit) && n(r.total_purchase) >= minV && n(r.total_purchase) <= maxV)
   const supRows = (suppliers.data ?? []).filter((r) => (!filters.sup.length || filters.sup.includes(s(r.supplier_id))) && n(r.total_purchase) >= minV && n(r.total_purchase) <= maxV)
   const q = text.trim().toLowerCase()
   const match = (v: unknown) => !q || s(v).toLowerCase().includes(q)
-  const active = tab === 'items' ? items : tab === 'suppliers' ? suppliers : tab === 'categories' ? cats : tab === 'types' ? typesQ : summary
+  const active = tab === 'items' ? items : tab === 'suppliers' ? suppliers : tab === 'categories' ? cats : tab === 'types' ? typesQ : tab === 'stock' ? stockQ : summary
   const exportCsv = () => {
     let csv: string
     if (tab === 'items') csv = toCsv(['Item', 'Qty', 'Unit', 'Purchase'], itemRows.map((r) => [r.item_name, r.total_qty, r.unit, r.total_purchase]))
     else if (tab === 'suppliers') csv = toCsv(['Supplier', 'Bills', 'Qty', 'Purchase'], supRows.map((r) => [r.supplier_name, r.purchase_count, r.total_qty, r.total_purchase]))
+    else if (tab === 'stock') csv = show === 'uncounted' ? toCsv(['Item', 'Unit', 'Stock now'], (stockQ.data?.not_counted ?? []).map((r) => [r.name, r.unit, r.in_hand])) : toCsv(stockReportHead, filterStockRows(stockQ.data?.items ?? [], show).map(stockReportCsv))
     else if (tab === 'types') csv = toCsv(['Type', 'Category', 'Purchase'], (typesQ.data ?? []).map((r) => [r.type_name, r.category_name, r.total_purchase]))
     else if (tab === 'categories') csv = toCsv(['Category', 'Items', 'Purchase'], (cats.data ?? []).map((r) => [r.category_name, r.item_count, r.total_purchase]))
     else csv = toCsv(['Metric', 'Value'], [['Total purchase', sm?.total_purchase], ['Bills', sm?.deals], ['Total qty', sm?.total_qty], ['Average cost', sm?.avg_cost]])
     downloadBlob(new Blob([csv], { type: 'text/csv' }), `report_${tab}_${range.from}_${range.to}.csv`)
   }
   return (
-    <div data-testid="reports-page" className="mx-auto min-w-0 max-w-5xl overflow-x-hidden">
-      <PageHeader title="Reports" actions={<Button small variant="secondary" className="tablet:hidden" icon={<Download size={16} />} onClick={exportCsv}>Export CSV</Button>} />
+    <div data-testid="reports-page" className="mx-auto min-w-0 max-w-5xl">
+      <PageHeader title="Reports" />
       <div className="chip-row mb-1.5" role="group" aria-label="Period">{PERIODS.map(([k, l]) => <Chip key={k} selected={!custom && p === k} onClick={() => set({ period: k, from: null, to: null })}>{l}</Chip>)}</div>
       <div className="mb-2 grid grid-cols-2 items-end gap-2 tablet:max-w-md"><Input label="From" type="date" value={range.from} onChange={(e) => e.target.value && set({ from: e.target.value, to: range.to })} /><Input label="To" type="date" value={range.to} onChange={(e) => e.target.value && set({ from: range.from, to: e.target.value })} /></div>
-      <div className="mb-2 flex items-center gap-2"><div className="chip-row min-w-0 flex-1" role="group" aria-label="Report">{TABS.map(([k, l]) => <Chip key={k} selected={tab === k} onClick={() => set({ tab: k })}>{l}</Chip>)}</div><Button small variant="secondary" className="shrink-0 max-tablet:hidden" icon={<Download size={16} />} onClick={exportCsv}>Export CSV</Button></div>
-      {tab !== 'overview' && <div className="mb-2 flex items-center gap-2"><SearchField label="Search report" value={text} onChange={setText} placeholder="Search" /><Button variant="secondary" className="shrink-0 px-4" icon={<SlidersHorizontal size={16} />} onClick={() => setSheet(true)}>Filters{activeFilterCount(filters) ? ` (${activeFilterCount(filters)})` : ''}</Button></div>}
+      <div className="mb-2 flex items-center gap-2"><div ref={tabRow} className="chip-row min-w-0 flex-1" role="group" aria-label="Report">{TABS.map(([k, l]) => <Chip key={k} selected={tab === k} onClick={() => set({ tab: k })}>{l}</Chip>)}</div><Button small variant="secondary" className="shrink-0 max-tablet:hidden" icon={<Download size={16} />} onClick={exportCsv}>Export CSV</Button></div>
+      {tab === 'overview' ? <Button small variant="secondary" className="mb-2 tablet:hidden" icon={<Download size={16} />} onClick={exportCsv}>Export CSV</Button> : <div className="mb-2 flex items-center gap-2"><SearchField label="Search report" value={text} onChange={setText} placeholder="Search" />{tab !== 'stock' && <Button variant="secondary" className="shrink-0 px-4" icon={<SlidersHorizontal size={16} />} onClick={() => setSheet(true)}>Filters{activeFilterCount(filters) ? ` (${activeFilterCount(filters)})` : ''}</Button>}<button type="button" aria-label="Export CSV" onClick={exportCsv} className="grid size-12 shrink-0 place-items-center rounded-xl border border-border bg-card text-text tablet:hidden"><Download size={20} /></button></div>}
       {sheet && <ReportsFilterSheet open key={fkey} onClose={() => setSheet(false)} value={filters} onApply={setFilters} tab={tab} />}
       {active.isLoading ? <SkeletonList rows={5} /> : active.isError ? <ErrorState message="Could not load report data" onRetry={() => void active.refetch()} />
+        : tab === 'stock' ? (stockQ.data ? <StockReport data={stockQ.data} show={show} setShow={(v) => set({ show: v === 'all' ? null : v })} query={q} /> : <SkeletonList rows={5} />)
         : tab === 'overview' ? (
           n(sm?.deals) === 0 ? <EmptyState title="No purchases in this period." message="Pick another period to see totals." />
             : <div className="space-y-2">
@@ -87,7 +94,7 @@ export default function ReportsPage() {
               <BarCard title="Top items" testId="chart-items" data={(topItems.data ?? []).slice(0, 6).map((r) => ({ label: s(r.item_name), value: n(r.total_purchase) }))} />
               </div>
               <Card className="p-2.5"><p className="mb-0.5 text-[13px] font-semibold">Units</p><p className="text-sm text-body">Bags {n((sm?.unit_totals as Obj)?.total_bags)} · Boxes {n((sm?.unit_totals as Obj)?.total_boxes)} · Tins {n((sm?.unit_totals as Obj)?.total_tins)} · Kg {n((sm?.unit_totals as Obj)?.total_kg)}</p></Card>
-              {(daily.data ?? []).length > 0 && <Card className="p-2.5"><p className="mb-0.5 text-[13px] font-semibold">Daily</p><ul className="divide-y divide-border text-sm">{(daily.data ?? []).map((d) => <li key={s(d.d)} className="flex justify-between py-1.5"><span>{formatDate(s(d.d))}</span><b>{formatMoney(n(d.profit))}</b></li>)}</ul></Card>}
+              {(daily.data ?? []).length > 0 && <Card className="p-2.5"><p className="mb-0.5 text-[13px] font-semibold">Daily</p><ul className="divide-y divide-border text-sm">{(daily.data ?? []).map((d) => <li key={s(d.d)} className="flex justify-between py-1.5"><span>{formatDate(s(d.d))}</span><b>{formatMoney(Math.abs(n(d.profit)))}</b></li>)}</ul></Card>}
             </div>)
         : tab === 'items' ? <List rows={itemRows.filter((r) => match(r.item_name))} empty="No items in this period." render={(r) => ({ id: s(r.catalog_item_id), title: s(r.item_name), sub: `${n(r.total_qty)} ${s(r.unit)} · ${n(r.purchase_count)} bills`, amount: n(r.total_purchase), to: `/reports/item/${s(r.catalog_item_id)}` })} nav={nav} />
         : tab === 'suppliers' ? <List rows={supRows.filter((r) => match(r.supplier_name))} empty="No suppliers in this period." render={(r) => ({ id: s(r.supplier_id), title: s(r.supplier_name), sub: `${n(r.deals)} bills · qty ${n(r.total_qty)}`, amount: n(r.total_purchase), to: `/supplier/${s(r.supplier_id)}/ledger` })} nav={nav} />

@@ -6,6 +6,7 @@ import { useEffect, useRef } from 'react'
 import { useLocation } from 'react-router'
 import { api, bizPath } from '@/api/client'
 import { useBusinessId } from '@/auth/session'
+import { feedback } from '@/lib/feedback'
 import { toast } from '@/ui'
 
 export type LiveAlerts = {
@@ -50,6 +51,7 @@ export function useAlertWatcher() {
     if (document.visibilityState === 'hidden' && 'Notification' in window && Notification.permission === 'granted') {
       void navigator.serviceWorker?.ready.then((r) => r.showNotification('Harisree alert', { body: msg, icon: '/logo.webp', tag: 'hx-live-alert', data: { url: '/assistant' } }))
     } else if (here.current !== '/assistant') {
+      feedback('alert')
       toast.info(msg ?? 'New alert')
     }
   }, [data])

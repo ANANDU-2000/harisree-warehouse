@@ -68,5 +68,71 @@ test('public item page opens without sign-in from the label token', async ({ pag
   const item = await call<{ public_token: string }>(`/v1/businesses/${s.businessId}/catalog-items/${ref.itemId}`, { token: s.owner.access })
   await page.goto(`/scan/${item.public_token}`)
   await expect(page.getByTestId('public-item-page')).toContainText(`PUBX ${tag}`)
-  await expect(page.getByText('Read-only')).toBeVisible()
+  await expect(page.getByTestId('public-in-hand')).toContainText('0')
+  await expect(page.getByTestId('public-item-page')).not.toContainText(/PUSUP|₹|QA Staff/)
+})
+
+const stocked = async (name: string, qty: string) => {
+  const tag = Math.random().toString(36).slice(2, 6).toUpperCase()
+  const ref = await createSupplierAndItem(s, `SUP ${tag}`, `${name} ${tag}`)
+  const b = `/v1/businesses/${s.businessId}`
+  await call(`${b}/stock/${ref.itemId}`, { method: 'PATCH', token: s.owner.access, body: JSON.stringify({ new_qty: qty, adjustment_type: 'correction', reason: 'start' }) })
+  const item = await call<{ public_token: string; item_code: string }>(`${b}/catalog-items/${ref.itemId}`, { token: s.owner.access })
+  const now = () => call<{ in_hand: string; current_stock: string }>(`${b}/stock/${ref.itemId}`, { token: s.owner.access }).then((d) => [Number(d.current_stock), Number(d.in_hand)])
+  return { ...ref, ...item, now }
+}
+
+test('staff scan a new web label, count on the card, and a USB scan opens the next item instead of saving a count', async ({ page }, info) => {
+  const a = await stocked('RICE A', '50'); const b = await stocked('RICE B', '20')
+  await auth(page, s.staff.refresh)
+  await page.goto('/staff/scan')
+  await page.getByLabel('Barcode or item code').fill(`https://dc.example.ts.net/item/${a.public_token}`)
+  await page.getByRole('button', { name: 'Look up' }).click()
+  const card = page.getByTestId('scan-result')
+  await expect(card).toContainText(a.itemName)
+  await expect(page.getByTestId('card-system')).toContainText('50')
+  await expect(card.getByRole('button', { name: /Edit System/ })).toHaveCount(0)
+  await expect(card).not.toContainText(/₹|SUP /)
+  await expect(page.getByLabel(/Physical stock now/)).toBeFocused()
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${info.project.name}-scan-staff.png` })
+  // A scanner types the next code into the focused count field and presses Enter.
+  await page.keyboard.type(b.item_code); await page.keyboard.press('Enter')
+  await expect(card).toContainText(b.itemName)
+  await expect(page.getByTestId('card-system')).toContainText('20')
+  expect(await a.now()).toEqual([50, 50])
+  await page.getByLabel(/Physical stock now/).fill('17')
+  await expect(page.getByTestId('card-gap')).toContainText('3 BAG sold or missing')
+  await page.getByRole('button', { name: 'Save physical stock' }).click()
+  await expect(card).toBeHidden()
+  await expect.poll(b.now).toEqual([20, 17])
+  // Scanning it again shows the new number, not the old one.
+  await page.getByTestId('scan-recent').getByRole('button').first().click()
+  await expect(page.getByTestId('card-in-hand')).toContainText('17')
+})
+
+test('owner scan card edits System and prints; a stranger sees only stock, and staff sign-in returns to the item', async ({ page, browser }, info) => {
+  const a = await stocked('RICE C', '30')
+  const guest = await (await browser.newContext()).newPage()
+  await guest.goto(`/item/${a.public_token}`)
+  await expect(guest.getByTestId('public-in-hand')).toContainText('30')
+  if (process.env.SHOTS) await guest.screenshot({ path: `${process.env.SHOTS}/${info.project.name}-public.png` })
+  await guest.getByRole('button', { name: 'Staff sign in to count' }).click()
+  await guest.getByLabel(/email/i).first().fill(s.staff.email)
+  await guest.getByLabel('Password', { exact: true }).fill(s.staff.password)
+  await guest.getByRole('button', { name: /^(sign|log) in$/i }).click()
+  await expect(guest.getByTestId('scan-result')).toContainText(a.itemName)
+  await guest.context().close()
+
+  const fresh = await call<{ refresh_token: string }>('/v1/auth/login', { method: 'POST', body: JSON.stringify({ email: s.owner.email, password: s.owner.password }) })
+  await auth(page, fresh.refresh_token)
+  await page.goto(`/item/${a.public_token}`)
+  await expect(page.getByTestId('scan-result')).toContainText(a.itemName)
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${info.project.name}-scan-owner.png` })
+  await page.getByRole('button', { name: 'Edit System stock' }).click()
+  await page.getByRole('textbox', { name: 'System stock' }).fill('33')
+  await page.getByRole('button', { name: 'Save System stock' }).click()
+  await expect.poll(a.now).toEqual([33, 33])
+  await page.getByRole('button', { name: 'Print label' }).click()
+  await expect(page.getByTestId('label-link-note')).toBeVisible()
+  if (process.env.SHOTS) { await expect(page.getByAltText('QR code')).toBeVisible(); await page.screenshot({ path: `${process.env.SHOTS}/${info.project.name}-label.png` }) }
 })

@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test'
 import { expect, test } from './fixtures'
 import { call, createPurchase, createSupplierAndItem, seed, type Seeded } from './seed'
 
-type Row = { id: string; name: string; current_stock: string; physical_stock_qty: string | null; stock_status: string }
+type Row = { id: string; name: string; current_stock: string; in_hand: string; physical_stock_qty: string | null; stock_status: string }
 let s: Seeded
 let rice: string
 let atta: string
@@ -54,15 +54,14 @@ test('list rows, counts, paging and cells match the live stock API', async ({ pa
   await page.getByLabel('Search stock').fill(tag.toLowerCase())
   await expect(page.getByTestId('stock-row')).toHaveCount(2)
   const row = page.getByTestId('stock-row').filter({ hasText: rice })
-  const wideView = (page.viewportSize()?.width ?? 0) >= 1024
-  // System and Plan columns show on every width; Counted/Diff are columns on desktop and sit under the name on phone.
+  // System, Physical, Difference and Order show on every width.
+  await expect(row.getByTestId('stock-cell-hand')).toContainText(fmt(r.in_hand)!)
   await expect(row.getByTestId('stock-cell-system')).toHaveText(fmt(r.current_stock)!)
+  await expect(row.getByTestId('stock-cell-diff')).toContainText(String(Math.abs(Number(r.current_stock) - Number(r.in_hand))))
   await expect(row.getByTestId('stock-cell-plan')).toBeVisible()
-  if (wideView) await expect(row.getByTestId('stock-cell-counted')).toContainText(fmt(r.physical_stock_qty) ?? 'Not')
-  else await expect(row).toContainText(r.physical_stock_qty == null ? 'Not counted' : `Counted ${fmt(r.physical_stock_qty)}`)
+  await expect(row).toContainText('Checked')
   const attaRow = page.getByTestId('stock-row').filter({ hasText: atta })
-  if (wideView) await expect(attaRow.getByTestId('stock-cell-counted')).toContainText('Not')
-  else await expect(attaRow).toContainText('Not counted')
+  await expect(attaRow.getByTestId('stock-cell-hand')).toHaveText('—') // nobody has checked it: no made-up number
 })
 
 test('search, unit filter, clear filters and status chip', async ({ page }) => {
@@ -76,7 +75,7 @@ test('search, unit filter, clear filters and status chip', async ({ page }) => {
   await page.getByRole('button', { name: 'Filters', exact: true }).click()
   const sheet = page.getByTestId('stock-filter-sheet')
   await sheet.getByRole('button', { name: 'KG', exact: true }).click()
-  await sheet.getByRole('button', { name: 'Apply' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Apply' }).click()
   await expect(page.getByTestId('stock-empty')).toContainText('No items match filters')
   await expect(page.getByRole('button', { name: 'Filters', exact: true })).toContainText('1')
   await page.getByTestId('stock-empty').getByRole('button', { name: 'Clear filters' }).click()
@@ -89,30 +88,27 @@ test('search, unit filter, clear filters and status chip', async ({ page }) => {
   await expect(page.getByTestId('stock-row')).toHaveCount(Math.min(50, outApi.total))
 })
 
-test('row tap opens actions (phone/tablet) or the detail pane (desktop); activity tab shows the feed', async ({ page }) => {
+test('row tap opens the item card, ready to count; activity tab shows the feed', async ({ page }) => {
   await open(page)
   await page.getByLabel('Search stock').fill(tag.toLowerCase())
   await expect(page.getByTestId('stock-row')).toHaveCount(2)
-  await page.getByTestId('stock-row').filter({ hasText: rice }).click()
+  await page.getByTestId('stock-row').filter({ hasText: rice }).getByTestId('stock-row-name').click()
+  const card = page.getByTestId('item-stock-card')
+  await expect(card).toHaveCount(1)
+  await expect(card.getByLabel(/Physical stock now/)).toBeVisible()
+  for (const l of ['Edit System stock', 'Edit Reorder level', /^(New purchase|Order \d+ BAG)$/, 'Item details']) await expect(card.getByRole('button', { name: l })).toBeVisible()
   if ((page.viewportSize()?.width ?? 0) >= 1024) {
-    const pane = page.getByTestId('stock-detail-pane')
-    await expect(pane.getByRole('heading', { name: rice })).toBeVisible()
-    await expect(pane.getByRole('button', { name: 'Verify physical' })).toBeVisible()
-    await expect(pane.getByTestId('stock-pane-activity')).toBeVisible()
+    await expect(page.getByTestId('stock-detail-pane').getByRole('heading', { name: rice })).toBeVisible()
+    await expect(page.getByTestId('stock-pane-activity')).toBeVisible()
   } else {
-    const sheet = page.getByTestId('stock-row-actions')
-    await expect(sheet).toContainText(rice)
-    await expect(sheet.getByTestId('stock-metric-strip')).toContainText('Physical')
-    for (const l of ['Update physical stock', 'Update system stock', 'Add purchase quantity', 'View item activity']) {
-      await expect(sheet.getByRole('button', { name: l })).toBeVisible()
-    }
+    await expect(page.getByRole('dialog', { name: rice })).toBeVisible()
     await page.keyboard.press('Escape')
   }
   await page.getByRole('button', { name: 'More', exact: true }).first().click()
   await page.getByRole('menuitem', { name: 'Stock movement' }).click()
   await expect(page.getByRole('heading', { name: 'Stock activity' })).toBeVisible()
   const feed = page.getByTestId('stock-change-row')
-  await expect(feed.filter({ hasText: 'Purchase received' })).toHaveCount(1)
+  await expect(feed.filter({ hasText: 'Received' })).toHaveCount(1)
   await expect(feed.first()).toContainText(rice)
 })
 
@@ -126,42 +122,75 @@ test('owner exports stock CSV', async ({ page }) => {
   expect(file.suggestedFilename()).toBe('harisree_stock_export.csv')
 })
 
-test('owner saves a physical count and a system update (with undo) through the sheets', async ({ page }) => {
+test('count, System edit, reorder level and undo, all in place on one card', async ({ page }) => {
   await open(page)
   await page.getByLabel('Search stock').fill(atta.toLowerCase())
   await expect(page.getByTestId('stock-row')).toHaveCount(1)
   const find = async () => (await apiList(`&q=${encodeURIComponent(atta)}`)).items.find((x) => x.name === atta)!
+  const hand = async () => Number((await find()).in_hand)
+  const system = async () => Number((await find()).current_stock)
+  const card = page.getByTestId('item-stock-card')
   const wide = (page.viewportSize()?.width ?? 0) >= 1024
   await page.getByTestId('stock-row-name').click()
-  if (wide) await page.getByTestId('stock-detail-pane').getByRole('button', { name: 'Verify physical' }).click()
-  else await page.getByTestId('stock-row-actions').getByRole('button', { name: 'Update physical stock' }).click()
-  const sheet = page.getByTestId('stock-update-sheet')
-  await expect(sheet).toContainText('Floor remaining (Physical)')
-  await expect(sheet.getByRole('button', { name: 'SAVE SYSTEM STOCK' })).toHaveCount(0)
-  await sheet.getByLabel('Floor remaining (Physical)').fill('')
-  await expect(sheet.getByRole('button', { name: 'SAVE PHYSICAL COUNT' })).toBeDisabled()
-  await sheet.getByLabel('Floor remaining (Physical)').fill('7')
-  await expect(page.getByTestId('stock-update-diff')).toContainText('entered 7')
-  await sheet.getByRole('button', { name: 'SAVE PHYSICAL COUNT' }).click()
-  await expect.poll(async () => (await find()).physical_stock_qty && Number((await find()).physical_stock_qty)).toBe(7)
-  await expect(page.getByText('Physical saved — system ledger unchanged')).toBeVisible()
-  const sysBefore = Number((await find()).current_stock)
-
-  // system update + undo
-  await page.getByTestId('stock-row-name').click()
-  if (wide) await page.getByTestId('stock-detail-pane').getByRole('button', { name: 'More' }).click()
-  if (wide) await page.getByRole('menuitem', { name: 'Update system stock' }).click()
-  else await page.getByTestId('stock-row-actions').getByRole('button', { name: 'Update system stock' }).click()
-  await expect(sheet).toContainText('Entered system quantity')
-  await sheet.getByLabel('Entered system quantity').fill('25')
-  await sheet.getByRole('button', { name: 'Damage' }).click()
-  await sheet.getByRole('button', { name: 'SAVE SYSTEM STOCK' }).click()
-  await expect.poll(async () => Number((await find()).current_stock)).toBe(25)
-  await expect(page.getByText(`System stock updated — ${atta}`)).toBeVisible()
+  await card.getByLabel(/Physical stock now/).fill('')
+  await expect(card.getByRole('button', { name: 'Save physical stock' })).toBeDisabled()
+  await card.getByLabel(/Physical stock now/).fill('7')
+  await expect(card.getByTestId('card-gap')).toHaveText('7 BAG extra')
+  await card.getByRole('button', { name: 'Save physical stock' }).click()
+  await expect.poll(hand).toBe(7)
+  expect(await system()).toBe(0) // a count never changes System
   await page.getByRole('button', { name: 'Undo' }).click()
-  await expect.poll(async () => Number((await find()).current_stock)).toBe(sysBefore)
-  const audits = await call<{ adjustment_type: string; reason: string | null }[]>(`/v1/businesses/${s.businessId}/stock/audit/recent?limit=250`, { token: s.owner.access })
-  expect(audits.some((a) => a.reason?.startsWith('Damage'))).toBe(true)
+  await expect(page.getByText('Count undone')).toBeVisible()
+  await expect.poll(hand).toBe(0)
+
+  if (!wide) await page.getByTestId('stock-row-name').click()
+  await card.getByRole('button', { name: 'Edit System stock' }).click()
+  await card.getByLabel('System stock', { exact: true }).fill('25')
+  await card.getByRole('button', { name: 'Save System stock' }).click()
+  await expect.poll(system).toBe(25)
+  await expect(card.getByTestId('card-system')).toContainText('25')
+  await expect(card.getByTestId('card-in-hand')).toHaveText('—') // still not checked on the shelf
+  await card.getByRole('button', { name: 'Edit Reorder level' }).click()
+  await card.getByLabel('Reorder level', { exact: true }).fill('30')
+  await card.getByRole('button', { name: 'Save Reorder level' }).click()
+  await expect(card.getByTestId('card-reorder')).toContainText('30')
+  await expect(card.getByTestId('item-status-chip')).toHaveText('Low')
+  await card.getByLabel(/Physical stock now/).fill('22')
+  await expect(card.getByTestId('card-gap')).toHaveText('3 BAG sold or missing')
+  await card.getByRole('button', { name: 'Save physical stock' }).click()
+  await expect.poll(hand).toBe(22)
+  expect(await system()).toBe(25)
+  await expect(page.getByTestId('stock-cell-hand')).toContainText('22')
+  await expect(page.getByTestId('stock-cell-diff')).toContainText('3')
+})
+
+test('ten or more items fit on one screen', async ({ page }) => {
+  await open(page)
+  await expect(page.getByTestId('stock-row').nth(10)).toBeAttached()
+  const bottom = (page.viewportSize()?.height ?? 0) - ((page.viewportSize()?.width ?? 0) < 600 ? 56 : 0)
+  const seen = await page.getByTestId('stock-row').evaluateAll((rows, y) => rows.filter((r) => r.getBoundingClientRect().bottom <= y).length, bottom)
+  expect(seen).toBeGreaterThanOrEqual(10)
+})
+
+test('the pencil on a number opens that number ready to type, and hovering a row shows its details', async ({ page }) => {
+  await open(page)
+  await page.getByLabel('Search stock').fill(atta.toLowerCase())
+  await expect(page.getByTestId('stock-row')).toHaveCount(1)
+  const card = page.getByTestId('item-stock-card')
+  if ((page.viewportSize()?.width ?? 0) >= 600) {
+    await page.getByTestId('stock-row-name').hover()
+    await expect(page.getByTestId('stock-hover')).toContainText('Reorder level')
+  }
+  await page.getByRole('button', { name: `Change System stock of ${atta}` }).click()
+  await expect(card.getByLabel('System stock', { exact: true })).toBeFocused()
+  await expect(page.getByTestId('stock-hover')).toHaveCount(0)
+  if ((page.viewportSize()?.width ?? 0) < 1024) {
+    const sheet = page.getByRole('dialog', { name: atta })
+    await sheet.getByRole('button', { name: 'Close' }).click()
+    await expect(sheet).toBeHidden()
+  }
+  await page.getByRole('button', { name: `Change Physical stock of ${atta}` }).click()
+  await expect(card.getByLabel(/Physical stock now/)).toBeFocused()
 })
 
 test('a physical count saved offline is queued on the phone and syncs when the network returns', async ({ page, context }) => {
@@ -169,17 +198,14 @@ test('a physical count saved offline is queued on the phone and syncs when the n
   await page.getByLabel('Search stock').fill(rice.toLowerCase())
   await expect(page.getByTestId('stock-row')).toHaveCount(1)
   const find = async () => (await apiList(`&q=${encodeURIComponent(rice)}`)).items.find((x) => x.name === rice)!
-  const wide = (page.viewportSize()?.width ?? 0) >= 1024
   await page.getByTestId('stock-row-name').click()
-  if (wide) await page.getByTestId('stock-detail-pane').getByRole('button', { name: 'Verify physical' }).click()
-  else await page.getByTestId('stock-row-actions').getByRole('button', { name: 'Update physical stock' }).click()
-  const sheet = page.getByTestId('stock-update-sheet')
-  await sheet.getByLabel('Floor remaining (Physical)').fill('6')
+  const sheet = page.getByTestId('item-stock-card')
+  await sheet.getByLabel(/Physical stock now/).fill('6')
   await context.setOffline(true)
-  await sheet.getByRole('button', { name: 'SAVE PHYSICAL COUNT' }).click()
-  await expect(page.getByText('Count saved on this phone and will sync automatically.')).toBeVisible()
+  await sheet.getByRole('button', { name: 'Save physical stock' }).click()
+  await expect(page.getByText(/Count saved on this phone and will sync automatically/)).toBeVisible()
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('hx.countQueue') ?? '[]').length)).toBe(1)
   await context.setOffline(false)
-  await expect.poll(async () => Number((await find()).physical_stock_qty)).toBe(6)
+  await expect.poll(async () => Number((await find()).physical_stock_qty), { timeout: 20_000 }).toBe(6)
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('hx.countQueue') ?? '[]').length)).toBe(0)
 })

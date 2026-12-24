@@ -59,6 +59,7 @@ export function resolveRedirect(loc: string, ctx: AccessContext): string | null 
   const edit = loc.match(/^\/purchase\/edit\/([^/]+)$/)
   if (edit && !ctx.canPurchaseEdit) return `/purchase/detail/${edit[1]}`
   if (ctx.isStaff) {
+    if (loc.startsWith('/purchase/receive/')) return `/staff${loc.slice('/purchase'.length)}`
     if (isStaffAllowedRoute(loc)) return null
     if (isOwnerShellTab(loc)) {
       if (loc === '/stock') return '/staff/stock'
@@ -66,6 +67,8 @@ export function resolveRedirect(loc: string, ctx: AccessContext): string | null 
       return '/staff/home'
     }
     if (!pub) return staffRedirectForBlockedRoute(loc)
+  } else if (loc.startsWith('/staff/receive/')) {
+    return `/purchase${loc.slice('/staff'.length)}`
   } else if (loc.startsWith('/staff')) {
     return '/home'
   }

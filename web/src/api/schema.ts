@@ -895,6 +895,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/businesses/{business_id}/trade-purchases/{purchase_id}/receive-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Trade Purchase Receive Check */
+        get: operations["trade_purchase_receive_check_v1_businesses__business_id__trade_purchases__purchase_id__receive_check_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/businesses/{business_id}/trade-purchases/{purchase_id}/receive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Receive Trade Purchase
+         * @description Arrival, checked quantities and stock in one transaction: all of it is saved, or none of it.
+         */
+        post: operations["receive_trade_purchase_v1_businesses__business_id__trade_purchases__purchase_id__receive_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/businesses/{business_id}/trade-purchases/{purchase_id}/commit-stock": {
         parameters: {
             query?: never;
@@ -1378,6 +1415,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/businesses/{business_id}/reports/ai-report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ai Report
+         * @description Last complete day / week / month: figures from the database, wording by AI (template fallback).
+         *
+         *     Cached for 10 minutes per business and period so repeat opens never re-bill the model.
+         */
+        get: operations["ai_report_v1_businesses__business_id__reports_ai_report_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/businesses/{business_id}/report-views": {
         parameters: {
             query?: never;
@@ -1440,6 +1499,28 @@ export interface paths {
         };
         /** List Tools */
         get: operations["list_tools_v1_businesses__business_id__agent_tools_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/businesses/{business_id}/agent/alerts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Live Alerts
+         * @description What the chat shows as live alerts: items at or under reorder level right now, plus this user's
+         *     unread stock / payment / delivery alerts. Polled by the Assistant page; the low-stock part is cached
+         *     for a few seconds per business so many open chats cost one query.
+         */
+        get: operations["live_alerts_v1_businesses__business_id__agent_alerts_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1527,6 +1608,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/businesses/{business_id}/agent/purchase-card": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Purchase Card
+         * @description Build or re-check the purchase card from a draft (the AI's reading, or the screen's edits). Saves nothing.
+         */
+        post: operations["purchase_card_v1_businesses__business_id__agent_purchase_card_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/businesses/{business_id}/agent/purchase-card/save": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Purchase Card Save
+         * @description The user's Save tap: re-checks the card with the same rules, then saves it as one purchase.
+         */
+        post: operations["purchase_card_save_v1_businesses__business_id__agent_purchase_card_save_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/businesses/{business_id}/agent/purchase-card/repeat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Purchase Card Repeat
+         * @description The supplier's last purchase as a fresh card for today. No AI call.
+         */
+        post: operations["purchase_card_repeat_v1_businesses__business_id__agent_purchase_card_repeat_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/businesses/{business_id}/agent/pending": {
         parameters: {
             query?: never;
@@ -1576,6 +1717,45 @@ export interface paths {
         post?: never;
         /** Reject Pending */
         delete: operations["reject_pending_v1_businesses__business_id__agent_pending__pending_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/businesses/{business_id}/agent/chats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Chats */
+        get: operations["list_chats_v1_businesses__business_id__agent_chats_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/businesses/{business_id}/agent/chats/{chat_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Chat */
+        get: operations["get_chat_v1_businesses__business_id__agent_chats__chat_id__get"];
+        /**
+         * Save Chat
+         * @description Create or replace this chat. The id comes from the app; one that belongs to someone else is treated as not found.
+         */
+        put: operations["save_chat_v1_businesses__business_id__agent_chats__chat_id__put"];
+        post?: never;
+        /** Delete Chat */
+        delete: operations["delete_chat_v1_businesses__business_id__agent_chats__chat_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2184,6 +2364,23 @@ export interface paths {
         get: operations["category_items_v1_businesses__business_id__contacts_category_items_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/businesses/{business_id}/media/ocr": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ocr Image */
+        post: operations["ocr_image_v1_businesses__business_id__media_ocr_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2824,6 +3021,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/businesses/{business_id}/stock/physical-counts/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Physical Counts Summary
+         * @description What the shelf counts say for a period (default today): opening + received - sold + extra + other = closing.
+         *
+         *     Quantities only, no money, so staff may read it.
+         */
+        get: operations["physical_counts_summary_v1_businesses__business_id__stock_physical_counts_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/businesses/{business_id}/stock/physical-counts/recent": {
         parameters: {
             query?: never;
@@ -3211,6 +3430,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/businesses/{business_id}/stock/{item_id}/physical-count/{count_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Undo Physical Stock Count
+         * @description Undo your own count within 15 minutes (the same window as undo-last).
+         */
+        delete: operations["undo_physical_stock_count_v1_businesses__business_id__stock__item_id__physical_count__count_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/businesses/{business_id}/stock/{item_id}/physical-update": {
         parameters: {
             query?: never;
@@ -3449,6 +3688,130 @@ export interface paths {
         get: operations["operational_reports_summary_v1_businesses__business_id__operations_reports_summary_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/push/public-key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Public Key
+         * @description VAPID public key for the browser; null when Web Push is not configured on this server.
+         */
+        get: operations["public_key_v1_push_public_key_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/push/subscribe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Subscribe */
+        post: operations["subscribe_v1_push_subscribe_post"];
+        /** Unsubscribe */
+        delete: operations["unsubscribe_v1_push_subscribe_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/businesses/{business_id}/sales": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Sales */
+        get: operations["list_sales_v1_businesses__business_id__sales_get"];
+        put?: never;
+        /** Create Sale */
+        post: operations["create_sale_v1_businesses__business_id__sales_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/businesses/{business_id}/sales/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Summary */
+        get: operations["summary_v1_businesses__business_id__sales_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/businesses/{business_id}/sales/{sale_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Sale */
+        get: operations["get_sale_v1_businesses__business_id__sales__sale_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/businesses/{business_id}/sales/{sale_id}/payments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add Payment */
+        post: operations["add_payment_v1_businesses__business_id__sales__sale_id__payments_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/businesses/{business_id}/sales/{sale_id}/void": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Void */
+        post: operations["void_v1_businesses__business_id__sales__sale_id__void_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3777,6 +4140,10 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /** Public Token */
+            public_token?: string | null;
+            /** Public Url */
+            public_url?: string | null;
             /** Barcode */
             barcode?: string | null;
             /** Item Code */
@@ -3815,6 +4182,8 @@ export interface components {
             barcode?: string | null;
             /** Current Stock */
             current_stock: string;
+            /** In Hand */
+            in_hand: string;
             /** Reorder Level */
             reorder_level: string;
             /** Unit */
@@ -3860,6 +4229,11 @@ export interface components {
              * Format: binary
              */
             audio: string;
+            /**
+             * History
+             * @default
+             */
+            history: string;
         };
         /** BootstrapWorkspaceOut */
         BootstrapWorkspaceOut: {
@@ -4050,6 +4424,16 @@ export interface components {
             args?: {
                 [key: string]: unknown;
             };
+        };
+        /** CardIn */
+        CardIn: {
+            /**
+             * Allow Duplicate
+             * @default false
+             */
+            allow_duplicate: boolean;
+        } & {
+            [key: string]: unknown;
         };
         /** CatalogBatchCreate */
         CatalogBatchCreate: {
@@ -4554,10 +4938,34 @@ export interface components {
             /** Name */
             name?: string | null;
         };
+        /** ChatBody */
+        ChatBody: {
+            /**
+             * Title
+             * @default New chat
+             */
+            title: string;
+            /** Messages */
+            messages: {
+                [key: string]: unknown;
+            }[];
+        };
         /** ChatIn */
         ChatIn: {
             /** Message */
             message: string;
+            /** History */
+            history?: components["schemas"]["ChatTurn"][];
+        };
+        /** ChatTurn */
+        ChatTurn: {
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "user" | "assistant";
+            /** Content */
+            content: string;
         };
         /** ChecklistCompleteIn */
         ChecklistCompleteIn: {
@@ -4960,6 +5368,8 @@ export interface components {
             last_trade_purchase_id?: string | null;
             /** Current Stock */
             current_stock: string;
+            /** In Hand */
+            in_hand: string;
             /** Reorder Level */
             reorder_level: string;
             /** Unit */
@@ -5242,6 +5652,77 @@ export interface components {
                 [key: string]: number;
             };
         };
+        /** OcrLineOut */
+        OcrLineOut: {
+            /** Item Name */
+            item_name: string;
+            /** Qty */
+            qty: number;
+            /** Unit */
+            unit: string;
+            /** Landing Cost */
+            landing_cost: number;
+        };
+        /** OcrRequest */
+        OcrRequest: {
+            /**
+             * Image Base64
+             * @description Base64 image data (optional when paste_text set)
+             * @default
+             */
+            image_base64: string;
+            /**
+             * Paste Text
+             * @description Optional pasted invoice lines for local extraction when OCR is unavailable
+             */
+            paste_text?: string | null;
+            /**
+             * Use Ai
+             * @description When true and AI enabled, run tiered LLM JSON extract on pasted text
+             * @default false
+             */
+            use_ai: boolean;
+        };
+        /** OcrResponse */
+        OcrResponse: {
+            /**
+             * Text
+             * @default
+             */
+            text: string;
+            /**
+             * Confidence
+             * @default 0
+             */
+            confidence: number;
+            /** Items */
+            items?: components["schemas"]["OcrLineOut"][];
+            /** Missing Fields */
+            missing_fields?: string[];
+            /**
+             * Requires User Confirmation
+             * @default true
+             */
+            requires_user_confirmation: boolean;
+            /**
+             * Auto Save Allowed
+             * @default false
+             */
+            auto_save_allowed: boolean;
+            /**
+             * Note
+             * @default OCR provider not configured. Set OCR_API_KEY and ENABLE_OCR.
+             */
+            note: string;
+            /** Ai Meta */
+            ai_meta?: {
+                [key: string]: unknown;
+            } | null;
+            /** Supplier Name */
+            supplier_name?: string | null;
+            /** Bill No */
+            bill_no?: string | null;
+        };
         /** OpeningStockIn */
         OpeningStockIn: {
             /** Qty */
@@ -5298,6 +5779,8 @@ export interface components {
             last_trade_purchase_id?: string | null;
             /** Current Stock */
             current_stock: string;
+            /** In Hand */
+            in_hand: string;
             /** Reorder Level */
             reorder_level: string;
             /** Unit */
@@ -5445,6 +5928,13 @@ export interface components {
             /** Last Updated By */
             last_updated_by?: string | null;
         };
+        /** PaymentIn */
+        PaymentIn: {
+            /** Amount */
+            amount: number | string;
+            /** Mode */
+            mode?: string | null;
+        };
         /** PendingDamageReportsCountOut */
         PendingDamageReportsCountOut: {
             /** Count */
@@ -5499,6 +5989,10 @@ export interface components {
             counted_qty: string;
             /** Difference Qty */
             difference_qty: string;
+            /** Expected Qty */
+            expected_qty?: string | null;
+            /** Gap Qty */
+            gap_qty?: string | null;
             /** Purchased Qty */
             purchased_qty?: string | null;
             /** Stock Unit */
@@ -5540,6 +6034,10 @@ export interface components {
             counted_qty: string;
             /** Difference Qty */
             difference_qty: string;
+            /** Expected Qty */
+            expected_qty?: string | null;
+            /** Gap Qty */
+            gap_qty?: string | null;
             /** Purchased Qty */
             purchased_qty?: string | null;
             /** Stock Unit */
@@ -5725,6 +6223,29 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        /** PushKeys */
+        PushKeys: {
+            /** P256Dh */
+            p256dh: string;
+            /** Auth */
+            auth: string;
+        };
+        /** PushSubscribeIn */
+        PushSubscribeIn: {
+            /**
+             * Business Id
+             * Format: uuid
+             */
+            business_id: string;
+            /** Endpoint */
+            endpoint: string;
+            keys: components["schemas"]["PushKeys"];
+        };
+        /** PushUnsubscribeIn */
+        PushUnsubscribeIn: {
+            /** Endpoint */
+            endpoint: string;
+        };
         /** QuickPurchaseIn */
         QuickPurchaseIn: {
             /** Qty */
@@ -5746,6 +6267,65 @@ export interface components {
             purchase_log: components["schemas"]["StaffPurchaseLogOut"];
             movement: components["schemas"]["StockMovementOut"];
             item: components["schemas"]["StockDetailOut"];
+        };
+        /** ReceiveCheckOut */
+        ReceiveCheckOut: {
+            /** Counts */
+            counts?: components["schemas"]["ReceiveCountOut"][];
+            /** Quick Adds */
+            quick_adds?: components["schemas"]["ReceiveQuickAddOut"][];
+        };
+        /** ReceiveCountOut */
+        ReceiveCountOut: {
+            /**
+             * Item Id
+             * Format: uuid
+             */
+            item_id: string;
+            /** Item Name */
+            item_name: string;
+            /** Counted Qty */
+            counted_qty: string;
+            /** Unit */
+            unit?: string | null;
+            /**
+             * Counted At
+             * Format: date-time
+             */
+            counted_at: string;
+            /** Counted By */
+            counted_by?: string | null;
+        };
+        /** ReceiveQuickAddOut */
+        ReceiveQuickAddOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Item Id
+             * Format: uuid
+             */
+            item_id: string;
+            /** Item Name */
+            item_name: string;
+            /** Qty */
+            qty: string;
+            /** Unit */
+            unit?: string | null;
+            /**
+             * Added At
+             * Format: date-time
+             */
+            added_at: string;
+            /** Added By */
+            added_by?: string | null;
+            /**
+             * Same Supplier
+             * @default true
+             */
+            same_supplier: boolean;
         };
         /** RecentPurchaseOut */
         RecentPurchaseOut: {
@@ -5811,6 +6391,8 @@ export interface components {
             item_code: string | null;
             /** Current Stock */
             current_stock: string;
+            /** In Hand */
+            in_hand: string;
             /** Reorder Level */
             reorder_level: string;
             /** Unit */
@@ -5845,6 +6427,13 @@ export interface components {
         ReorderListPatchIn: {
             /** Status */
             status: string;
+        };
+        /** RepeatIn */
+        RepeatIn: {
+            /** Supplier */
+            supplier?: string | null;
+            /** Supplier Id */
+            supplier_id?: string | null;
         };
         /** ReportViewIn */
         ReportViewIn: {
@@ -5898,6 +6487,47 @@ export interface components {
             payload: {
                 [key: string]: unknown;
             };
+        };
+        /** SaleCreateIn */
+        SaleCreateIn: {
+            /** Lines */
+            lines: components["schemas"]["SaleLineIn"][];
+            /** Customer Name */
+            customer_name?: string | null;
+            /** Customer Phone */
+            customer_phone?: string | null;
+            /**
+             * Discount
+             * @default 0
+             */
+            discount: number | string;
+            /**
+             * Paid Amount
+             * @default 0
+             */
+            paid_amount: number | string;
+            /** Payment Mode */
+            payment_mode?: string | null;
+            /** Sale Date */
+            sale_date?: string | null;
+            /** Notes */
+            notes?: string | null;
+            /** Idempotency Key */
+            idempotency_key?: string | null;
+        };
+        /** SaleLineIn */
+        SaleLineIn: {
+            /**
+             * Item Id
+             * Format: uuid
+             */
+            item_id: string;
+            /** Qty */
+            qty: number | string;
+            /** Rate */
+            rate?: number | string | null;
+            /** Tax Percent */
+            tax_percent?: number | string | null;
         };
         /** SalesCompareIn */
         SalesCompareIn: {
@@ -6344,6 +6974,8 @@ export interface components {
             last_trade_purchase_id?: string | null;
             /** Current Stock */
             current_stock: string;
+            /** In Hand */
+            in_hand: string;
             /** Reorder Level */
             reorder_level: string;
             /** Unit */
@@ -6444,6 +7076,10 @@ export interface components {
             total_pending_delivery_qty?: string | null;
             /** Public Token */
             public_token?: string | null;
+            /** Last Count Expected Qty */
+            last_count_expected_qty?: string | null;
+            /** Last Count Gap Qty */
+            last_count_gap_qty?: string | null;
             /** Recent Purchases */
             recent_purchases?: components["schemas"]["RecentPurchaseOut"][];
         };
@@ -6467,6 +7103,8 @@ export interface components {
             subcategory_name: string | null;
             /** Current Stock */
             current_stock: string;
+            /** In Hand */
+            in_hand: string;
             /** Reorder Level */
             reorder_level: string;
             /** Unit */
@@ -6604,6 +7242,8 @@ export interface components {
             last_trade_purchase_id?: string | null;
             /** Current Stock */
             current_stock: string;
+            /** In Hand */
+            in_hand: string;
             /** Reorder Level */
             reorder_level: string;
             /** Unit */
@@ -7466,6 +8106,11 @@ export interface components {
             item_name: string;
             /** Qty */
             qty: string;
+            /**
+             * Received Qty
+             * @description Quantity checked on receipt; null until someone checks.
+             */
+            received_qty?: string | null;
             /** Unit */
             unit: string;
             /** Unit Type */
@@ -7757,6 +8402,22 @@ export interface components {
             total_selling_subtotal?: string | null;
             /** Total Line Profit */
             total_line_profit?: string | null;
+        };
+        /**
+         * TradePurchaseReceiveIn
+         * @description One-tap receive. Lines left out are taken as received in full.
+         */
+        TradePurchaseReceiveIn: {
+            /** Lines */
+            lines?: components["schemas"]["TradePurchaseVerificationLineIn"][];
+            /** Notes */
+            notes?: string | null;
+            /** Truck Number */
+            truck_number?: string | null;
+            /** Counted Included */
+            counted_included?: string[];
+            /** Quick Add Ids */
+            quick_add_ids?: string[];
         };
         /**
          * TradePurchaseUpdateRequest
@@ -8154,6 +8815,11 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /** VoidIn */
+        VoidIn: {
+            /** Reason */
+            reason: string;
         };
         /** WarehouseAlertsSummaryOut */
         WarehouseAlertsSummaryOut: {
@@ -10035,6 +10701,74 @@ export interface operations {
             };
         };
     };
+    trade_purchase_receive_check_v1_businesses__business_id__trade_purchases__purchase_id__receive_check_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                business_id: string;
+                purchase_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReceiveCheckOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    receive_trade_purchase_v1_businesses__business_id__trade_purchases__purchase_id__receive_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                business_id: string;
+                purchase_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TradePurchaseReceiveIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TradePurchaseOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     commit_trade_purchase_delivery_v1_businesses__business_id__trade_purchases__purchase_id__commit_stock_post: {
         parameters: {
             query?: never;
@@ -11065,6 +11799,41 @@ export interface operations {
             };
         };
     };
+    ai_report_v1_businesses__business_id__reports_ai_report_get: {
+        parameters: {
+            query?: {
+                period?: string;
+            };
+            header?: never;
+            path: {
+                business_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_report_views_v1_businesses__business_id__report_views_get: {
         parameters: {
             query?: never;
@@ -11269,6 +12038,37 @@ export interface operations {
             };
         };
     };
+    live_alerts_v1_businesses__business_id__agent_alerts_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                business_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     call_tool_v1_businesses__business_id__agent_tools__name__call_post: {
         parameters: {
             query?: never;
@@ -11377,7 +12177,9 @@ export interface operations {
     };
     voice_v1_businesses__business_id__agent_voice_post: {
         parameters: {
-            query?: never;
+            query?: {
+                lang?: string;
+            };
             header?: never;
             path: {
                 business_id: string;
@@ -11387,6 +12189,111 @@ export interface operations {
         requestBody: {
             content: {
                 "multipart/form-data": components["schemas"]["Body_voice_v1_businesses__business_id__agent_voice_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    purchase_card_v1_businesses__business_id__agent_purchase_card_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                business_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CardIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    purchase_card_save_v1_businesses__business_id__agent_purchase_card_save_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                business_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CardIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    purchase_card_repeat_v1_businesses__business_id__agent_purchase_card_repeat_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                business_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RepeatIn"];
             };
         };
         responses: {
@@ -11480,6 +12387,135 @@ export interface operations {
             path: {
                 business_id: string;
                 pending_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_chats_v1_businesses__business_id__agent_chats_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                business_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_chat_v1_businesses__business_id__agent_chats__chat_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                business_id: string;
+                chat_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_chat_v1_businesses__business_id__agent_chats__chat_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                business_id: string;
+                chat_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChatBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_chat_v1_businesses__business_id__agent_chats__chat_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                business_id: string;
+                chat_id: string;
             };
             cookie?: never;
         };
@@ -13192,6 +14228,41 @@ export interface operations {
             };
         };
     };
+    ocr_image_v1_businesses__business_id__media_ocr_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                business_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OcrRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OcrResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     public_item_json_public_items__token__json_get: {
         parameters: {
             query?: never;
@@ -14532,6 +15603,40 @@ export interface operations {
             };
         };
     };
+    physical_counts_summary_v1_businesses__business_id__stock_physical_counts_summary_get: {
+        parameters: {
+            query?: {
+                from?: string | null;
+                to?: string | null;
+            };
+            header?: never;
+            path: {
+                business_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     physical_counts_recent_v1_businesses__business_id__stock_physical_counts_recent_get: {
         parameters: {
             query?: {
@@ -15363,6 +16468,37 @@ export interface operations {
             };
         };
     };
+    undo_physical_stock_count_v1_businesses__business_id__stock__item_id__physical_count__count_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                business_id: string;
+                item_id: string;
+                count_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     update_physical_stock_v1_businesses__business_id__stock__item_id__physical_update_post: {
         parameters: {
             query?: {
@@ -15845,6 +16981,300 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    public_key_v1_push_public_key_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string | null;
+                    };
+                };
+            };
+        };
+    };
+    subscribe_v1_push_subscribe_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PushSubscribeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    unsubscribe_v1_push_subscribe_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PushUnsubscribeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_sales_v1_businesses__business_id__sales_get: {
+        parameters: {
+            query?: {
+                date_from?: string | null;
+                date_to?: string | null;
+                q?: string | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                business_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_sale_v1_businesses__business_id__sales_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                business_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaleCreateIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    summary_v1_businesses__business_id__sales_summary_get: {
+        parameters: {
+            query: {
+                date_from: string;
+                date_to: string;
+            };
+            header?: never;
+            path: {
+                business_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_sale_v1_businesses__business_id__sales__sale_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                business_id: string;
+                sale_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_payment_v1_businesses__business_id__sales__sale_id__payments_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                business_id: string;
+                sale_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PaymentIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    void_v1_businesses__business_id__sales__sale_id__void_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                business_id: string;
+                sale_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VoidIn"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

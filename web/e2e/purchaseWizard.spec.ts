@@ -28,15 +28,15 @@ async function addLine(page: Page, item: string, bags: string, ratePerKg: string
     await page.getByRole('button', { name: 'Add item' }).click()
     await expect(sheet).toBeVisible({ timeout: 1500 })
   }).toPass({ timeout: 20_000 })
-  const box = sheet.getByPlaceholder('Search item (name, code, HSN)…')
+  const box = sheet.getByRole('combobox').first()
   await box.fill(item)
   await page.getByRole('option', { name: new RegExp(item) }).first().click()
   await expect(sheet.getByLabel('Kg per bag')).toHaveValue('50')
   await page.waitForTimeout(700) // last-defaults lookup (300ms debounce) settles
   await sheet.getByLabel('No. of bags').fill(bags)
-  await sheet.getByLabel('Purchase Rate (₹/kg)').fill(ratePerKg)
-  await expect(sheet.getByTestId('line-preview')).toContainText('Line total ₹')
-  await page.getByRole('button', { name: 'Save line' }).click()
+  await sheet.getByLabel('Purchase rate (₹/kg)').fill(ratePerKg)
+  await expect(page.getByTestId('line-preview')).toContainText('₹')
+  await page.getByRole('button', { name: 'Save item' }).click()
   await expect(page.getByTestId('wizard-line').filter({ hasText: item })).toBeVisible()
 }
 /** Phone walks Party → Items → Review; tablet/desktop save from the single page (with confirm). */
@@ -71,9 +71,9 @@ test('new purchase: supplier + bag line → server totals → saved sheet → de
   const savedSheet = page.getByTestId('purchase-saved-sheet')
   await expect(savedSheet).toContainText('Purchase saved')
   await expect(savedSheet).toContainText(supplier)
-  await expect(savedSheet).toContainText('1 line(s)')
-  await expect(savedSheet).toContainText('Has this shipment arrived at your warehouse?')
-  await savedSheet.getByRole('button', { name: 'View purchase' }).click()
+  await expect(savedSheet).toContainText('1 item')
+  await expect(savedSheet).toContainText('Have the goods arrived?')
+  await savedSheet.getByRole('button', { name: 'View bill' }).click()
   await expect(page).toHaveURL(/\/purchase\/detail\//)
   const id = page.url().split('/').pop()!
   const p = await getPurchase(s, id)
@@ -181,4 +181,43 @@ test('save without supplier is blocked', async ({ page }) => {
     await expect(page.getByRole('button', { name: 'Save', exact: true })).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Add item' })).toHaveCount(0)
   } else await expect(page.getByRole('dialog')).toHaveCount(0)
+})
+
+test('item entry is one full page: last price filled in the right unit, odd price is caught, nothing cut off', async ({ page }) => {
+  const supplier = uniq('Price Traders')
+  const ref = await createSupplierAndItem(s, supplier, `${uniq('RAVA')} 50KG`)
+  await createPurchase(s, ref, { qty: 4 }) // 50 kg bags at ₹55 per kg = ₹2,750 per bag
+  await openNew(page)
+  await pickSupplier(page, supplier)
+  if (isPhone()) await page.getByRole('button', { name: 'Continue →' }).click()
+  await expect(async () => {
+    await page.getByRole('button', { name: 'Add item' }).click()
+    await expect(page.getByTestId('item-entry-sheet')).toBeVisible({ timeout: 1500 })
+  }).toPass({ timeout: 20_000 })
+  const box = page.locator('dialog[open]').last()
+  const size = page.viewportSize()!
+  expect(await box.boundingBox()).toMatchObject({ x: 0, y: 0, width: size.width, height: size.height })
+  const item = page.getByTestId('item-entry-sheet').getByRole('combobox').first()
+  await expect(item).toBeFocused()
+  await item.fill(ref.itemName)
+  await page.getByRole('option', { name: new RegExp(ref.itemName) }).first().click()
+  await expect(page.getByLabel('Purchase rate (₹/kg)')).toHaveValue('55.00')
+  await expect(page.getByTestId('rate-equals')).toContainText('₹2,750.00 per bag')
+  await page.getByLabel('Purchase rate (₹/kg)').fill('2750')
+  await page.getByRole('button', { name: 'I typed the price for 1 bag' }).click()
+  await expect(page.getByLabel('Purchase rate (₹/bag)')).toHaveValue('2750')
+  await expect(page.getByTestId('price-odd')).toHaveCount(0)
+  await page.getByRole('button', { name: 'One more' }).click()
+  await expect(page.getByLabel('No. of bags')).toHaveValue('2')
+  await expect(page.getByTestId('line-preview')).toContainText('₹5,500.00')
+  const cut = await box.evaluate((d) => [...d.querySelectorAll('button')].filter((b) => { const q = b.getBoundingClientRect(); return q.width > 0 && (q.left < 0 || q.right > innerWidth + 1) }).map((b) => b.textContent))
+  expect(cut).toEqual([])
+  await page.getByRole('button', { name: 'Save item' }).click()
+  await saveFromWizard(page)
+  const saved = page.locator('dialog[open]').last()
+  for (const name of ['Not yet', 'Yes, receive']) {
+    const b = (await saved.getByRole('button', { name }).boundingBox())!
+    expect(b.x).toBeGreaterThanOrEqual(0)
+    expect(b.x + b.width).toBeLessThanOrEqual(size.width)
+  }
 })

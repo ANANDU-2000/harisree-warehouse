@@ -46,7 +46,7 @@ export function PeriodFilterRow({ sticky = true }: { sticky?: boolean }) {
   const [open, setOpen] = useState(false)
   return (
     <>
-      <div role="group" aria-label="Period" className={clsx('chip-row bg-bg py-1', sticky && 'sticky top-14 z-10 md:top-0')}>
+      <div role="group" aria-label="Period" className={clsx('chip-row py-1', sticky && 'sticky top-14 z-10 md:top-0')}>
         {HOME_PERIODS.map(([k, label]) => (
           <button key={k} type="button" aria-pressed={period === k} onClick={() => (k === 'custom' ? setOpen(true) : set(k))}
             className={clsx('min-h-9 rounded-full px-3.5 text-[13px] font-semibold active:scale-[0.96]', period === k ? 'bg-text text-white' : 'bg-surface2 text-text')}>
@@ -167,21 +167,15 @@ export function ActivityDetailRow({ item, onTap }: { item: HomeActivityItem; onT
   if (isPurchaseDelivery(item)) {
     const verifier = item.verifiedBy?.trim() ?? ''
     body = (
-      <div className="flex items-start gap-2">
-        <div className="min-w-0 basis-[34%]">
-          <p className="truncate font-extrabold text-text">{item.humanId?.trim() || item.title}</p>
-          <p className="text-sm text-muted">{dmy(item.at)}</p>
-          {entered && <p className="truncate text-sm text-body">{`Entered: ${entered}`}</p>}
-          {item.supplierName?.trim() && <p className="truncate text-sm text-body">{item.supplierName.trim()}</p>}
-        </div>
-        <div className="flex min-w-0 basis-[38%] flex-col items-center text-center">
-          <Truck className="size-[18px] text-success" />
-          <p className="line-clamp-3 text-sm font-bold text-text">{deliveryUnitsLabel(item.unitsLine, item.qtyChange)}</p>
-        </div>
-        <div className="flex min-w-0 basis-[28%] flex-col items-end text-right">
-          <p className="text-xs font-semibold text-muted">Verified by</p>
-          <p className={clsx('line-clamp-2 text-sm font-bold', verifier ? 'text-success' : 'text-body')}>{verifier || '—'}</p>
-          {showMoney && item.amountInr != null && item.amountInr > 0 && <p className="text-sm font-bold text-text">{homeInr(item.amountInr)}</p>}
+      <div className="flex items-start gap-3">
+        <span className="grid size-9 shrink-0 place-items-center rounded-full bg-success-bg text-success"><Truck className="size-[18px]" /></span>
+        <div className="min-w-0 flex-1">
+          <p className="flex items-baseline justify-between gap-3">
+            <b className="min-w-0 font-extrabold text-text">{item.supplierName?.trim() || item.title}</b>
+            {showMoney && item.amountInr != null && item.amountInr > 0 && <b className="shrink-0 font-bold text-text">{homeInr(item.amountInr)}</b>}
+          </p>
+          <p className="text-sm text-body">{[item.humanId?.trim(), deliveryUnitsLabel(item.unitsLine, item.qtyChange), dmy(item.at)].filter(Boolean).join(' · ')}</p>
+          <p className="text-sm text-muted">{verifier ? `Received by ${verifier}` : entered ? `Entered by ${entered}` : ''}</p>
         </div>
       </div>
     )
@@ -210,10 +204,3 @@ export function ActivityDetailRow({ item, onTap }: { item: HomeActivityItem; onT
   )
 }
 
-export function ActivityTableHeader() {
-  return (
-    <div className="flex gap-2 bg-surface2 px-3 py-2 text-xs font-bold tracking-wide text-muted uppercase">
-      <span className="basis-[34%]">Bill · Entered by</span><span className="basis-[38%] text-center">Qty · Bags · Tins</span><span className="basis-[28%] text-right">Verified by</span>
-    </div>
-  )
-}

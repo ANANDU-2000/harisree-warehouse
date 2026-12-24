@@ -59,7 +59,8 @@ async function refreshTokens(): Promise<RefreshResult> {
         headers: { 'Content-Type': 'application/json', ...APP_HEADERS },
         body: JSON.stringify({ refresh_token: refresh }),
       })
-      if (!res.ok) return res.status >= 500 ? 'network' : 'rejected'
+      // Only a clear "this sign-in is not valid" ends the session; a busy or restarting server must not.
+      if (!res.ok) return res.status >= 500 || res.status === 429 || res.status === 408 ? 'network' : 'rejected'
       const data = (await res.json()) as { access_token: string; refresh_token: string }
       tokenStore.set(data.access_token, data.refresh_token)
       return 'ok'

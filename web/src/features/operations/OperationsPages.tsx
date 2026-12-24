@@ -88,7 +88,7 @@ export function UsagePage() {
       {usage.isLoading ? <SkeletonList rows={6} /> : usage.isError ? <ErrorState message="Unable to load data" onRetry={() => void usage.refetch()} />
         : lines.length === 0 ? <EmptyState title="Nothing to log today" message="All items are up to date — no usage lines pending." action={<Button onClick={() => nav('/stock')}>Open stock</Button>} />
         : <>
-          {Number(usage.data?.missing_count ?? 0) > 0 && <p className="mb-3 rounded-xl bg-warning-bg px-4 py-3 text-sm font-semibold">{s(usage.data?.missing_count)} items still need usage logged</p>}
+          {Number(usage.data?.missing_count ?? 0) > 0 && <p className="mb-3 rounded-xl border border-border-strong bg-white text-text px-4 py-3 text-sm font-semibold">{s(usage.data?.missing_count)} items still need usage logged</p>}
           <ListCard className="mb-3">{lines.map((l) => { const id = s(l.item_id); const unit = s(l.unit); return (
             <li key={id} data-testid="usage-line" className="flex min-h-16 items-center gap-3 px-4 py-2">
               <RowText wrap title={s(l.item_name)} sub={`Open ${formatStockQtyForUnit(unit, Number(l.opening_qty ?? 0))} · Bought ${formatStockQtyForUnit(unit, Number(l.purchased_qty ?? 0))} ${unit}`} />

@@ -1,24 +1,21 @@
 /**
  * Port of core/purchase/purchase_stock_commit_flow.dart + features/catalog/.../quick_catalog_unit_setup_sheet.dart.
- * Owner commit: preflight → POST commit-stock → on 400 UNIT_SETUP_REQUIRED open unit sheets / blocked dialog.
+ * When goods are received and an item has no stock unit, ask for the unit and carry on.
  */
-import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { create } from 'zustand'
 import { api, ApiError, bizPath } from '@/api/client'
-import { apiDetailString, friendlyApiError } from '@/lib/friendlyApiError'
-import { Button, confirm, Input, Sheet } from '@/ui'
+import { Button, Input, Sheet } from '@/ui'
 import { toast } from '@/ui/Toast'
 import {
   findPurchaseStockCommitIssues, issueDetail, issueHeadline, issuesFromUnitSetupItemNames, parseKgPerBagFromName,
   suggestCatalogUnitForIssue, type CommitIssue,
 } from './domain/stockCommitPreflight'
-import { deliveryOf, deliveryReadyForOwnerCommit, type TradePurchase } from './domain/tradePurchase'
-import { invalidatePurchases } from './queries'
+import type { TradePurchase } from './domain/tradePurchase'
 
 type Row = Record<string, unknown>
-const inFlight = new Set<string>()
 
 async function listCatalogItems(bid: string): Promise<Row[]> {
   const out: Row[] = []
@@ -53,20 +50,6 @@ async function hydrate(bid: string, p: TradePurchase, rows: Row[]): Promise<Row[
   return [...rows.filter((r) => !ids.has(String(r.id ?? ''))), ...fresh.values()]
 }
 
-async function loadIssues(qc: QueryClient, bid: string, p: TradePurchase) {
-  return findPurchaseStockCommitIssues(p, await hydrate(bid, p, await catalogRows(qc, bid)))
-}
-
-function issuesFrom400(qc: QueryClient, bid: string, p: TradePurchase, e: ApiError): CommitIssue[] {
-  const rows = qc.getQueryData<Row[]>(['catalog-items', bid, 'all']) ?? []
-  const d = e.detail as Row | undefined
-  if (d && typeof d === 'object' && d.code === 'UNIT_SETUP_REQUIRED' && Array.isArray(d.items_needing_setup) && d.items_needing_setup.length) {
-    const fromApi = issuesFromUnitSetupItemNames(p, d.items_needing_setup, rows)
-    if (fromApi.length) return fromApi
-  }
-  return findPurchaseStockCommitIssues(p, rows)
-}
-
 /* ---------- dialog host (imperative, like confirm()) ---------- */
 type DialogReq =
   | { kind: 'blocked'; purchase: TradePurchase; issues: CommitIssue[]; resolve: (a: 'close' | 'edit' | 'setup' | 'catalog') => void }
@@ -91,7 +74,7 @@ async function resolveUnitSetup(qc: QueryClient, bid: string, issues: CommitIssu
   return fixed
 }
 
-export interface CommitCtx { qc: QueryClient; bid: string; navigate: (to: string) => void; onPurchase?: (body: Row) => void }
+export interface CommitCtx { qc: QueryClient; bid: string; navigate: (to: string) => void }
 
 async function showBlocked(ctx: CommitCtx, p: TradePurchase, issues: CommitIssue[]) {
   if (!issues.length) return
@@ -104,105 +87,20 @@ async function showBlocked(ctx: CommitCtx, p: TradePurchase, issues: CommitIssue
   }
 }
 
-/** _applyCommitStockResponse message (detail) */
-function detailCommitMessage(p: TradePurchase, body: Row): string {
-  const ups = Array.isArray(body.stock_updates) ? (body.stock_updates as unknown[]) : null
-  const isRow = (r: unknown): r is Row => !!r && typeof r === 'object'
-  const applied = ups ? ups.filter((r) => isRow(r) && r.needs_unit_setup !== true).length : Number(body.stock_updates_count ?? 0)
-  const needsSetup = ups ? ups.filter((r) => isRow(r) && r.needs_unit_setup === true).length : 0
-  const n = applied > 0 ? applied : p.lines.length
-  let m = n === 1 ? 'Stock added to warehouse · 1 item' : `Stock added to warehouse · ${n} items`
-  if (needsSetup > 0) m = `${m} · ${needsSetup} item${needsSetup === 1 ? '' : 's'} need unit setup in catalog`
-  return m
-}
-
-async function performCommit(ctx: CommitCtx, p: TradePurchase, detail = false) {
-  const body = await api<Row>(bizPath(ctx.bid, `/trade-purchases/${p.id}/commit-stock`), { method: 'POST' })
-  if (detail) ctx.onPurchase?.(body)
-  await Promise.all([
-    invalidatePurchases(ctx.qc, ctx.bid),
-    ctx.qc.invalidateQueries({ queryKey: ['stock', ctx.bid] }),
-    ctx.qc.invalidateQueries({ queryKey: ['notifications', ctx.bid] }),
-  ])
-  toast.success(detail ? detailCommitMessage(p, body) : 'Stock added to warehouse')
-}
-
-async function retryAfter400(ctx: CommitCtx, p: TradePurchase, e: unknown, alwaysLoad: boolean) {
-  if (!(e instanceof ApiError) || e.status !== 400) return
-  let retry = issuesFrom400(ctx.qc, ctx.bid, p, e)
-  if (!retry.length) {
-    const detail = (apiDetailString(e) ?? '').toLowerCase()
-    if (alwaysLoad || detail.includes('no stock was added') || detail.includes('unit setup')) retry = await loadIssues(ctx.qc, ctx.bid, p)
-  }
-  if (!retry.length) return
-  const fixed = await resolveUnitSetup(ctx.qc, ctx.bid, retry)
-  if (!fixed) return showBlocked(ctx, p, retry)
-  const after = await loadIssues(ctx.qc, ctx.bid, p)
-  if (after.length) return showBlocked(ctx, p, after)
-  try { await performCommit(ctx, p, alwaysLoad) } catch (err) { toast.error(friendlyApiError(err)) }
-}
-
-/** commitPurchaseStockFromList */
-export async function commitPurchaseStockFromList(ctx: CommitCtx, p: TradePurchase) {
-  if (!deliveryReadyForOwnerCommit(deliveryOf(p)) || inFlight.has(p.id)) return
-  let issues = await loadIssues(ctx.qc, ctx.bid, p)
-  if (issues.length) {
-    toast.error('Unit setup needed before stock can be added.')
-    if (await resolveUnitSetup(ctx.qc, ctx.bid, issues)) issues = await loadIssues(ctx.qc, ctx.bid, p)
-    if (issues.length) return showBlocked(ctx, p, issues)
-  }
-  inFlight.add(p.id)
+/** Posts the receipt. When an item has no stock unit yet, asks for it and posts again. null = the person left without fixing it. */
+export async function receiveWithUnitSetup(ctx: CommitCtx, p: TradePurchase, post: () => Promise<Row>): Promise<Row | null> {
   try {
-    await performCommit(ctx, p)
+    return await post()
   } catch (e) {
-    toast.error(e instanceof ApiError ? friendlyApiError(e) : 'Could not commit to stock. Try again.')
-    await retryAfter400(ctx, p, e, false)
-  } finally {
-    inFlight.delete(p.id)
+    const d = e instanceof ApiError ? (e.detail as Row | undefined) : undefined
+    if (!(e instanceof ApiError) || e.status !== 400 || !d || typeof d !== 'object' || d.code !== 'UNIT_SETUP_REQUIRED') throw e
+    const rows = await hydrate(ctx.bid, p, await catalogRows(ctx.qc, ctx.bid))
+    const named = Array.isArray(d.items_needing_setup) ? issuesFromUnitSetupItemNames(p, d.items_needing_setup, rows) : []
+    const issues = named.length ? named : findPurchaseStockCommitIssues(p, rows)
+    if (!issues.length) throw e
+    if (!(await resolveUnitSetup(ctx.qc, ctx.bid, issues))) { await showBlocked(ctx, p, issues); return null }
+    return await post()
   }
-}
-
-/** commitPurchaseStockAfterConfirm (purchase detail) */
-export async function commitPurchaseStockAfterConfirm(ctx: CommitCtx, p: TradePurchase) {
-  if (inFlight.has(p.id)) return
-  inFlight.add(p.id)
-  try {
-    await performCommit(ctx, p, true)
-  } catch (e) {
-    toast.error(e instanceof ApiError ? friendlyApiError(e) : 'Could not commit to stock. Try again.')
-    await retryAfter400(ctx, p, e, true)
-  } finally {
-    inFlight.delete(p.id)
-  }
-}
-
-/** catalogItemsListProvider — the detail page watches it for preflight. */
-export function useCatalogForCommit(bid: string) {
-  return useQuery({ queryKey: ['catalog-items', bid, 'all'], queryFn: () => listCatalogItems(bid), enabled: !!bid, staleTime: 60_000 })
-}
-
-/** _stockCommitSetupBanner tap: unit sheets, else the blocked dialog. */
-export async function resolveOrShowBlocked(ctx: CommitCtx, p: TradePurchase, issues: CommitIssue[]) {
-  if (await resolveUnitSetup(ctx.qc, ctx.bid, issues)) return
-  await showBlocked(ctx, p, issues)
-}
-
-/** PurchaseDetailBody._commitStock: preflight → confirm → commit. */
-export async function commitPurchaseStockFromDetail(ctx: CommitCtx, p: TradePurchase) {
-  if (inFlight.has(p.id)) return
-  let issues = await loadIssues(ctx.qc, ctx.bid, p)
-  if (issues.length) {
-    const fixed = await resolveUnitSetup(ctx.qc, ctx.bid, issues)
-    if (fixed) issues = await loadIssues(ctx.qc, ctx.bid, p)
-    if (issues.length) return showBlocked(ctx, p, issues)
-  }
-  const ok = await confirm({
-    title: 'Commit stock to warehouse?',
-    message: `This will add stock for ${p.lines.length} line(s) from ${p.humanId}. This cannot be undone without reverting delivery.`,
-    confirmLabel: 'Commit stock',
-  })
-  if (!ok) return
-  await commitPurchaseStockAfterConfirm(ctx, p)
 }
 
 export function useCommitCtx(bid: string): CommitCtx {
@@ -248,7 +146,7 @@ function UnitSetupSheet({ req, done }: { req: Extract<DialogReq, { kind: 'unit' 
     }
   }
   return (
-    <Sheet open onClose={() => !saving && done(false)} title="Set stock unit"
+    <Sheet open onClose={() => !saving && done(false)} title="Set stock unit" size="full"
       footer={
         <div className="flex flex-col gap-2">
           <Button block loading={saving} onClick={() => void save()}>Save &amp; continue</Button>
@@ -285,11 +183,11 @@ function BlockedDialog({ req, done }: { req: Extract<DialogReq, { kind: 'blocked
   const firstCatalogId = req.issues.map((i) => i.catalogItemId?.trim()).find(Boolean)
   const finish = (a: 'close' | 'edit' | 'setup' | 'catalog') => { ref.current?.close(); done(a) }
   return (
-    <dialog ref={ref} onCancel={() => finish('close')} aria-label="Set up units before commit" className="m-auto w-[min(480px,92vw)] rounded-lg bg-card p-0 backdrop:bg-black/40">
+    <dialog ref={ref} onCancel={() => finish('close')} aria-label="Set the stock unit first" className="m-auto w-[min(480px,92vw)] rounded-lg bg-card p-0 backdrop:bg-black/40">
       <div className="flex max-h-[80dvh] flex-col gap-3 p-5">
-        <h2 className="text-lg font-semibold">Set up units before commit</h2>
+        <h2 className="text-lg font-semibold">Set the stock unit first</h2>
         <div className="overflow-y-auto">
-          <p>Stock cannot be added until each line converts to the catalog stock unit.</p>
+          <p>These items need a stock unit before the goods can go into stock.</p>
           {req.issues.map((i) => (
             <div key={i.lineId} className="mt-3">
               <p className="font-extrabold">{issueHeadline(i)}</p>

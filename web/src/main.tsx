@@ -5,7 +5,7 @@ import { RouterProvider } from 'react-router'
 import { queryClient } from '@/app/queryClient'
 import { router } from '@/app/router'
 import { useSession } from '@/auth/session'
-import { flushCounts } from '@/features/stock/offlineCounts'
+import { flushCounts, readQueue } from '@/features/stock/offlineCounts'
 import { ConfirmHost, ToastHost } from '@/ui'
 import './styles.css'
 
@@ -13,10 +13,11 @@ const StockCommitHost = lazy(() => import('@/features/purchase/stockCommit').the
 
 void useSession.getState().restore()
 
-// Counts saved while offline replay on start-up and whenever the network returns.
+// Counts saved while offline replay on start-up, when the network returns, and every 15 s until they are through (weak Wi-Fi can fail the first try).
 const syncCounts = () => { void flushCounts().then((n) => { if (n > 0) void queryClient.invalidateQueries({ queryKey: ['stock'] }) }) }
 window.addEventListener('online', syncCounts)
 setTimeout(syncCounts, 3000)
+setInterval(() => { if (navigator.onLine && readQueue().length > 0) syncCounts() }, 15_000)
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

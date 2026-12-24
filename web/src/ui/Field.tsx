@@ -13,12 +13,14 @@ interface FieldShellProps {
 
 function FieldShell({ label, error, hint, required, id, children }: FieldShellProps) {
   return (
-    <div className="flex flex-col gap-1.5">
-      <label htmlFor={id} className="truncate px-0.5 text-[13px] font-bold text-text">
-        {label}
-        {required && <span className="text-error"> *</span>}
-      </label>
-      {children}
+    <div className="form-field flex min-w-0 flex-col gap-1.5">
+      <div className="fbox relative">
+        <label htmlFor={id}>
+          {label}
+          {required && <span className="text-error"> *</span>}
+        </label>
+        {children}
+      </div>
       {error ? (
         <p id={`${id}-err`} role="alert" className="flex items-start gap-1 px-0.5 text-sm font-medium text-error"><AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden />
           {error}
@@ -48,17 +50,17 @@ export const Input = forwardRef<HTMLInputElement, Common & InputHTMLAttributes<H
         required={required}
         aria-invalid={!!error || undefined}
         aria-describedby={error ? `${fid}-err` : undefined}
-        className={clsx(control(), suffix ? 'pr-14' : undefined, className)}
+        className={clsx(control(), suffix ? 'has-suffix' : undefined, className)}
         {...rest}
       />
   )
   return (
     <FieldShell label={label} error={error} hint={hint} required={required} id={fid}>
       {suffix ? (
-        <div className="relative">
+        <>
           {input}
           <div className="absolute inset-y-0 right-1 flex items-center">{suffix}</div>
-        </div>
+        </>
       ) : (
         input
       )}
@@ -69,7 +71,7 @@ export const Input = forwardRef<HTMLInputElement, Common & InputHTMLAttributes<H
 /** The one search box: magnifier, 16px text, clear button. `label` is its accessible name. */
 export function SearchField({ label, value, onChange, placeholder, className }: { label: string; value: string; onChange: (v: string) => void; placeholder?: string; className?: string }) {
   return (
-    <label className={clsx('flex h-12 min-w-0 flex-1 items-center gap-2 rounded-xl border-2 border-border bg-card px-3 focus-within:border-primary', className)}>
+    <label className={clsx('flex h-12 min-w-0 flex-1 items-center gap-2 rounded-xl border border-field-border bg-card px-3 focus-within:border-primary focus-within:shadow-[var(--shadow-field-focus)]', className)}>
       <Search className="size-5 shrink-0 text-muted" />
       <input aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder ?? label} autoComplete="off" className="min-w-0 flex-1 bg-transparent text-base text-text placeholder:text-muted outline-none" />
       {value && <button type="button" aria-label="Clear search" onClick={() => onChange('')} className="-mr-2 grid size-11 shrink-0 place-items-center"><X className="size-5 text-muted" /></button>}
@@ -105,7 +107,7 @@ export const Textarea = forwardRef<HTMLTextAreaElement, Common & TextareaHTMLAtt
   const fid = id ?? auto
   return (
     <FieldShell label={label} error={error} hint={hint} required={required} id={fid}>
-      <textarea ref={ref} id={fid} required={required} aria-invalid={!!error || undefined} className={clsx(control(), 'py-2', className)} {...rest} />
+      <textarea ref={ref} id={fid} required={required} aria-invalid={!!error || undefined} className={clsx(control(), className)} {...rest} />
     </FieldShell>
   )
 })

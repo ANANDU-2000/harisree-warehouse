@@ -1,19 +1,15 @@
 /** Port of low_stock_dashboard_page.dart + low_stock_category_tree/compact_item_row/item_detail_sheet (/stock/low-stock, /staff/low-stock). */
-import { QuickPurchaseHost } from '@/features/stock/QuickPurchase'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { clsx } from 'clsx'
 import { ChevronDown, ChevronUp } from '@/ui/icons'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { api, ApiError, bizPath } from '@/api/client'
 import { useBusinessId, useIsStaff } from '@/auth/session'
-import { ReorderSheet } from '@/features/item/ItemDetailPage'
 import { friendlyApiError } from '@/lib/friendlyApiError'
 import { Button, Card, Chip, EmptyState, ErrorState, PageHeader, SearchField, Sheet, SkeletonList, toast } from '@/ui'
 import { purchaseLink } from '@/features/purchase/links'
-import { formatStockQtyForUnit, formatStockQtyNumber, suggestOrderQty } from './stockList'
-import { useStockUpdateUi } from './stockUpdate'
-import { StockUpdateSheet } from './StockUpdateSheet'
+import { formatStockQtyForUnit, formatStockQtyNumber, inHandQty, suggestOrderQty } from './stockList'
+import { useItemCard } from './stockUpdate'
 
 type Obj = Record<string, unknown>
 export type LowTab = 'allLow' | 'outOfStock' | 'purchasedInPeriod' | 'pendingOrder' | 'pendingDelivery'
@@ -36,13 +32,13 @@ export function lowItemPendingDelivery(it: Obj): boolean {
 }
 export function lowItemNeedsAttention(it: Obj): boolean {
   const st = String(it.stock_status ?? '').toLowerCase()
-  const stock = num(it.current_stock), reorder = num(it.reorder_level)
+  const stock = inHandQty(it), reorder = num(it.reorder_level)
   if (lowItemPendingDelivery(it)) return true
   return st === 'low' || st === 'critical' || st === 'out' || stock <= 0 || (reorder > 0 && stock <= reorder)
 }
 export function lowMatchesTab(it: Obj, tab: LowTab): boolean {
   const st = String(it.stock_status ?? '').toLowerCase()
-  const stock = num(it.current_stock)
+  const stock = inHandQty(it)
   const pending = it.has_pending_order === true
   switch (tab) {
     case 'pendingOrder': return pending
@@ -73,14 +69,10 @@ export default function LowStockPage() {
   const [search, setSearch] = useState('')
   const [sub, setSub] = useState('')
   const [open, setOpen] = useState<Set<string>>(new Set())
-  const [detail, setDetail] = useState<Obj | null>(null)
   const [informed, setInformed] = useState<Set<string>>(new Set())
-  const [reorder, setReorder] = useState<Obj | null>(null)
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const [groupSheet, setGroupSheet] = useState(false)
-  const updateReq = useStockUpdateUi((s) => s.req)
-  const openUpdate = useStockUpdateUi((s) => s.open)
-  const closeUpdate = useStockUpdateUi((s) => s.close)
+  const openCard = useItemCard((s) => s.open)
 
   const [qs, setQs] = useState('')
   useEffect(() => { const t = setTimeout(() => setQs(search.trim()), 250); return () => clearTimeout(t) }, [search])
@@ -118,22 +110,20 @@ export default function LowStockPage() {
       refresh()
     } catch (e) { toast.error(e instanceof ApiError ? friendlyApiError(e) : 'Could not notify owner. Try again.') }
   }
-  const update = (it: Obj, mode: 'physical' | 'system') => { setDetail(null); openUpdate({ item: it, mode, skipInitialRefresh: true }) }
-  const receive = (it: Obj) => { const h = str(it.last_purchase_human_id); setDetail(null); nav(staff ? (h ? `/staff/receive/${h}` : '/staff/deliveries') : '/purchase') }
 
   return (
     <div data-testid="low-stock-page">
       <PageHeader title="Low stock" />
       <div className="mb-2 flex items-center gap-2">
-        <SearchField label="Search low stock" value={search} onChange={setSearch} placeholder="Search item, subcategory, supplier…" />
+        <SearchField label="Search low stock" value={search} onChange={setSearch} placeholder="Search" />
         {subs.length > 1 && (
-          <select aria-label="Subcategory" value={sub} onChange={(e) => setSub(e.target.value)} className="min-h-12 max-w-40 rounded-lg border border-border bg-card px-2">
-            <option value="">All subcategories</option>
+          <span className="relative w-32 shrink-0"><select aria-label="Subcategory" value={sub} onChange={(e) => setSub(e.target.value)} className="min-h-12 w-full appearance-none truncate rounded-xl border border-border bg-card pr-8 pl-3">
+            <option value="">All types</option>
             {subs.map((x) => <option key={x} value={x}>{x}</option>)}
-          </select>
+          </select><ChevronDown aria-hidden className="pointer-events-none absolute top-1/2 right-2.5 size-4 -translate-y-1/2 text-muted" /></span>
         )}
       </div>
-      <p className="mb-2 text-body">{counts.allLow} need attention · Period follows Home</p>
+      <p className="mb-2 text-body">{counts.allLow} need attention</p>
       <div className="chip-row mb-3" role="tablist">
         {LOW_TABS.map(([t, l]) => <Chip key={t} selected={tab === t} onClick={() => setTab(t)}>{l} ({counts[t]})</Chip>)}
       </div>
@@ -149,20 +139,19 @@ export default function LowStockPage() {
               </button>
               {expanded && items.map((it, i) => {
                 const id = str(it.id), unit = str(it.stock_unit) || str(it.unit) || 'bag'
-                const stock = num(it.current_stock)
+                const stock = inHandQty(it)
                 const out = stock <= 0 || String(it.stock_status ?? '').toLowerCase() === 'out'
                 const pd = lowItemPendingDelivery(it)
-                const label = out ? 'OUT' : pd ? 'DELIVERY' : 'LOW'
+                const label = out ? 'Out' : pd ? 'Coming' : 'Low'
                 const tone = out ? 'text-error' : 'text-warning'
                 return (
                   <div key={id || i} className="flex items-center gap-2 border-t border-border px-2 py-2" data-testid="low-row">
                     {!staff && <input type="checkbox" aria-label={`Select ${str(it.name)}`} className="size-5 shrink-0 accent-primary" checked={picked.has(id)} onChange={() => togglePick(id)} />}
-                    <button type="button" onClick={() => setDetail(it)} className="min-w-0 flex-1 text-left">
+                    <button type="button" onClick={() => openCard(it)} className="min-w-0 flex-1 text-left">
                       <span className="block font-semibold">{str(it.name) || 'Item'}</span>
-                      <span className="flex items-center gap-1.5 text-body">{formatStockQtyForUnit(unit, stock)} {unit}<span className={clsx('rounded px-1.5 font-extrabold', tone)}>{label}</span></span>
-                      {str(it.subcategory_name) && <span className="block text-body">{str(it.subcategory_name)}</span>}
+                      <span className="block text-sm text-body"><b className={tone}>{label}</b> · {formatStockQtyForUnit(unit, stock)} {unit} left{num(it.reorder_level) > 0 ? `, reorder\u00a0at\u00a0${formatStockQtyNumber(num(it.reorder_level))}` : ''}</span>
+                      {str(it.subcategory_name) && <span className="block text-sm text-muted">{str(it.subcategory_name)}</span>}
                     </button>
-                    <Button small onClick={() => update(it, 'physical')}>+ Stock</Button>
                     {staff ? <Button small variant="secondary" disabled={informed.has(id)} onClick={() => void notify(it)}>{informed.has(id) ? 'Sent' : 'Inform'}</Button>
                       : <Button small variant="secondary" onClick={() => nav(orderLink(it))}>Order</Button>}
                   </div>
@@ -172,26 +161,6 @@ export default function LowStockPage() {
           )
         })}
 
-      <Sheet open={!!detail} onClose={() => setDetail(null)} title={detail ? str(detail.name) || 'Item' : ''}>
-        {detail && (
-          <div className="flex flex-col gap-2" data-testid="low-detail">
-            <p className="font-bold text-primary">System stock · {formatStockQtyForUnit(str(detail.stock_unit) || str(detail.unit) || 'bag', num(detail.current_stock))}</p>
-            <p className="text-body">Reorder level · {formatStockQtyNumber(num(detail.reorder_level))}</p>
-            {str(detail.supplier_name) && <p className="text-body">Supplier: {str(detail.supplier_name)}</p>}
-            <Button onClick={() => update(detail, 'physical')}>Update physical stock</Button>
-            {!staff && <Button variant="secondary" onClick={() => update(detail, 'system')}>Update system stock</Button>}
-            {!staff && <Button variant="secondary" onClick={() => nav(orderLink(detail))}>Create purchase</Button>}
-            {staff && <Button variant="secondary" disabled={informed.has(str(detail.id))} onClick={() => void notify(detail)}>{informed.has(str(detail.id)) ? 'Owner informed' : 'Inform owner'}</Button>}
-            <div className="flex flex-wrap gap-2">
-              <Button small variant="ghost" onClick={() => { setReorder(detail); setDetail(null) }}>Set reorder level</Button>
-              {lowItemPendingDelivery(detail) && <Button small variant="ghost" onClick={() => receive(detail)}>Receive delivery</Button>}
-              <Button small variant="ghost" onClick={() => nav(`/catalog/item/${str(detail.id)}`)}>Item profile</Button>
-            </div>
-          </div>
-        )}
-      </Sheet>
-      {reorder && <ReorderSheet open bid={bid} itemId={str(reorder.id)} current={num(reorder.reorder_level)} onClose={() => setReorder(null)} onSaved={() => { setReorder(null); refresh() }} />}
-      <StockUpdateSheet req={updateReq} onClose={() => { closeUpdate(); refresh() }} />
       {!staff && picked.size > 0 && (
         <div className="sticky bottom-2 z-10 mt-3 flex items-center gap-2 rounded-xl border border-border bg-card p-2 shadow-lg" data-testid="low-select-bar">
           <span className="flex-1 font-extrabold">{picked.size} selected</span>
@@ -203,7 +172,6 @@ export default function LowStockPage() {
         <p className="mb-2 text-body">One purchase per supplier. Pick which to create now.</p>
         <div className="flex flex-col gap-2">{pickedGroups.map(([sup, its]) => <Button key={sup} variant="secondary" onClick={() => nav(purchaseLink(its.map((i) => str(i.id))))}>{sup} · {its.length} item{its.length > 1 ? 's' : ''}</Button>)}</div>
       </Sheet>
-      <QuickPurchaseHost />
     </div>
   )
 }

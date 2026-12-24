@@ -73,16 +73,17 @@ export function CategoryDetailPage() {
   const [q, setQ] = useState('')
   const cat = (cats.data ?? []).find((c) => s(c.id) === categoryId)
   const allTypes = typesForCategory(types.data ?? [], categoryId)
-  const ts = allTypes.filter((t) => !q.trim() || s(t.name).toLowerCase().includes(q.trim().toLowerCase()))
+  const needle = q.trim().toLowerCase()
+  const ts = allTypes.filter((t) => !needle || s(t.name).toLowerCase().includes(needle))
   const countFor = (typeId: string) => (items.data ?? []).filter((i) => s(i.type_id) === typeId).length
-  const catItems = (items.data ?? []).filter((i) => s(i.category_id) === categoryId).slice(0, 8)
+  const catItems = (items.data ?? []).filter((i) => s(i.category_id) === categoryId && (!needle || s(i.name).toLowerCase().includes(needle) || s(i.item_code).toLowerCase().includes(needle)))
   if (cats.isLoading || types.isLoading) return <SkeletonList rows={5} />
   if (cats.isError) return <ErrorState message="Could not load subcategories" onRetry={() => void cats.refetch()} />
   return (
     <div data-testid="category-detail-page" className="mx-auto max-w-3xl pb-8">
       <PageHeader title={s(cat?.name) || 'Category'} back={<BackBtn to="/catalog/taxonomy" />} actions={<HeaderAction label="Add subcategory" icon={<Plus className="size-5" />} onClick={() => nav(`/catalog/category/${categoryId}/new-subcategory`)} />} />
-      {(allTypes.length > 6 || q) && <SearchField className="mb-3" label="Filter types" value={q} onChange={setQ} placeholder="Search subcategories" />}
-      {ts.length === 0 ? <EmptyState title={q.trim() ? 'No matches' : 'No subcategories yet'} message={q.trim() ? 'Try another spelling or clear the filter.' : 'Add a subcategory (type) to organize items under this category.'} action={q.trim() ? <Button onClick={() => setQ('')}>Clear filter</Button> : undefined} />
+      <SearchField className="mb-3" label="Search this category" value={q} onChange={setQ} placeholder="Search" />
+      {ts.length === 0 && catItems.length > 0 ? null : ts.length === 0 ? <EmptyState title={q.trim() ? 'No matches' : 'No subcategories yet'} message={q.trim() ? 'Try another spelling or clear the filter.' : 'Add a subcategory (type) to organize items under this category.'} action={q.trim() ? <Button onClick={() => setQ('')}>Clear filter</Button> : undefined} />
         : <ListCard data-testid="category-types">{ts.map((t) => { const n = countFor(s(t.id)); return <li key={s(t.id)}><Link to={`/catalog/category/${categoryId}/type/${s(t.id)}`} className="flex min-h-14 items-center gap-2 px-4 py-2 hover:bg-surface2 active:bg-surface2"><RowText title={s(t.name)} sub={`${n} ${n === 1 ? 'item' : 'items'}`} /><ChevronRight className="size-4 shrink-0 text-muted" /></Link></li> })}</ListCard>}
       {catItems.length > 0 && <><SectionTitle>Items in this category</SectionTitle><ListCard>{catItems.map((i) => <li key={s(i.id)}><Link to={`/catalog/item/${s(i.id)}`} className="flex min-h-12 items-center gap-2 px-4 text-[15px] text-text hover:bg-surface2"><span className="min-w-0 flex-1 truncate">{s(i.name)}</span><ChevronRight className="size-4 shrink-0 text-muted" /></Link></li>)}</ListCard></>}
     </div>
@@ -102,7 +103,10 @@ export function TypeItemsPage() {
   const [moveCat, setMoveCat] = useState('')
   const [moveType, setMoveType] = useState('')
   const type = (types.data ?? []).find((t) => s(t.id) === typeId)
-  const rows = (items.data ?? []).filter((i) => s(i.type_id) === typeId)
+  const [q, setQ] = useState('')
+  const all = (items.data ?? []).filter((i) => s(i.type_id) === typeId)
+  const needle = q.trim().toLowerCase()
+  const rows = all.filter((i) => !needle || s(i.name).toLowerCase().includes(needle) || s(i.item_code).toLowerCase().includes(needle))
   const done = () => { invalidateCatalogTaxonomy(qc, bid); setSel([]); setSelecting(false) }
   const del = useMutation({ mutationFn: (ids: string[]) => Promise.all(ids.map((id) => api(bizPath(bid, `/catalog-items/${id}`), { method: 'DELETE' }))), onSuccess: () => { toast.success('Deleted'); done() }, onError: (e) => toast.error(friendlyApiError(e)) })
   const move = useMutation({ mutationFn: () => Promise.all(sel.map((id) => api(bizPath(bid, `/catalog-items/${id}`), { method: 'PATCH', body: { category_id: moveCat, type_id: moveType } }))), onSuccess: () => { toast.success('Items moved'); done() }, onError: (e) => toast.error(friendlyApiError(e)) })
@@ -111,10 +115,11 @@ export function TypeItemsPage() {
   return (
     <div data-testid="type-items-page" className="mx-auto max-w-3xl pb-8">
       <PageHeader title={s(type?.name) || 'Subcategory'} back={<BackBtn to={`/catalog/category/${categoryId}`} />} actions={<>
-        {rows.length > 0 && (selecting ? <Button small variant="ghost" className="px-3" onClick={() => { setSelecting(false); setSel([]) }}>Cancel</Button> : <Button small variant="ghost" className="px-3" aria-label="Select multiple" onClick={() => setSelecting(true)}>Select</Button>)}
+        {all.length > 0 && (selecting ? <Button small variant="ghost" className="px-3" onClick={() => { setSelecting(false); setSel([]) }}>Cancel</Button> : <Button small variant="ghost" className="px-3" aria-label="Select multiple" onClick={() => setSelecting(true)}>Select</Button>)}
         <HeaderAction label="Add item" icon={<Plus className="size-5" />} onClick={() => nav(`/catalog/category/${categoryId}/type/${typeId}/add-item`)} />
       </>} />
-      {items.isLoading ? <SkeletonList rows={6} /> : rows.length === 0 ? <EmptyState title="No items yet" message="Add an item to this subcategory." /> : (
+      {all.length > 0 && <SearchField className="mb-3" label="Search items" value={q} onChange={setQ} placeholder="Search" />}
+      {items.isLoading ? <SkeletonList rows={6} /> : rows.length === 0 ? <EmptyState title={needle ? 'No matches' : 'No items yet'} message={needle ? 'Try another name or code.' : 'Add an item to this subcategory.'} /> : (
         <ListCard data-testid="type-items">{rows.map((i) => { const id = s(i.id); const text = <RowText title={s(i.name)} sub={[s(i.item_code), s(i.default_unit)].filter(Boolean).join(' · ')} />; return (
           <li key={id} data-testid="type-item" className="flex items-center gap-1 pr-1">
             {selecting

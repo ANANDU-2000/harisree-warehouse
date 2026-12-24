@@ -8,7 +8,7 @@ import { useBusinessId } from '@/auth/session'
 import { Button, Card, Input, PageHeader, SearchField, Select, formatMoney, formatQty, toast } from '@/ui'
 import { PAYMENT_MODES, saleErrorText, type Sale } from './salesApi'
 
-interface StockRow { id: string; name: string; current_stock: string | number; unit: string | null }
+interface StockRow { id: string; name: string; current_stock: string | number; in_hand?: string | number; unit: string | null }
 interface Line { item_id: string; name: string; unit: string; stock: number; qty: string; rate: string }
 
 export default function SaleNewPage() {
@@ -31,7 +31,7 @@ export default function SaleNewPage() {
   })
   const add = (r: StockRow) => {
     setTerm('')
-    setLines((x) => (x.some((l) => l.item_id === r.id) ? x : [...x, { item_id: r.id, name: r.name, unit: r.unit ?? '', stock: Number(r.current_stock), qty: '1', rate: '' }]))
+    setLines((x) => (x.some((l) => l.item_id === r.id) ? x : [...x, { item_id: r.id, name: r.name, unit: r.unit ?? '', stock: Number(r.in_hand ?? r.current_stock), qty: '1', rate: '' }]))
   }
   const set = (i: number, patch: Partial<Line>) => setLines((x) => x.map((l, j) => (j === i ? { ...l, ...patch } : l)))
   const num = (v: string) => v.replace(/[^0-9.]/g, '')
@@ -73,7 +73,7 @@ export default function SaleNewPage() {
               <li key={r.id}>
                 <button type="button" onClick={() => add(r)} className="flex min-h-12 w-full items-center justify-between gap-2 px-3 text-left text-base hover:bg-surface2">
                   <span className="min-w-0 truncate">{r.name}</span>
-                  <span className="shrink-0 text-sm text-muted">{formatQty(r.current_stock)} {r.unit ?? ''}</span>
+                  <span className="shrink-0 text-sm text-muted">{formatQty(r.in_hand ?? r.current_stock)} {r.unit ?? ''}</span>
                 </button>
               </li>
             ))}
@@ -102,10 +102,10 @@ export default function SaleNewPage() {
         </div>
       )}
 
-      <Card className="space-y-3 p-3">
+      <Card className="grid gap-3 p-3 tablet:grid-cols-2">
         <Input label="Customer name (optional)" value={customer} onChange={(e) => setCustomer(e.target.value)} />
         <Input label="Phone (optional)" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value.replace(/[^0-9+]/g, ''))} />
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-2 gap-3">
           <Input label="Discount ₹" inputMode="decimal" value={discount} onChange={(e) => setDiscount(num(e.target.value))} />
           <Select label="Payment" value={mode} onChange={(e) => setMode(e.target.value)} options={PAYMENT_MODES} />
         </div>
@@ -115,7 +115,7 @@ export default function SaleNewPage() {
       <div className="fixed inset-x-0 bottom-[var(--nav-h,0px)] z-30 border-t border-border bg-card p-3 tablet:sticky tablet:bottom-0 tablet:rounded-xl tablet:border">
         <div className="flex items-center gap-3">
           <div className="min-w-0 flex-1"><p className="text-xs text-muted">About (before tax)</p><p className="text-lg font-bold" data-testid="sale-estimate">{formatMoney(estimate - Number(discount || 0))}</p></div>
-          <Button onClick={() => save.mutate()} disabled={!ready || save.isPending} className="min-h-12 flex-1" data-testid="sale-save">{save.isPending ? 'Saving…' : 'Save bill'}</Button>
+          <Button onClick={() => save.mutate()} disabled={!ready || save.isPending} className="min-h-12 flex-1 tablet:max-w-48" data-testid="sale-save">{save.isPending ? 'Saving…' : 'Save bill'}</Button>
         </div>
       </div>
     </div>

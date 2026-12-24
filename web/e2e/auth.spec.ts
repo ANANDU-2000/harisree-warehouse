@@ -129,6 +129,20 @@ test.describe('splash (splash_page.dart)', () => {
     await expect(page.getByText('Session expired. Please sign in again.')).toBeVisible()
   })
 
+  for (const code of [502, 503, 429]) {
+    test(`server answers ${code} while restarting: stays signed in and opens by itself`, async ({ page }) => {
+      test.setTimeout(60_000)
+      await page.addInitScript((t) => { if (!localStorage.getItem('hx.refresh')) localStorage.setItem('hx.refresh', t) }, s.staff.refresh)
+      await page.route('**/v1/**', (r) => r.fulfill({ status: code, body: '' }))
+      await page.goto('/stock')
+      await expect(page.getByText('Still connecting. Retrying in 10 seconds…')).toBeVisible()
+      expect(await page.evaluate(() => localStorage.getItem('hx.refresh'))).toBeTruthy()
+      await expect(page.getByLabel('Password', { exact: true })).toHaveCount(0)
+      await page.unroute('**/v1/**')
+      await expect(page).toHaveURL(/\/(stock|staff)/, { timeout: 25_000 })
+    })
+  }
+
   test('API down: auto retry message, then Retry and Use another account', async ({ page }) => {
     test.setTimeout(60_000)
     await page.addInitScript((t) => localStorage.setItem('hx.refresh', t), s.owner.refresh)

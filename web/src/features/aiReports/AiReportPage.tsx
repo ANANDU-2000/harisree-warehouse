@@ -103,7 +103,7 @@ export default function AiReportPage() {
             <Tile label="Pending deliveries" value={String(f.pending_deliveries)} />
             <Tile label="Low on stock" value={f.low_stock.unavailable ? '—' : String(f.low_stock.count)} sub={f.low_stock.items.slice(0, 2).join(', ')} />
           </div>
-          <Button variant="secondary" onClick={() => nav('/stock/low-stock')} className="min-h-12 w-full">See low stock</Button>
+          <Button variant="secondary" onClick={() => nav('/stock/low-stock')} className="min-h-12 w-full tablet:w-auto tablet:self-start">See low stock</Button>
           <Ranked title="Best sellers" rows={(f.sales?.top_items ?? []).map((t) => ({ name: t.name, total: t.total }))} />
           <Ranked title="Top items bought" rows={f.top_items} />
           <Ranked title="Top suppliers" rows={f.top_suppliers} />

@@ -3,11 +3,10 @@
  * StockStatusQuickChips, StockInlineSearchBar, StockDeliveryFilterChips, StockWarehouseTableHeader,
  * StockWarehouseRow, StockPaginationBar (scrollOnly) and StockChangesTab.
  */
-import { QuickPurchaseHost } from '@/features/stock/QuickPurchase'
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { clsx } from 'clsx'
-import { ArrowDown, ArrowLeft, ArrowUp, Filter, Layers, MoreVertical, Package, RefreshCw, ShoppingCart, TriangleAlert, Truck } from '@/ui/icons'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { ArrowDown, ArrowLeft, ArrowUp, Filter, Layers, MoreVertical, Package, Pencil, RefreshCw, ShoppingCart, TriangleAlert, Truck } from '@/ui/icons'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { create } from 'zustand'
 import { ApiError } from '@/api/client'
@@ -18,16 +17,15 @@ import { downloadBlob } from '@/features/purchase/pdf/purchasePdf'
 import { Button, SearchField, SkeletonList, toast, useBreakpoint } from '@/ui'
 import { buildStockChangesFeed, feedRowView, physicalCountsRecent, stockAuditRecent, type FeedFilter } from './stockChanges'
 import {
-  activeFilterSummary, countActiveFilters, deliveryCue, deliveryIndicator, diffCellLabel, diffQty, diffTone, EMPTY_OP, fetchStockShellBundle,
-  hasScopedFilters, initialStockQuery, isNeverCounted, listStock, mergeStockPage, needsScopedTotals, PERIOD_BADGE, physicalCellLabel, prepareStockItems,
-  rowAccent, rowMetaLine, rowPendingLine, scopedCounts, scopedFetchStatus, statusCountsFromSummary, statusTone, stockCsv, stockListMaxPage,
+  activeFilterSummary, countActiveFilters, countedLine, EMPTY_OP, fetchStockShellBundle,
+  hasScopedFilters, inHandLabel, initialStockQuery, listStock, mergeStockPage, needsScopedTotals, PERIOD_BADGE, prepareStockItems,
+  scopedCounts, scopedFetchStatus, statusCountsFromSummary, statusTone, stockCsv, stockListMaxPage,
   stockPeriodStrings, systemCellLabel, type DeliveryFilter, type Obj, type StatusCounts, type StockListQuery, type StockOperationalFilters, type StockStatus,
-  planCell,
+  formatStockQtyForUnit, neverStocked, planCell, rowUnit, shortRelative, statusLabel, stockDiff, TONE_TEXT,
 } from './stockList'
-import { StockDetailPane, StockFilterSheet, StockPeriodSheet, StockRowActionsSheet, TONE_TEXT } from './StockPanels'
+import { StockDetailPane, StockFilterSheet, StockPeriodSheet } from './StockPanels'
 import { buildStockListPdf } from './stockPdf'
-import { OpeningStockSheet, StockUpdateSheet } from './StockUpdateSheet'
-import { getStockItem, useStockUpdateUi } from './stockUpdate'
+import { useItemCard, type CardField } from './stockUpdate'
 
 /** stockPagePeriodProvider (default allTime) — survives navigation like the Riverpod StateProvider. */
 const useStockPeriod = create<{ period: HomePeriod; set: (p: HomePeriod) => void }>((set) => ({ period: 'allTime', set: (period) => set({ period }) }))
@@ -58,12 +56,9 @@ export default function StockPage({ staffMode }: { staffMode?: boolean }) {
   const searchOpen = true
   const [text, setText] = useState('')
   const [sheet, setSheet] = useState<'period' | 'filters' | 'more' | null>(null)
-  const [actionItem, setActionItem] = useState<Obj | null>(null)
   const [selectedId, setSelectedId] = useState<string | null>(null)
-  const updateReq = useStockUpdateUi((st) => st.req)
-  const closeUpdate = useStockUpdateUi((st) => st.close)
-  const opening = useStockUpdateUi((st) => st.opening)
-  const openOpening = useStockUpdateUi((st) => st.openOpening)
+  const openCard = useItemCard((st) => st.open)
+  const [paneField, setPaneField] = useState<{ field?: CardField; n: number }>({ n: 0 })
 
   // StockInlineSearchBar → 180ms debounce into q.
   useEffect(() => {
@@ -138,9 +133,9 @@ export default function StockPage({ staffMode }: { staffMode?: boolean }) {
     setSheet(null); setPeriod(p)
     setQuery((q) => ({ ...q, includePeriod: true, ...stockPeriodStrings(p), page: 1 }))
   }
-  const onRowTap = (it: Obj) => {
-    if (desktop) setSelectedId(String(it.id))
-    else setActionItem(it)
+  const onRowTap = (it: Obj, field?: CardField) => {
+    if (desktop) { setSelectedId(String(it.id)); setPaneField((p) => ({ field, n: field ? p.n + 1 : p.n })) }
+    else openCard(it, field)
   }
 
   const exportPdf = () => {
@@ -174,15 +169,15 @@ export default function StockPage({ staffMode }: { staffMode?: boolean }) {
           (counts?.all ?? 0) > 0 && list.isError ? (
             <Empty title="Stock list did not load" sub={`Counts show ${counts?.all ?? 0} items but the list request failed. Tap Refresh or sign in again.`} action="Retry load" onAction={() => void list.refetch()} />
           ) : rawItems.length > 0 || filterCount > 0 || query.q || query.supplier || delivery !== 'all' || query.status !== 'all' ? (
-            <Empty title="No items match filters" sub="Open Filters and tap Clear advanced, or change the status chips above." action="Clear filters" onAction={clearFilters} />
+            <Empty title="No items match filters" sub="Clear the filters or pick another status above." action="Clear filters" onAction={clearFilters} />
           ) : (
             <Empty title="No stock items yet" sub="Add catalog items to start tracking warehouse stock." action="Refresh" onAction={() => void list.refetch()} />
           )
         ) : (
-          <div className="flex flex-col" data-testid="stock-table">
-            <TableHeader wide={desktop} />
+          <div className="-mx-4 flex flex-col tablet:mx-0" data-testid="stock-table">
+            <TableHeader />
             {items.map((it, i) => (
-              <StockRow key={String(it.id)} item={it} wide={desktop} first={i === 0} selected={desktop && String(selected?.id) === String(it.id)} onTap={() => onRowTap(it)} onOrder={isStaff ? undefined : (id, qty) => void navigate(purchaseLink([id], { qty }))} />
+              <StockRow key={String(it.id)} item={it} staff={isStaff} first={i === 0} selected={desktop && String(selected?.id) === String(it.id)} onTap={(f) => onRowTap(it, f)} onOrder={isStaff ? undefined : (id, qty) => void navigate(purchaseLink([id], { qty }))} />
             ))}
           </div>
         )}
@@ -234,19 +229,15 @@ export default function StockPage({ staffMode }: { staffMode?: boolean }) {
         desktop ? (
           <div className="grid grid-cols-[3fr_2fr] items-start gap-4">
             {listTab}
-            <div className="sticky top-4"><StockDetailPane bid={bid} item={selected} isStaff={isStaff} /></div>
+            <div className="sticky top-4"><StockDetailPane bid={bid} item={selected} focus={paneField} /></div>
           </div>
         ) : listTab
       ) : (
-        <StockChangesTab bid={bid} period={period} isStaff={isStaff} />
+        <StockChangesTab bid={bid} period={period} />
       )}
       <StockPeriodSheet open={sheet === 'period'} current={period} onPick={pickPeriod} onClose={() => setSheet(null)} />
       <StockFilterSheet open={sheet === 'filters'} bid={bid} isStaff={isStaff} query={query} op={op}
         onApply={(q, o, close) => { setQuery((cur) => ({ ...cur, ...q })); setOp(o); setSelectedId(null); if (close) setSheet(null) }} onClose={() => setSheet(null)} />
-      <StockUpdateSheet req={updateReq} onClose={closeUpdate} />
-      <QuickPurchaseHost />
-      <OpeningStockSheet item={opening} onClose={() => openOpening(null)} />
-      <StockRowActionsSheet item={actionItem} onClose={() => setActionItem(null)} isStaff={isStaff} />
     </div>
   )
 }
@@ -291,7 +282,7 @@ function StatusChips({ selected, counts, filtersActive, error, onRetry, onSelect
       <CountChip label="Out" icon={<ShoppingCart className="size-4" />} count={c(counts?.out, selected === 'out')} selected={selected === 'out'} onClick={() => onSelect('out')} />
       {deliverySel && <CountChip label="Pending truck" icon={<Truck className="size-4" />} count={deliveryPending} selected={deliverySel} onClick={onDelivery} />}
       {selected === 'not_counted' && (
-        <CountChip label="Not counted" icon={<Package className="size-4" />} count={c(counts?.not_counted, selected === 'not_counted')} selected={selected === 'not_counted'} onClick={() => onSelect('not_counted')} />
+        <CountChip label="Not checked" icon={<Package className="size-4" />} count={c(counts?.not_counted, selected === 'not_counted')} selected={selected === 'not_counted'} onClick={() => onSelect('not_counted')} />
       )}
     </div>
   )
@@ -308,93 +299,108 @@ function Empty({ title, sub, action, onAction }: { title: string; sub: string; a
   )
 }
 
-const METRIC_W = 'w-[4.5rem] tablet:w-[4.5rem] lg:w-[5.25rem]'
+const COL = 'w-[3.25rem] shrink-0 tablet:w-20 desktop:w-[4.75rem] xl:w-24'
+const TH = 'text-[11px] font-semibold text-body tablet:text-xs'
 /** StockWarehouseTableHeader. */
-function TableHeader({ wide }: { wide: boolean }) {
-  const h = 'text-[11px] font-semibold tracking-wide text-muted uppercase'
+function TableHeader() {
   return (
-    <div className="flex items-stretch rounded-t-2xl border border-border bg-white/60 backdrop-blur-xl">
-      <div className={clsx('flex-1 px-2 py-2', h)}>ITEM</div>
-      <div className={clsx(METRIC_W, 'px-1 py-2 text-center', h)} title="System — ledger on-hand">In system</div>
-      <div className={clsx(METRIC_W, 'px-1 py-2 text-center', h)} title="Purchase plan — truck coming, or what to order">Plan</div>
-      {wide && <div className={clsx(METRIC_W, 'px-1 py-2 text-center', h)} title="Counted — last warehouse count">Counted</div>}
-      {wide && <div className={clsx(METRIC_W, 'px-1 py-2 text-center', h)} title="Physical minus system">Difference</div>}
+    <div className="flex items-center border-y border-border bg-white/60 tablet:rounded-t-2xl tablet:border-x">
+      <div className={clsx('flex-1 py-2 pr-1 pl-4 tablet:px-3', TH)}>Item</div>
+      <div className={clsx(COL, 'py-2 text-center', TH)} title="Purchased and received">System</div>
+      <div className={clsx(COL, 'py-2 text-center', TH)} title="On the shelf, checked by staff">Physical</div>
+      <div className={clsx(COL, 'py-2 text-center', TH)} title="System minus Physical: sold or missing"><span className="tablet:hidden">Diff</span><span className="hidden tablet:inline">Difference</span></div>
+      <div className={clsx(COL, 'py-2 text-center', TH)} title="What to order, or what is on the way">Order</div>
+    </div>
+  )
+}
+
+/** Mouse only: the rest of the item's details after a short pause on the row. */
+function HoverDetails({ item, up, staff }: { item: Obj; up: boolean; staff: boolean }) {
+  const unit = rowUnit(item)
+  const q = (v: unknown) => `${formatStockQtyForUnit(unit, Number(v) || 0)} ${unit}`
+  const at = shortRelative(item.last_purchase_at, new Date())
+  const rows: [string, string][] = ([
+    ['Code', String(item.item_code ?? '')],
+    ['Rack', String(item.rack_location ?? '')],
+    ['Group', [item.category_name, item.subcategory_name].filter(Boolean).join(' · ')],
+    ['Reorder level', Number(item.reorder_level) > 0 ? q(item.reorder_level) : 'Not set'],
+    ['On the way', Number(item.pending_delivery_qty) > 0 ? q(item.pending_delivery_qty) : ''],
+    ['Last purchase', at ? [at, item.last_purchase_human_id].filter(Boolean).join(' · ') : ''],
+    ['Supplier', staff ? '' : String(item.supplier_name ?? item.last_supplier_name ?? '')],
+  ] as [string, string][]).filter(([, v]) => v)
+  return (
+    <div role="tooltip" data-testid="stock-hover" className={clsx('pointer-events-none absolute left-3 z-30 w-80 max-w-[90%] rounded-xl border border-border bg-card p-3 shadow-xl', up ? 'bottom-full mb-1' : 'top-full mt-1')}>
+      <p className="mb-1 font-bold break-words text-text">{String(item.name ?? '')}</p>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-sm">{rows.map(([k, v]) => <Fragment key={k}><dt className="text-muted">{k}</dt><dd className="min-w-0 text-right font-semibold break-words text-text">{v}</dd></Fragment>)}</dl>
     </div>
   )
 }
 
 /** StockWarehouseRow. */
-function StockRow({ item, wide, first, selected, onTap, onOrder }: { item: Obj; wide: boolean; first: boolean; selected: boolean; onTap: () => void; onOrder?: (id: string, qty: number) => void }) {
-  const accent = rowAccent(item)
-  const cue = deliveryCue(item)
-  const kind = deliveryIndicator(item)
-  const meta = rowMetaLine(item)
-  const pendingLine = rowPendingLine(item)
-  const d = diffQty(item)
+function StockRow({ item, first, selected, staff, onTap, onOrder }: { item: Obj; first: boolean; selected: boolean; staff: boolean; onTap: (field?: CardField) => void; onOrder?: (id: string, qty: number) => void }) {
+  const tone = statusTone(item)
+  const name = String(item.name ?? 'item')
+  const diff = stockDiff(item)
+  const unit = rowUnit(item)
+  const [hover, setHover] = useState<'up' | 'down' | null>(null)
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => () => clearTimeout(timer.current), [])
+  const enter = (e: React.PointerEvent) => {
+    if (e.pointerType !== 'mouse') return
+    const up = e.clientY > window.innerHeight * 0.6
+    timer.current = setTimeout(() => setHover(up ? 'up' : 'down'), 650)
+  }
+  const leave = () => { clearTimeout(timer.current); setHover(null) }
   return (
-    <div data-testid="stock-row" onClick={onTap} aria-current={selected || undefined}
-      className={clsx('relative flex w-full cursor-pointer items-stretch border-b border-border/70 text-left transition-colors', first && 'border-t-0', selected ? 'bg-primary-soft' : 'bg-card hover:bg-white active:bg-primary-soft',
-        wide ? 'min-h-14' : 'min-h-[68px]')}>
-      <button type="button" aria-label={`Open ${String(item.name ?? 'item')}`} className="pointer-events-none absolute inset-0 focus-visible:ring-2 focus-visible:ring-primary" />
-      <div className="min-w-0 flex-1 px-3 py-2">
-        <p className="line-clamp-2 break-words font-semibold leading-snug text-text" data-testid="stock-row-name">{accent === 'error' && <i aria-hidden className="mr-1.5 inline-block size-2 rounded-full bg-error align-middle" />}{accent === 'warning' && <i aria-hidden className="mr-1.5 inline-block size-2 rounded-full bg-warning align-middle" />}{String(item.name ?? '—')}</p>
-        {!wide && <p className="truncate text-sm text-muted">{isNeverCounted(item) ? 'Not counted' : `Counted ${physicalCellLabel(item)} · Diff ${diffCellLabel(item)}`}</p>}
-        {pendingLine && <p className="text-sm font-extrabold text-[#7c3aed]">{pendingLine}</p>}
-        {(cue || meta) && (
-          <p className="flex items-center gap-1.5 text-sm text-body">
-            {cue && (
-              <span className={clsx('inline-flex items-center gap-1 rounded border px-1 font-black', kind === 'delivered' ? 'border-success/40 bg-success-bg text-success' : 'border-[#b45309]/45 bg-[#b45309]/10 text-[#b45309]')} data-testid="stock-delivery-cue">
-                <Truck className="size-3" />{cue.primary !== '•' && cue.primary}{cue.secondary && ` · ${cue.secondary}`}
-              </span>
-            )}
-            {meta && <span className="truncate">{meta}</span>}
-          </p>
-        )}
+    <div data-testid="stock-row" onPointerEnter={enter} onPointerLeave={leave} onClick={() => { leave(); onTap() }} aria-current={selected || undefined}
+      className={clsx('relative flex min-h-12 w-full cursor-pointer items-stretch border-b border-border/70 text-left transition-colors', first && 'border-t-0', selected ? 'bg-primary-soft' : 'bg-card hover:bg-white active:bg-primary-soft')}>
+      <button type="button" aria-label={`Open ${name}, ${statusLabel(item)}`} className="pointer-events-none absolute inset-0 focus-visible:ring-2 focus-visible:ring-primary" />
+      <div className="min-w-0 flex-1 self-center py-1 pr-1 pl-4 tablet:px-3">
+        <p className="line-clamp-3 text-[14px] leading-[1.15rem] font-semibold break-words text-text tablet:text-[15px]" data-testid="stock-row-name">{name}</p>
+        <p className="hidden truncate text-[13px] leading-4 text-muted tablet:block">{neverStocked(item) ? statusLabel(item) : <>{tone !== 'success' && <b className={clsx('font-bold', TONE_TEXT[tone])}>{statusLabel(item)} · </b>}{countedLine(item)}</>}</p>
       </div>
-      <Metric primary={systemCellLabel(item)} cls={TONE_TEXT[statusTone(item)]} testid="stock-cell-system" pill />
+      <Metric primary={systemCellLabel(item)} cls="text-text" testid="stock-cell-system" action={staff ? undefined : `Change System stock of ${name}`} onEdit={() => { leave(); onTap('system') }} />
+      <Metric primary={diff == null ? '—' : inHandLabel(item)} cls={diff == null ? 'text-muted' : tone === 'success' ? 'text-text' : TONE_TEXT[tone]} testid="stock-cell-hand" action={`Change Physical stock of ${name}`} onEdit={() => { leave(); onTap('physical') }} />
+      <Metric primary={diff == null ? '—' : formatStockQtyForUnit(unit, Math.abs(diff))} sub={diff == null || Math.abs(diff) < 0.001 ? undefined : diff > 0 ? 'sold/missing' : 'extra'} cls={diff == null || Math.abs(diff) < 0.001 ? 'text-muted' : diff < 0 ? 'text-error' : 'text-text'} testid="stock-cell-diff" />
       <PlanMetric item={item} onOrder={onOrder} />
-      {wide && (isNeverCounted(item) ? <Metric primary="Not" sub="counted" cls="text-body" testid="stock-cell-counted" /> : <Metric primary={physicalCellLabel(item)} cls={TONE_TEXT.teal} testid="stock-cell-counted" />)}
-      {wide && <Metric primary={diffCellLabel(item)} cls={TONE_TEXT[diffTone(d)]} testid="stock-cell-diff" />}
+      {hover && <HoverDetails item={item} up={hover === 'up'} staff={staff} />}
     </div>
   )
 }
-/** Purchase plan cell: truck coming (purple) or order hint (amber, tap to open a prefilled purchase; owner only). */
+/** Purchase plan cell: goods on the way, or what to order (tap opens a filled-in purchase; not for staff). */
 function PlanMetric({ item, onOrder }: { item: Obj; onOrder?: (id: string, qty: number) => void }) {
   const p = planCell(item)
-  const tone = p.kind === 'pending' ? 'text-[#7c3aed]' : p.kind === 'order' ? 'text-warning' : 'text-muted'
   if (p.kind === 'order' && onOrder) {
     return (
-      <span className={clsx(METRIC_W, 'flex shrink-0 items-center justify-center px-0.5')} data-testid="stock-cell-plan">
+      <span className={clsx(COL, 'flex items-center justify-center px-0.5')} data-testid="stock-cell-plan">
         <button type="button" aria-label={`Order ${String(item.name ?? 'item')}`} data-testid="stock-plan-order"
           onClick={(e) => { e.stopPropagation(); onOrder(String(item.id), p.qty) }}
-          className={clsx('pointer-events-auto relative z-10 flex min-h-11 w-full flex-col items-center justify-center rounded-lg bg-warning/10 px-1 text-center', tone)}>
-          <span className="truncate text-lg font-black">{p.primary}</span>{p.sub && <span className="text-xs font-extrabold opacity-85">{p.sub}</span>}
+          className="relative z-10 flex min-h-10 w-full flex-col items-center justify-center rounded-lg bg-primary px-0.5 text-center leading-tight text-white active:scale-95">
+          {p.qty > 0 ? <><span className="text-[17px] font-bold">{p.primary}</span><span className="hidden text-[11px] leading-3 font-semibold tablet:block">{p.sub}</span></> : <span className="text-xs font-bold tablet:text-sm">{p.primary}</span>}
         </button>
       </span>
     )
   }
-  return <Metric primary={p.primary} sub={p.sub} cls={tone} testid="stock-cell-plan" />
+  return <Metric primary={p.primary} sub={p.sub} cls={p.kind === 'pending' ? 'text-info' : p.kind === 'order' ? 'text-error' : 'text-muted'} testid="stock-cell-plan" />
 }
-function Metric({ primary, sub, cls, testid, pill }: { primary: string; sub?: string; cls: string; testid: string; pill?: boolean }) {
-  if (pill) return (
-    <span className={clsx(METRIC_W, 'flex shrink-0 items-center justify-center px-1')} data-testid={testid}>
-      <span className={clsx('min-w-[52px] truncate px-1 py-1.5 text-center text-[19px] font-bold', cls)}>{primary}</span>
+function Metric({ primary, sub, cls, testid, action, onEdit }: { primary: string; sub?: string; cls: string; testid: string; action?: string; onEdit?: () => void }) {
+  const body = (
+    <span data-testid={testid} className="flex max-w-full flex-col items-center">
+      <span className="flex max-w-full items-center gap-1"><span className="truncate text-[17px] leading-5 font-bold tablet:text-[19px]">{primary}</span>{action && <Pencil aria-hidden className="hidden size-3 shrink-0 text-primary tablet:block" />}</span>
+      {sub && <span className="hidden text-[11px] leading-3 font-semibold whitespace-nowrap tablet:block">{sub}</span>}
     </span>
   )
-  return (
-    <span className={clsx(METRIC_W, 'flex shrink-0 flex-col items-center justify-center px-1 text-center', cls)} data-testid={testid}>
-      <span className="truncate text-[17px] font-bold">{primary}</span>
-      {sub && <span className="text-xs font-semibold opacity-85">{sub}</span>}
-    </span>
-  )
+  const box = clsx(COL, 'flex flex-col items-center justify-center px-0.5 text-center', cls)
+  return action
+    ? <button type="button" aria-label={action} onClick={(e) => { e.stopPropagation(); onEdit?.() }} className={clsx(box, 'relative z-10 min-h-11 rounded-lg hover:bg-primary-soft active:bg-primary-soft')}>{body}</button>
+    : <span className={box}>{body}</span>
 }
 
 /** StockChangesTab. */
-function StockChangesTab({ bid, period, isStaff }: { bid: string; period: HomePeriod; isStaff: boolean }) {
-  const navigate = useNavigate()
+function StockChangesTab({ bid, period }: { bid: string; period: HomePeriod }) {
   const filter = useFeedFilter((s) => s.filter)
   const setFilter = useFeedFilter((s) => s.set)
-  const openUpdate = useStockUpdateUi((s) => s.open)
+  const openCard = useItemCard((s) => s.open)
   const feed = useQuery({
     queryKey: ['stock', bid, 'changes-feed'],
     queryFn: async () => {
@@ -419,8 +425,8 @@ function StockChangesTab({ bid, period, isStaff }: { bid: string; period: HomePe
             <Button variant="secondary" icon={<RefreshCw className="size-4" />} onClick={() => void feed.refetch()}>Retry</Button>
           </div>
         ) : rows.length === 0 ? (
-          <Empty title={filter === 'todayPhysical' ? 'No physical counts today' : 'No stock activity'}
-            sub={filter === 'todayPhysical' ? 'Floor remaining edits will show here after staff save Physical.' : label.toLowerCase() === 'all time' ? 'Nothing logged yet.' : `Nothing logged for ${label}. Try a wider period.`}
+          <Empty title={filter === 'todayPhysical' ? 'No physical stock checked today' : 'No stock activity'}
+            sub={filter === 'todayPhysical' ? 'It shows here after staff save physical stock.' : label.toLowerCase() === 'all time' ? 'Nothing logged yet.' : `Nothing logged for ${label}. Try a wider period.`}
             action="Refresh" onAction={() => void feed.refetch()} />
         ) : (
           <ul className="flex flex-col divide-y divide-border rounded-xl border-2 border-border bg-card">
@@ -430,11 +436,11 @@ function StockChangesTab({ bid, period, isStaff }: { bid: string; period: HomePe
               return (
                 <li key={String(r.id ?? i)}>
                   <button type="button" data-testid="stock-change-row" disabled={!v.itemId}
-                    onClick={() => { if (!v.itemId) return; if (!isStaff) { void navigate(`/catalog/item/${v.itemId}?tab=activity`); return } void getStockItem(bid, v.itemId).then((it) => (Object.keys(it).length ? openUpdate({ item: it, allowSystem: false, skipInitialRefresh: true }) : navigate(`/catalog/item/${v.itemId}?tab=activity`))).catch(() => void navigate(`/catalog/item/${v.itemId}?tab=activity`)) }}
+                    onClick={() => { if (v.itemId) openCard({ id: v.itemId, name: v.name }) }}
                     className="flex w-full items-center gap-3 px-3 py-2.5 text-left hover:bg-surface2 disabled:cursor-default">
                     <span className={clsx('grid size-10 shrink-0 place-items-center rounded-full bg-surface2', TONE_TEXT[v.tone])}><Icon className="size-5" /></span>
-                    <span className="min-w-0 flex-1"><b className="block truncate text-text">{v.name}</b><span className="block truncate text-sm text-body">{v.subtitle}</span></span>
-                    <b className={clsx('text-lg', TONE_TEXT[v.tone])}>{v.trailing}</b>
+                    <span className="min-w-0 flex-1"><b className="line-clamp-2 text-text">{v.name}</b><span className="block text-sm text-body">{v.subtitle}</span></span>
+                    <b className={clsx('shrink-0 text-lg', TONE_TEXT[v.tone])}>{v.trailing}</b>
                   </button>
                 </li>
               )

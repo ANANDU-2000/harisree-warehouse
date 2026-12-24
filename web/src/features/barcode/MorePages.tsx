@@ -3,12 +3,13 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router'
 import { ApiError, api, bizPath } from '@/api/client'
-import { useBusinessId, useIsStaff } from '@/auth/session'
+import { useBusinessId, useIsStaff, useSession } from '@/auth/session'
+import { saveIntendedProtectedRoute } from '@/auth/intendedRoute'
 import { friendlyApiError } from '@/lib/friendlyApiError'
-import { formatStockQtyForUnit } from '@/features/stock/stockList'
+import { formatStockQtyForUnit, shortRelative, statusLabel, statusTone, TONE_TEXT } from '@/features/stock/stockList'
 import { parseKgFromName, normalizeItemCode, isValidItemCode, MODE_LABEL, PACKAGING_MODES, catalogUnitForMode } from '@/features/catalog/CatalogItemForm'
 import { Printer, ScanLine } from '@/ui/icons'
-import { Button, Card, EmptyState, ErrorState, formatDate, formatMoney, HeaderAction, Input, ListCard, PageHeader, RowText, SectionTitle, Segmented, Select, SkeletonList, StatStrip, StickyActions, toast } from '@/ui'
+import { Button, EmptyState, ErrorState, HeaderAction, Input, ListCard, PageHeader, RowText, SectionTitle, Segmented, Select, SkeletonList, StatStrip, StickyActions, toast } from '@/ui'
 import { assignBarcode, type Obj } from './barcodeApi'
 
 const s = (v: unknown) => (v == null ? '' : String(v))
@@ -80,7 +81,7 @@ export function MissingLabelsPage() {
         : rows.length === 0 ? <EmptyState title={tab === 'barcode' ? 'All items have packaging barcodes' : 'All items have internal codes'} message={tab === 'barcode' ? 'No packaging barcodes are missing right now.' : 'No internal item codes are missing right now.'} action={<Button onClick={() => nav(staff ? '/staff/stock' : '/stock')}>Open stock</Button>} />
         : <>
           <p className="mb-2 px-1 text-sm text-muted">{rows.length} {rows.length === 1 ? 'item' : 'items'}</p>
-          {staff && <p className="mb-3 rounded-xl bg-warning-bg px-4 py-3 text-sm font-semibold">Ask owner/manager to assign barcodes and print labels.</p>}
+          {staff && <p className="mb-3 rounded-xl border border-border-strong bg-white text-text px-4 py-3 text-sm font-semibold">Ask owner/manager to assign barcodes and print labels.</p>}
           <ListCard>{rows.map((it) => { const id = s(it.id); return (
             <li key={id} data-testid="missing-label-row" className="flex min-h-16 items-center gap-1 py-1.5 pr-1 pl-4"><RowText wrap title={s(it.name)} sub={s(it.category_name)} />
               {staff ? <Button small variant="secondary" className="shrink-0 px-3.5" onClick={() => void inform(id)}>Inform owner</Button> : <>
@@ -115,7 +116,7 @@ export function QuickCreateFromScanPage() {
   return (
     <div data-testid="quick-create-scan-page" className="mx-auto max-w-2xl">
       <PageHeader title="Create from barcode" />
-      <div className="space-y-3">
+      <div className="form-grid">
         <Input label="Barcode" value={code} readOnly />
         <Input label="Item name" value={name} error={err.name} onChange={(e) => setName(e.target.value)} />
         <Input label="Item code" value={itemCode} error={err.code} onChange={(e) => setItemCode(e.target.value)} />
@@ -134,19 +135,30 @@ export function QuickCreateFromScanPage() {
 export const ScanTokenRedirect = () => { const { token = '' } = useParams(); return <Navigate to={token ? `/item/${encodeURIComponent(token)}` : '/login'} replace /> }
 export function PublicItemPage() {
   const { lookupKey = '' } = useParams()
+  const nav = useNavigate()
+  const signedIn = useSession((x) => x.status === 'signedIn')
+  const scan = `/barcode/scan?code=${encodeURIComponent(lookupKey)}`
   const q = useQuery({ queryKey: ['public-item', lookupKey], retry: 1, queryFn: () => api<Obj>(`/public/items/${encodeURIComponent(lookupKey)}.json`) })
-  if (q.isLoading) return <div className="p-6"><SkeletonList rows={4} /></div>
-  if (q.isError || !q.data) return <div className="p-6"><EmptyState title={q.error instanceof ApiError && q.error.status === 404 ? 'Item not found or link expired.' : 'Could not load item. Check your connection and try again.'} message="This link is read-only. Try scanning the QR on the label again." action={<Button onClick={() => void q.refetch()}>Retry</Button>} /></div>
-  const d = q.data; const unit = s(d.unit ?? d.stock_unit)
+  if (signedIn) return <Navigate to={scan} replace /> // staff and owners get the card they can count on
+  if (q.isLoading) return <div className="mx-auto max-w-md p-6"><SkeletonList rows={4} /></div>
+  if (q.isError || !q.data) return <div className="mx-auto max-w-md p-6"><EmptyState title={q.error instanceof ApiError && q.error.status === 404 ? 'Item not found or link expired.' : 'Could not load item. Check your connection and try again.'} message="This link is read-only. Try scanning the QR on the label again." action={<Button onClick={() => void q.refetch()}>Retry</Button>} /></div>
+  const d: Obj = { ...q.data, stock_status: q.data.status }
+  const unit = s(d.stock_unit).toUpperCase()
+  const when = shortRelative(d.last_stock_updated_at, new Date())
+  const facts = [['Code', s(d.item_code) || s(d.barcode)], ['Rack', s(d.rack_location)], ['Category', s(d.category)], ['Updated', when ?? '']].filter(([, v]) => v)
   return (
-    <div className="mx-auto max-w-md space-y-3 p-4" data-testid="public-item-page">
-      <p className="text-xs font-bold uppercase text-muted">Item Lookup - Harisree</p>
-      <h1 className="text-2xl font-extrabold">{s(d.name) || 'Item'}</h1>
-      <p className="text-body">{s(d.category) || 'Catalog item'} · Code {s(d.item_code) || '—'} · Rack {s(d.rack_location) || '—'}</p>
-      <Card className="p-4"><p className="text-xs font-bold text-muted">CURRENT STOCK</p><p className="text-2xl font-extrabold">{formatStockQtyForUnit(unit, num(d.current_stock))} {unit.toUpperCase()}</p></Card>
-      {d.last_purchase_date != null && <p className="text-body">Last purchase {s(d.last_purchase_qty)} {s(d.last_purchase_unit) || unit}{num(d.last_purchase_rate) > 0 ? ` @ ${formatMoney(num(d.last_purchase_rate))}` : ''} · {formatDate(s(d.last_purchase_date))}{d.supplier_name ? ` · ${s(d.supplier_name)}` : ''}</p>}
-      <p className="text-body">Barcode: {s(d.barcode) || '—'}</p>
-      <p className="text-sm text-muted">Read-only · open the Harisree app to update stock.</p>
-    </div>
+    <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-4 p-4" data-testid="public-item-page">
+      <p className="flex items-center gap-2 text-sm font-semibold text-body"><img src="/brand/logo.webp" alt="" className="size-9 rounded-full object-cover" />New Harisree Agency</p>
+      <section className="rounded-2xl border border-border bg-card p-5">
+        <h1 className="text-xl leading-tight font-extrabold break-words">{s(d.name) || 'Item'}</h1>
+        <p className="mt-4 text-sm font-semibold text-muted">In stock</p>
+        <p className="text-5xl leading-tight font-black" data-testid="public-in-hand">{formatStockQtyForUnit(unit, num(d.in_hand))} <span className="text-xl font-bold text-muted">{unit}</span></p>
+        <p className={`font-bold ${TONE_TEXT[statusTone(d)]}`}>{statusLabel(d)}</p>
+        <dl className="mt-4 divide-y divide-border border-t border-border">
+          {facts.map(([k, v]) => <div key={k} className="flex min-h-11 items-center justify-between gap-4"><dt className="text-muted">{k}</dt><dd className="min-w-0 text-right font-semibold break-words">{v}</dd></div>)}
+        </dl>
+      </section>
+      <Button block variant="secondary" onClick={() => { saveIntendedProtectedRoute(scan); nav('/login') }}>Staff sign in to count</Button>
+    </main>
   )
 }

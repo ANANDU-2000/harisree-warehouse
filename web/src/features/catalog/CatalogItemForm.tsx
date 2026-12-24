@@ -124,7 +124,7 @@ export function CatalogItemCreatePage() {
         </FieldPair>
         </FormSection>
         {msg && <p role="alert" className="text-error">{msg}</p>}
-        <StickyActions><Button type="submit" block loading={save.isPending}>Create item</Button><Button type="button" variant="secondary" block loading={save.isPending} onClick={() => submit(true)}>Save &amp; add more</Button></StickyActions>
+        <StickyActions><Button type="submit" block loading={save.isPending}>Create item</Button><Button type="button" variant="secondary" block loading={save.isPending} onClick={() => submit(true)}>Save, add more</Button></StickyActions>
       </form>
     </div>
   )
