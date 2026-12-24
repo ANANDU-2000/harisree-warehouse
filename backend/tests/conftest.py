@@ -71,3 +71,13 @@ def _reset_rate_limiters():
     ):
         lim.reset()
     yield
+
+
+@pytest.fixture(autouse=True)
+def _shared_connection_is_free():
+    """Tests share one SQLite connection. Its lock stays with the first event loop that had to wait for it,
+    so a later test with calls at the same moment would fail. Each test gets a new lock."""
+    if not _PG:
+        from app.database import engine
+
+        engine.sync_engine.pool.connection.dbapi_connection._execute_mutex = asyncio.Lock()

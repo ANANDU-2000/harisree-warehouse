@@ -8,7 +8,7 @@ on:
         description: 'setup = server housekeeping; import-dry / import-apply = client master data'
         type: choice
         default: setup
-        options: [setup, import-dry, import-apply]
+        options: [setup, tailscale, import-dry, import-apply]
 
 jobs:
   web:
@@ -50,6 +50,14 @@ jobs:
     steps:
       - shell: powershell
         run: powershell -NoProfile -ExecutionPolicy Bypass -File C:\Warehouse\deploy\windows\finish-setup.ps1
+
+  # Manual only: why is the public address down. Changes nothing.
+  server-tailscale:
+    if: github.event_name == 'workflow_dispatch' && inputs.task == 'tailscale'
+    runs-on: [self-hosted, windows, harisree]
+    steps:
+      - shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File C:\Warehouse\deploy\windows\tailscale-state.ps1
 
   # Manual only: import the client's Tally exports (files come from the temporary `import-data` branch). import-dry writes nothing.
   server-import:

@@ -7,7 +7,7 @@ const step = { kind: 'purchase', card: {}, draft: { lines: [{ ref: 'a:0', item: 
 describe('forms from a photo', () => {
   it('gives a waiting purchase the items just saved, by line and not by name', () => {
     const [s] = withSaved([step], [{ id: 'id-1', name: 'RENAMED 25KG', ref: 'a:1' }])
-    expect(s!.kind === 'purchase' && s.draft.lines.map((l) => l.catalog_item_id)).toEqual([undefined, 'id-1'])
+    expect(s!.kind === 'purchase' && s!.draft.lines.map((l) => l.catalog_item_id)).toEqual([undefined, 'id-1'])
   })
   it('changes nothing when nothing was saved', () => { const q = [step]; expect(withSaved(q)).toBe(q) })
   it('does not call a rate "per bag" when nobody said so', () => {

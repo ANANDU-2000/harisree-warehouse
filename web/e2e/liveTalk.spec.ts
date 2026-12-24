@@ -13,7 +13,7 @@ test.beforeAll(async () => {
   item = (await createSupplierAndItem(s, supplier, `TALKITEM ${tag} 50KG`)).itemName
 })
 
-type Msg = { setup?: unknown; toolResponse?: { functionResponses: { response: Record<string, unknown> }[] }; realtimeInput?: { text?: string; audio?: unknown } }
+type Msg = { setup?: unknown; clientContent?: unknown; toolResponse?: { functionResponses: { response: Record<string, unknown> }[] }; realtimeInput?: { text?: string; audio?: unknown } }
 /** Google's side of the talk, played by the test. Our own server is the real one. */
 class Voice {
   ws: WebSocketRoute | null = null
@@ -355,7 +355,7 @@ test('the circle is on every main page, covers nothing at the end of the page, a
       for (let i = 0, last = -1; i < 40 && last !== document.documentElement.scrollHeight; i++) {
         last = document.documentElement.scrollHeight
         window.scrollTo(0, last)
-        for (const e of document.querySelectorAll('main *')) if (e.scrollHeight > e.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(e).overflowY)) e.scrollTop = e.scrollHeight
+        for (const e of Array.from(document.querySelectorAll('main *'))) if (e.scrollHeight > e.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(e).overflowY)) e.scrollTop = e.scrollHeight
         await new Promise((r) => setTimeout(r, 400))
       }
       const c = document.querySelector('[data-testid=advisor-circle]')!.getBoundingClientRect()

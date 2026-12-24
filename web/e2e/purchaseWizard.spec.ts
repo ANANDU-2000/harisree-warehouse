@@ -210,7 +210,7 @@ test('item entry is one full page: last price filled in the right unit, odd pric
   await page.getByRole('button', { name: 'One more' }).click()
   await expect(page.getByLabel('Bags', { exact: false })).toHaveValue('2')
   await expect(page.getByTestId('line-preview')).toContainText('₹5,500.00')
-  const cut = await box.evaluate((d) => [...d.querySelectorAll('button')].filter((b) => { const q = b.getBoundingClientRect(); return q.width > 0 && (q.left < 0 || q.right > innerWidth + 1) }).map((b) => b.textContent))
+  const cut = await box.evaluate((d) => Array.from(d.querySelectorAll('button')).filter((b) => { const q = b.getBoundingClientRect(); return q.width > 0 && (q.left < 0 || q.right > innerWidth + 1) }).map((b) => b.textContent))
   expect(cut).toEqual([])
   await page.getByRole('button', { name: 'Save item' }).click()
   await saveFromWizard(page)

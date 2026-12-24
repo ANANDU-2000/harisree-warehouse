@@ -364,6 +364,9 @@ The assistant is a push-to-talk voice chat. The screen must always show which of
 - **Answers fit one phone screen:** a line of figures, tabs, one chart or list, "See all". Older answers fold to one line.
 - **Forms:** short number boxes share a row (bags, kg/bag, buy, sell); a box is as wide as its value needs. Unit colours: `--color-unit-bag/box/tin/kg`, always with the word.
 
+- **Before a push** run what GitHub runs: `npm run typecheck`, `lint`, `test`, `build` in `web/`, and `python -m pytest -q` in `backend/` in one process. Groups or `tsconfig.app.json` alone miss faults.
+- **Public address down:** `gh workflow run ci.yml -f task=tailscale` prints why.
+
 ### Outside AI: Claude, ChatGPT (2026-12-24)
 - **It can never save.** A change waits 24 h in `/waiting` (`routers/agent_waiting.py`, `features/connect/`) and only the owner's Save makes it real. Never add an action to `/mcp` that saves.
 - **Sign-in** (`routers/oauth.py`, `services/connected_ai.py`, migration 079): OAuth with PKCE, owner only, off at first. Only the return addresses of Claude and ChatGPT in `_BACK` are taken; a changed one must be added there. Keys are stored hashed, open only `/mcp`, last 1 hour, renew for 30 days, and stop at once on Disconnect, switch off, password change, block or role change.
