@@ -39,7 +39,7 @@ function qtyTotalsLabel(lines: LineDraft[]): string {
 }
 
 /** purchase_entry_summary_strip.dart (server totals). */
-export function SummaryStrip({ preview, loading }: { preview: Row | null; loading: boolean }) {
+export function SummaryStrip({ preview, loading, slim }: { preview: Row | null; loading: boolean; /** one line, while people talk */ slim?: boolean }) {
   const lines = useDraft((d) => d.lines)
   const sub = ((preview?.lines as Row[] | undefined) ?? []).reduce((s, r) => s + (parseDec(r.line_total) ?? 0), 0)
   const grand = parseDec(preview?.total_amount)
@@ -48,6 +48,12 @@ export function SummaryStrip({ preview, loading }: { preview: Row | null; loadin
     ['Subtotal', preview ? formatMoney(sub) : '—'],
     ['Charges', preview && grand != null ? formatMoney(grand - sub) : '—'],
   ]
+  if (slim) return (
+    <div className="flex min-w-0 flex-1 flex-wrap items-baseline justify-end gap-x-4 px-2" data-testid="wizard-summary" aria-busy={loading}>
+      <p className="text-base font-semibold text-body">{lines.length > 0 && qtyTotalsLabel(lines)}</p>
+      <p className="text-2xl font-extrabold whitespace-nowrap text-primary" data-testid="wizard-grand-total">{grand != null ? formatMoney(grand) : ''}</p>
+    </div>
+  )
   return (
     <div className="flex flex-col gap-2 rounded-2xl border border-border bg-card p-4 text-base shadow-sm" data-testid="wizard-summary" aria-busy={loading}>
       {tiles.map(([k, v]) => (

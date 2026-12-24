@@ -8,6 +8,8 @@ import { Mic, Trash2 } from '@/ui/icons'
 import { fromPage, unfinished } from './fromCard'
 import { draftNow } from './store'
 
+const MANY: Record<string, string> = { bag: 'bags', box: 'boxes', tin: 'tins', piece: 'pieces' }
+
 export function TalkLines() {
   const bid = useBusinessId()
   const w = useWord()
@@ -24,7 +26,7 @@ export function TalkLines() {
             <Mic className="size-5 shrink-0 text-primary" aria-hidden />
             <div className="flex min-w-0 flex-1 flex-wrap gap-1.5">
               {part('item', l.item.name, w('Which item?'))}
-              {part('qty', l.qty != null ? `${formatQty(l.qty)} ${w(l.unit ?? '')}` : '', w('How many?'))}
+              {part('qty', l.qty != null ? `${formatQty(l.qty)} ${w(l.qty === 1 ? l.unit ?? '' : MANY[l.unit ?? ''] ?? l.unit ?? '')}` : '', w('How many?'))}
               {part('rate', l.rate != null ? formatMoney(l.rate).replace(/\.00$/, '') : '', w('What rate?'))}
             </div>
             <button type="button" aria-label={`Remove ${l.item.name || 'this line'}`} onClick={() => remove(i)} className="grid size-11 shrink-0 place-items-center rounded-full text-error hover:bg-error-bg"><Trash2 className="size-4" /></button>

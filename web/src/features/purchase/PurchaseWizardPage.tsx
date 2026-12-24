@@ -547,8 +547,8 @@ function Wizard({ purchaseId }: { purchaseId: string | null }) {
       {inlineError && <p role="alert" className="rounded-md bg-error-bg px-3 py-2 font-semibold text-error" data-testid="wizard-error">{inlineError}</p>}
 
       <footer className={'fixed inset-x-0 bottom-[var(--talk-dock,0px)] z-20 border-t border-white/60 bg-card p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-xl ' + (talking && !isEdit ? 'md:sticky md:inset-x-auto md:rounded-2xl md:border md:border-border' : 'md:static md:border-0 md:bg-transparent md:p-0')}>
-        <div className="mx-auto flex max-w-5xl flex-col gap-3">
-          {!phone && <SummaryStrip preview={preview.data} loading={preview.loading} />}
+        <div className={'mx-auto flex max-w-5xl gap-3 ' + (talking && !isEdit && !phone ? 'flex-row-reverse items-center' : 'flex-col')}>
+          {!phone && <SummaryStrip preview={preview.data} loading={preview.loading} slim={talking && !isEdit} />}
           <div className="flex gap-2">
             {phone && step < 2 ? (
               <Button block onClick={wizNext}>{step === 0 ? 'Continue →' : 'Review purchase →'}</Button>

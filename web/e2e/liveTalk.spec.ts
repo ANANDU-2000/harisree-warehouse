@@ -553,7 +553,7 @@ test('on New purchase the voice fills the page itself: an unfinished item is mar
   expect(String(first.ask)).toContain('purchase rate')
   await expect(page.getByTestId('purchase-card')).toHaveCount(0) // no second form
   const waiting = page.getByTestId('talk-lines')
-  await expect(waiting).toContainText('9 bag')
+  await expect(waiting).toContainText('9 bags')
   await expect(waiting.locator('.field-asked')).toHaveCount(1)
   v.say('What is the purchase rate, and the selling rate?')
   await page.screenshot({ path: `test-results/page-asks-${size}.png` })
