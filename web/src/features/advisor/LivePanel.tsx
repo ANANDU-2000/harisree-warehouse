@@ -9,7 +9,7 @@ import { ReportBlocks } from '@/features/assistant/ReportBlocks'
 import { friendlyApiError } from '@/lib/friendlyApiError'
 import { Button, formatQty, toast, type Breakpoint } from '@/ui'
 import { Camera, Check, ChevronDown, Mic, Square, X } from '@/ui/icons'
-import { closePanel, editChange, editForm, editItems, endTalk, hush, photoInTalk, press, saveCountByTap, setHold, skipForm, savedByTap, undoSaved, useTalk, type CountForm, type TalkPhase } from './liveTalk'
+import { closePanel, editChange, makeNew, editForm, editItems, endTalk, hush, photoInTalk, press, saveCountByTap, setHold, skipForm, savedByTap, undoSaved, useTalk, type CountForm, type TalkPhase } from './liveTalk'
 import { Orb, type OrbState } from './Orb'
 
 export const STATE_WORD: Record<TalkPhase, string> = { off: 'Tap to talk', starting: 'Connecting…', listening: 'Listening', thinking: 'Working…', speaking: 'Speaking' }
@@ -58,7 +58,7 @@ export function LivePanel({ bid, bp, onTalk }: { bid: string; bp: Breakpoint; on
   const s = useTalk()
   const phone = bp === 'phone'
   const file = useRef<HTMLInputElement>(null)
-  const last = s.queue.length === 0
+  const last = s.queue.length === 0 && (!s.waiting || !!s.card)
   const drop = last ? closePanel : skipForm
   const on = s.phase !== 'off'
   useEffect(() => {
@@ -87,9 +87,10 @@ export function LivePanel({ bid, bp, onTalk }: { bid: string; bp: Breakpoint; on
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-3 py-2">
         {s.reading && <p role="status" className="rounded-2xl bg-primary-soft px-4 py-3 text-[17px] font-semibold text-text">Reading the photo…</p>}
         {s.saved && <SavedBox bid={bid} />}
-        {s.card && <PurchaseCard key={s.card.request_id} bid={bid} initial={s.card} onSaved={savedByTap} onDismiss={drop} cancel={last ? undefined : 'Skip'} live={{ card: s.card, needsTap: s.needsTap, onEdit: (d) => editForm(bid, d) }} />}
+        {s.card && <PurchaseCard key={s.card.request_id} bid={bid} initial={s.card} onSaved={savedByTap} onDismiss={drop} cancel={last ? undefined : 'Skip'} live={{ card: s.card, needsTap: s.needsTap, onEdit: (d) => editForm(bid, d), onMakeNew: (what, name) => makeNew(bid, what, name) }} />}
         {s.items && <ItemCard key={s.items.request_id} bid={bid} initial={s.items} onSaved={savedByTap} onDismiss={drop} cancel={last ? undefined : 'Skip'} live={{ card: s.items, needsTap: s.needsTap, onEdit: (d) => editItems(bid, d) }} />}
-        {s.change && <ChangeCard key={s.change.action} bid={bid} initial={s.change} onSaved={(t) => savedByTap(t)} onDismiss={drop} live={{ card: s.change, needsTap: s.needsTap, onEdit: (d) => editChange(bid, s.change!.action, d) }} />}
+        {s.change && <ChangeCard key={s.change.action} bid={bid} initial={s.change} onSaved={(t, _to, id) => savedByTap(t, undefined, undefined, id)} onDismiss={drop} live={{ card: s.change, needsTap: s.needsTap, onEdit: (d) => editChange(bid, s.change!.action, d) }} />}
+        {s.waiting && !s.card && <p data-testid="live-waiting" className="rounded-2xl bg-surface2 px-4 py-3 text-[15px] leading-5 text-text">The purchase{s.waiting.card.supplier.name && <> from <b>{s.waiting.card.supplier.name}</b></>} waits. It comes back after this.</p>}
         {s.count && <CountBox key={s.count.tap_code} bid={bid} c={s.count} />}
         {s.report && !form && <ReportBlocks key={s.report.title + s.report.period} report={s.report} />}
         {!small && <div className="grid gap-4 px-3 pt-[12vh] text-center">

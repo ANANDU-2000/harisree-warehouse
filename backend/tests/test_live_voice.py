@@ -41,7 +41,7 @@ def _screen(card):
     t = {k: v for k, v in card["terms"].items() if k != "broker_name"}
     return {
         "supplier_id": card["supplier"]["id"], "supplier": card["supplier"]["name"], "purchase_date": card["purchase_date"], "invoice_number": card["invoice_number"],
-        "gst_inclusive": card["gst_inclusive"], "confirm_date": card["confirm_date"], "terms": t, "request_id": card["request_id"],
+        "ask_rates": card["ask_rates"], "gst_inclusive": card["gst_inclusive"], "confirm_date": card["confirm_date"], "extras_asked": card["extras_asked"], "commission_said": card["commission_said"], "discount_rupees": card["discount_rupees"], "terms": t, "request_id": card["request_id"],
         "lines": [{"catalog_item_id": x["item"]["id"], "item": x["item"]["name"], "qty": x["qty"], "unit": x["unit"], "rate": x["rate"], "rate_basis": "per kg" if x["rate_basis_key"] == "per_kg" else "per bag",
                    "selling_rate": x["selling_rate"], "selling_rate_basis": x["selling_basis_key"], "same_rate": x["same_rate"], "same_selling_rate": x["same_selling_rate"], "no_selling_rate": x["no_selling_rate"]} for x in card["lines"]],
     }
@@ -49,7 +49,7 @@ def _screen(card):
 
 def _filled(h, bid, sup, item, rate=2100, qty=5, **line):
     line = line or {"no_selling_rate": True}
-    return _post(h, bid, "live/purchase", draft={}, said={"supplier": sup, "lines": [{"item": item, "qty": qty, "unit": "bag", "rate": rate, "rate_basis": "per_bag", **line}]}).json()
+    return _post(h, bid, "live/purchase", draft={}, said={"supplier": sup, "lines": [{"item": item, "qty": qty, "unit": "bag", "rate": rate, "rate_basis": "per_bag", **line}], "no_extras": True}).json()
 
 
 def _bills(h, bid):
@@ -129,8 +129,9 @@ def test_an_odd_price_or_a_copy_needs_a_tap():
         odd = _filled(h, bid, sup, item, rate=rate)
         assert "code" not in odd and odd["tell"]["needs_tap"], rate
     same = _filled(h, bid, sup, item, rate=2000)
-    r = _post(h, bid, "live/yes", code=same["code"], heard="yes", draft=_screen(same["card"]))
-    assert r.status_code == 409 and r.json()["detail"]["code"] == "duplicate_purchase" and r.json()["detail"]["needs_tap"]
+    assert "code" not in same and _bills(h, bid)[0]["human_id"] in same["tell"]["needs_tap"]  # said before the save
+    r = _post(h, bid, "purchase-card/save", **_screen(same["card"]))
+    assert r.status_code == 409 and r.json()["detail"]["code"] == "duplicate_purchase"
     assert len(_bills(h, bid)) == 1
 
 
@@ -276,7 +277,7 @@ def _line(h, bid):
 
 
 def _say(h, bid, card, **line):
-    return _post(h, bid, "live/purchase", draft=_screen(card) if card else {}, said={"lines": [line]} if line else {}).json()
+    return _post(h, bid, "live/purchase", draft=_screen(card) if card else {}, said={"no_extras": True, **({"lines": [line]} if line else {})}).json()
 
 
 def test_both_rates_are_asked_for_and_never_filled_in_quietly():
@@ -289,7 +290,7 @@ def test_both_rates_are_asked_for_and_never_filled_in_quietly():
     line = _line(h, bid)
     assert float(line["selling_rate"]) == 2180 and float(line["landing_cost"]) == 2050
 
-    out = _post(h, bid, "live/purchase", draft={}, said={"supplier": sup, "lines": [{"item": item, "qty": 7, "unit": "bag"}]}).json()
+    out = _post(h, bid, "live/purchase", draft={}, said={"no_extras": True, "supplier": sup, "lines": [{"item": item, "qty": 7, "unit": "bag"}]}).json()
     assert "code" not in out and out["card"]["ready"] is False and out["card"]["lines"][0]["rate"] is None  # the known price is offered, not used
     assert "the purchase rate, the selling rate" in out["tell"]["ask"]["en"]
     assert out["tell"]["lines"][0]["last_time"]["en"] == "Last time: purchase rate ₹2,050 per bag, selling rate ₹2,180 per bag."
@@ -311,12 +312,12 @@ def test_both_rates_are_asked_for_and_never_filled_in_quietly():
 def test_the_same_as_last_time_for_both_and_a_later_correction():
     h, bid = _owner_and_business()
     sup, item, _ = _names(h, bid)
-    none = _post(h, bid, "live/purchase", draft={}, said={"supplier": sup, "lines": [{"item": item, "qty": 1, "unit": "bag", "same_rate": True, "same_selling_rate": True}]}).json()
+    none = _post(h, bid, "live/purchase", draft={}, said={"no_extras": True, "supplier": sup, "lines": [{"item": item, "qty": 1, "unit": "bag", "same_rate": True, "same_selling_rate": True}]}).json()
     if none["card"]["lines"][0]["hint"]["rate"] is None:
         assert "was never bought here, so there is no last rate" in none["tell"]["missing"][0]
     first = _filled(h, bid, sup, item, rate=2050, selling_rate=2180)
     _post(h, bid, "live/yes", code=first["code"], heard="yes", draft=_screen(first["card"]))
-    out = _post(h, bid, "live/purchase", draft={}, said={"supplier": sup, "lines": [{"item": item, "qty": 3, "unit": "bag", "same_rate": True, "same_selling_rate": True}]}).json()
+    out = _post(h, bid, "live/purchase", draft={}, said={"no_extras": True, "supplier": sup, "lines": [{"item": item, "qty": 3, "unit": "bag", "same_rate": True, "same_selling_rate": True}]}).json()
     ln = out["card"]["lines"][0]
     assert (ln["rate"], ln["selling_rate"]) == (2050, 2180) and out["code"]
     out = _say(h, bid, out["card"], line=1, selling_rate=2200)

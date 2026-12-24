@@ -4,7 +4,7 @@ from __future__ import annotations
 import secrets
 import time
 import uuid
-from datetime import timezone
+from datetime import date, timezone
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -65,6 +65,7 @@ class BeatIn(BaseModel):
 class FormIn(BaseModel):
     draft: dict[str, Any] = Field(default_factory=dict)  # what is on the screen
     said: dict[str, Any] = Field(default_factory=dict)  # what the person just said
+    heard: str = Field(default="", max_length=4000)  # their own words
 
 
 class ChangeIn(FormIn):
@@ -208,8 +209,10 @@ async def live_token(business_id: uuid.UUID, body: StartIn, m: Member, user: Me,
     money = not should_redact_financials(m.role) and bool(m.role == "owner" or ctx.permissions.get("reports_access"))
     buy, count = _may("create_purchase", ctx), _may("record_physical_count", ctx)
     names = await L._names(db, business_id, with_suppliers=buy)
+    from app.services import agent_reports as R
+
     system = L.instructions(
-        name=(user.name or "").split(" ")[0], role=m.role, items=names.items, suppliers=names.suppliers, brokers=names.brokers, money=money, screen=body.screen.for_ai() if body.screen else None, malayalam=body.lang == "ml",
+        name=(user.name or "").split(" ")[0], role=m.role, items=names.items, suppliers=names.suppliers, brokers=names.brokers, money=money, screen=body.screen.for_ai() if body.screen else None, malayalam=body.lang == "ml", how_many=(await R.run_report(ctx, {"topic": "lists"}))["say"]["en"],
     )
     token = await L.one_time_key(key, L.setup(cfg.live_voice_model, cfg.live_voice_name, system, L.tools_for(buy, count, money, _may("create_item", ctx), [a for a in RECORDS.ACTIONS if _may(a, ctx)]), body.resume if going_on else None), left)
     if token is None:
@@ -270,7 +273,8 @@ _ASK = {
     "supplier": ("the supplier", "supplier ആരാണ്"), "item": ("the item", "ഏത് ഐറ്റം"), "qty": ("how many", "എത്ര എണ്ണം"), "unit": ("bag, box or kg", "bag ആണോ kg ആണോ"),
     "rate": ("the purchase rate", "purchase rate എത്ര"), "rate_basis": ("whether the purchase rate is per bag or per kg", "purchase rate ഒരു bag-നാണോ kg-നാണോ"),
     "selling_rate": ("the selling rate", "selling rate എത്ര"), "selling_basis": ("whether the selling rate is per bag or per kg", "selling rate ഒരു bag-നാണോ kg-നാണോ"), "date": ("the date", "തീയതി"),
-    "broker": ("which broker", "ഏത് broker"), "kg_per_bag": ("the kg in one bag", "ഒരു bag എത്ര kg"), "lines": ("the items", "ഏതൊക്കെ ഐറ്റം"),
+    "broker": ("which broker", "ഏത് broker"), "commission": ("whether the commission is percent, or rupees for a bag, a kg or the whole bill", "commission ശതമാനമാണോ, bag-നാണോ, kg-നാണോ, bill-നാണോ"),
+    "discount": ("the discount in percent", "discount എത്ര ശതമാനം"), "payment_days": ("the payment days", "payment എത്ര ദിവസം"), "kg_per_bag": ("the kg in one bag", "ഒരു bag എത്ര kg"), "lines": ("the items", "ഏതൊക്കെ ഐറ്റം"),
 }
 
 
@@ -300,6 +304,62 @@ def _last_time(ln: dict[str, Any]) -> dict[str, str] | None:
     return {"en": " ".join(en), "ml": " ".join(ml)} if en else None
 
 
+_COMM = {"percent": ("percent", "ശതമാനം"), "flat_bag": ("a bag", "ഒരു bag-ന്"), "flat_kg": ("a kg", "ഒരു kg-ക്ക്"), "flat_box": ("a box", "ഒരു box-ന്"), "flat_tin": ("a tin", "ഒരു tin-ന്"), "flat_invoice": ("for the bill", "bill-ന്")}
+
+
+def _terms_said(t: dict[str, Any], discount_money: float | None = None) -> tuple[list[str], list[str]]:
+    """Everything beside the goods that is on the bill, in words. What changes the money is never left out."""
+    en, ml = [], []
+    if t.get("broker_name"):
+        en.append(f"broker {t['broker_name']}")
+        ml.append(f"broker {t['broker_name']}")
+    if t.get("commission_percent"):
+        en.append(f"commission {num(t['commission_percent'])} percent")
+        ml.append(f"commission {num(t['commission_percent'])} ശതമാനം")
+    elif t.get("commission_money"):
+        e, m = _COMM[t.get("commission_mode") or "flat_invoice"]
+        en.append(f"commission {_rs(t['commission_money'])} {e}")
+        ml.append(f"commission {m} {rate(t['commission_money'])} രൂപ")
+    if t.get("payment_days") is not None:
+        d = int(t["payment_days"])
+        en.append(f"payment in {d} days" if d else "payment now")
+        ml.append(f"payment {d} ദിവസം" if d else "payment ഇപ്പോൾ")
+    if t.get("discount"):
+        en.append(f"discount {num(t['discount'])} percent" + (f", {_rs(discount_money)}" if discount_money else ""))
+        ml.append(f"discount {num(t['discount'])} ശതമാനം" + (f", {rate(discount_money)} രൂപ" if discount_money else ""))
+    if t.get("freight_amount"):
+        inside = t.get("freight_type") == "included"
+        en.append(f"freight {_rs(t['freight_amount'])}" + (", already in the rate" if inside else ""))
+        ml.append(f"freight {rate(t['freight_amount'])} രൂപ" + (", rate-ൽ ഉൾപ്പെട്ടത്" if inside else ""))
+    return en, ml
+
+
+def _ask_once(card: dict[str, Any]) -> dict[str, str] | None:
+    """Broker, payment days, discount and commission are asked one time, together. Not when the person already gave them."""
+    t, offer = card["terms"], card.get("offer") or {}
+    if card["extras_asked"] or card.get("photo"):
+        return None
+    if any(t.get(k) not in (None, "") for k in ("broker_id", "payment_days", "discount", "commission_percent", "commission_money")):
+        if not (t.get("broker_id") and (offer.get("commission_percent") or offer.get("commission_money"))):
+            return None
+        en, ml = _terms_said({k: v for k, v in offer.items() if k.startswith("commission")})
+        return {"en": f"{t['broker_name']}'s usual {en[0]}. Shall I add it?", "ml": f"{t['broker_name']}-ന്റെ {ml[0]} ചേർക്കട്ടെ?"}
+    en, ml = _terms_said(offer)
+    return {
+        "en": "Any broker, payment days, discount or commission?" + (f" Last time: {', '.join(en)}." if en else ""),
+        "ml": "Broker, payment ദിവസം, discount, commission വല്ലതും ഉണ്ടോ?" + (f" കഴിഞ്ഞ തവണ {', '.join(ml)}." if ml else ""),
+    }
+
+
+def _make_new(card: dict[str, Any], ctx: ToolContext) -> dict[str, str] | None:
+    """A name that is not in the shop's lists and sounds like none of them: a new one can be made, and the purchase waits."""
+    for what, tool, r in [("supplier", "create_supplier", card["supplier"]), ("broker", "create_broker", card.get("broker") or {}), *(("item", "create_item", ln["item"]) for ln in card["lines"])]:
+        if r.get("name") and r.get("state") == "missing" and _may(tool, ctx):
+            word = {"supplier": "supplier", "broker": "broker", "item": "ഐറ്റം"}[what]
+            return {"what": what, "name": r["name"], "en": f"There is no {what} called {r['name']}. Shall I make a new one?", "ml": f"{r['name']} എന്ന {word} ഇല്ല. പുതിയത് ഉണ്ടാക്കട്ടെ?"}
+    return None
+
+
 def _tell(card: dict[str, Any]) -> dict[str, Any]:
     """What the voice needs to go on, in words. The numbers are the server's."""
     lines = [
@@ -308,6 +368,8 @@ def _tell(card: dict[str, Any]) -> dict[str, Any]:
         for i, ln in enumerate(card["lines"])
     ]
     out: dict[str, Any] = {"supplier": card["supplier"]["name"] or None, "lines": lines, "total": _rs(card["total"]) if card["total"] is not None else None}
+    if said := _terms_said(card["terms"], card.get("discount_money"))[0]:
+        out["also"] = said
     sell = _no_sell(card)
     if card["issues"] or sell:
         fields = list(dict.fromkeys([i["field"] for i in card["issues"]] + (["selling_rate"] if sell else [])))
@@ -335,10 +397,18 @@ def _read_back(card: dict[str, Any]) -> dict[str, str]:
         sper = _per(ln, ln["selling_basis_key"])
         en.append(f"{q} of {ln['item']['name']}, purchase rate {_rs(ln['rate'])} {per}, " + (f"selling rate {_rs(sell)} {sper}" if sell else "no selling rate"))
         ml.append(f"{ln['item']['name']} {q}, purchase rate {per} {num(ln['rate'])} രൂപ, " + (f"selling rate {sper} {num(sell)} രൂപ" if sell else "selling rate ഇല്ല"))
-    days = card["terms"].get("payment_days")
+    xen, xml = _terms_said(card["terms"], card.get("discount_money"))
+    if card.get("invoice_number"):
+        xen.append(f"invoice {card['invoice_number']}")
+        xml.append(f"invoice {card['invoice_number']}")
+    if card["purchase_date"] != business_today().isoformat():
+        day = date.fromisoformat(card["purchase_date"])
+        xen.append(f"dated {day.day} {day:%B}")
+        xml.append(f"തീയതി {day.day} {day:%B}")
+    more_en, more_ml = (f" {', '.join(x)}." if x else "" for x in (xen, xml))
     return {
-        "en": f"{card['supplier']['name']}: {'; '.join(en)}. Total {_rs(card['total'])}{f', payment in {days} days' if days else ''}. Shall I save it?",
-        "ml": f"{card['supplier']['name']}: {'; '.join(ml)}. ആകെ {num(card['total'])} രൂപ{f', payment {days} ദിവസം' if days else ''}. Save ചെയ്യട്ടെ?",
+        "en": f"{card['supplier']['name']}: {'; '.join(en)}.{more_en[:2].upper()}{more_en[2:]} Total {_rs(card['total'])}. Shall I save it?",
+        "ml": f"{card['supplier']['name']}: {'; '.join(ml)}.{more_ml} ആകെ {num(card['total'])} രൂപ. Save ചെയ്യട്ടെ?",
     }
 
 
@@ -355,9 +425,14 @@ async def live_purchase(business_id: uuid.UUID, body: FormIn, m: Member, user: M
     ctx = _ctx(business_id, m, db, user)
     if not _may("create_purchase", ctx):
         raise HTTPException(403, "forbidden")
-    card, args = await build_card(ctx, {**L.merge_draft(body.draft, body.said), "pick_only_match": True, "ask_rates": True})
+    card, args = await build_card(ctx, {**L.merge_draft(body.draft, L.only_what_was_said(body.said, body.heard)), "pick_only_match": True, "ask_rates": True})
     out: dict[str, Any] = {"card": card, "tell": _tell(card)}
+    if new := _make_new(card, ctx):
+        out["tell"]["make_new"] = new
     if not card["ready"] or args is None:
+        return out
+    if same := card.get("similar"):
+        out["tell"]["needs_tap"] = f"Bill {same['bill']} was just saved with the same supplier, items and amount. Say this first and ask if it is really another bill. If it is, they press Save on the screen."
         return out
     odd = _odd_price(card)
     if odd:
@@ -365,6 +440,11 @@ async def live_purchase(business_id: uuid.UUID, body: FormIn, m: Member, user: M
         return out
     if _no_sell(card):
         return out
+    if once := _ask_once(card):
+        card["extras_asked"] = True
+        out["tell"]["ask_once"] = once
+        return out
+    card["extras_asked"] = True  # taking a broker off again does not bring the question back
     out["tell"]["read_back"] = _read_back(card)
     paper = (card.get("photo") or {}).get("total")
     if paper and abs(paper - card["total"]) > 1:

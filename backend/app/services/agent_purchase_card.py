@@ -149,6 +149,56 @@ async def last_terms(ctx: ToolContext, supplier_id: uuid.UUID) -> dict[str, Any]
     return _terms_of(p) if p is not None else {k: None for k in TERM_KEYS}
 
 
+def _has_commission(t: dict[str, Any]) -> bool:
+    return bool(t.get("commission_percent") or t.get("commission_money"))
+
+
+async def _usual_terms(ctx: ToolContext, supplier_id: str, broker_id: str | None) -> dict[str, Any]:
+    """What this supplier's last bill had, or what is written on the supplier and the broker. Offered in a talk, never filled in quietly."""
+    out = {k: v for k, v in (await last_terms(ctx, uuid.UUID(supplier_id))).items() if v}
+    s = await ctx.db.get(Supplier, uuid.UUID(supplier_id))
+    if s is not None:
+        for k, v in (("broker_id", str(s.broker_id) if s.broker_id else None), ("payment_days", s.default_payment_days), ("discount", _f(s.default_discount))):
+            if v and not out.get(k):
+                out[k] = v
+    if broker_id and out.get("broker_id") != broker_id:  # another broker this time: not the old one's commission
+        for k in ("broker_id", "commission_mode", "commission_percent", "commission_money"):
+            out.pop(k, None)
+    if not _has_commission(out) and (bid := _uuid(broker_id or out.get("broker_id"))) and (b := await ctx.db.get(Broker, bid)) is not None and b.commission_value:
+        flat = b.commission_type == "flat"
+        out |= {"commission_mode": "flat_invoice" if flat else "percent", "commission_money" if flat else "commission_percent": _f(b.commission_value)}
+    if not _has_commission(out):
+        out.pop("commission_mode", None)
+    if not out.get("freight_amount"):
+        out.pop("freight_type", None)
+    return out
+
+
+def _add_usual(terms: dict[str, Any], usual: dict[str, Any]) -> dict[str, Any]:
+    """The usual terms this bill does not have yet."""
+    return {k: v for k, v in usual.items() if not terms.get(k) and not (k.startswith("commission") and _has_commission(terms)) and not (k.startswith("freight") and terms.get("freight_amount"))}
+
+
+_COMMISSION_UNIT = {"flat_kg": ("kg", "bag"), "flat_bag": ("bag",), "flat_box": ("box",), "flat_tin": ("tin",)}
+
+
+def _term_issues(terms: dict[str, Any], draft: dict[str, Any], units: list[str | None]) -> list[dict[str, Any]]:
+    out = []
+    days, disc, pct = _f(terms.get("payment_days")), _f(terms.get("discount")), _f(terms.get("commission_percent"))
+    if days is not None and not 0 <= days <= 365:
+        out.append(_issue(None, "payment_days", "Payment days must be between 0 and 365."))
+    if disc is not None and not 0 <= disc < 100:
+        out.append(_issue(None, "discount", "The discount is in percent. How many percent?"))
+    if pct is not None and not 0 <= pct <= 100:
+        out.append(_issue(None, "commission", "A commission in percent cannot be more than 100."))
+    if draft.get("commission_said") not in (None, ""):
+        out.append(_issue(None, "commission", f"Commission {A._inr(_f(draft['commission_said']) or 0).lstrip('₹')}: percent, or rupees for each bag, each kg or the whole bill?"))
+    need = _COMMISSION_UNIT.get(str(terms.get("commission_mode") or ""))
+    if need and terms.get("commission_money") and units and all(units) and not set(units) & set(need):
+        out.append(_issue(None, "commission", f"Nothing on this bill is in {({'kg': 'kg', 'box': 'boxes'}.get(need[0]) or need[0] + 's')}. Is the commission in percent, or rupees for the whole bill?"))
+    return out
+
+
 def _terms_of(p: TradePurchase) -> dict[str, Any]:
     return {
         "broker_id": str(p.broker_id) if p.broker_id else None,
@@ -278,7 +328,7 @@ async def build_card(ctx: ToolContext, draft: dict[str, Any]) -> tuple[dict[str,
     heard = {"supplier": _heard(sup, was_heard.get("supplier")), "broker": None}
     learn = _to_learn("supplier", sup, heard["supplier"])
     terms = {k: None for k in TERM_KEYS}
-    if sup["id"]:
+    if sup["id"] and not ask_rates:
         terms.update(await last_terms(ctx, uuid.UUID(sup["id"])))
     if isinstance(draft.get("terms"), dict):
         terms.update({k: v for k, v in draft["terms"].items() if k in TERM_KEYS})
@@ -291,11 +341,22 @@ async def build_card(ctx: ToolContext, draft: dict[str, Any]) -> tuple[dict[str,
         if broker["state"] == "ok":
             terms["broker_id"], broker = broker["id"], None
         else:
+            terms["broker_id"] = None
             issues.append(_issue(None, "broker", f"Pick the broker for '{broker['name']}'." if broker["state"] == "choose" else f"No broker matches '{broker['name']}'."))
     elif was_heard.get("broker") and terms["broker_id"]:  # picked on the screen
         heard["broker"] = str(was_heard["broker"])[:80]
         learn += _to_learn("broker", {"id": terms["broker_id"]}, heard["broker"])
+    offer: dict[str, Any] = {}
+    if sup["id"] and (ask_rates or draft.get("same_terms")):
+        offer = _add_usual(terms, await _usual_terms(ctx, sup["id"], terms["broker_id"]))
+        if broker is not None:
+            offer.pop("broker_id", None)
+        if draft.get("same_terms"):
+            terms.update(offer)
+            offer = {}
     terms["broker_name"] = await _broker_name(ctx, terms["broker_id"])
+    if offer.get("broker_id"):
+        offer["broker_name"] = await _broker_name(ctx, offer["broker_id"])
 
     gst_inclusive = bool(draft.get("gst_inclusive"))
     item_rows = await _item_rows(ctx)
@@ -397,9 +458,13 @@ async def build_card(ctx: ToolContext, draft: dict[str, Any]) -> tuple[dict[str,
         cards.append(c)
     if not raw_lines:
         issues.append(_issue(None, "lines", "Which items and how many?"))
+    issues.extend(_term_issues(terms, draft, [c["unit"] for c in cards]))
 
     args: dict[str, Any] | None = None
     total: float | None = None
+    similar: dict[str, Any] | None = None
+    discount_money: float | None = None
+    rupees_off = _f(draft.get("discount_rupees"))
     if not issues and sup["id"]:
         args = {
             "supplier_id": sup["id"], "supplier_name": sup["name"], "purchase_date": d.isoformat(), "lines": rows,
@@ -410,6 +475,14 @@ async def build_card(ctx: ToolContext, draft: dict[str, Any]) -> tuple[dict[str,
         if draft.get("invoice_number"):
             args["invoice_number"] = str(draft["invoice_number"])[:64]
         try:
+            if rupees_off or terms["discount"]:
+                goods = float(build_trade_purchase_preview(A._purchase_body({**args, "terms": {}})).total_amount)
+                if rupees_off and goods > 0:  # a bill keeps its discount in percent
+                    terms["discount"] = args["terms"]["discount"] = round(rupees_off / goods * 100, 2)
+                    rupees_off = None
+                discount_money = round(goods * float(terms["discount"] or 0) / 100, 2)
+                if not 0 <= float(terms["discount"] or 0) < 100:
+                    raise ValueError("The discount is more than the bill.")
             body = A._purchase_body(args)
             check = build_trade_purchase_validate(body)
             if not check.ok:
@@ -418,6 +491,7 @@ async def build_card(ctx: ToolContext, draft: dict[str, Any]) -> tuple[dict[str,
                 args = None
             else:
                 total = float(build_trade_purchase_preview(body).total_amount)
+                similar = await _similar_bill(ctx, body, total)
         except Exception as e:  # noqa: BLE001 - a schema problem shows on the card, not after Save
             first = e.errors()[0] if hasattr(e, "errors") else None
             issues.append(_issue(None, "lines", (f"{'.'.join(str(x) for x in first['loc'])}: {first['msg']}" if first else str(e))[:300]))
@@ -434,6 +508,12 @@ async def build_card(ctx: ToolContext, draft: dict[str, Any]) -> tuple[dict[str,
         "broker": broker,  # a spoken broker name that still has to be picked
         "request_id": str(draft.get("request_id") or uuid.uuid4().hex),
         "total": total,
+        "offer": offer or None,
+        "extras_asked": bool(draft.get("extras_asked")),
+        "commission_said": _f(draft.get("commission_said")),
+        "discount_rupees": rupees_off,
+        "discount_money": discount_money,
+        "similar": similar,
         "issues": issues,
         "ready": not issues and total is not None,
         "ask_rates": ask_rates,
@@ -443,6 +523,16 @@ async def build_card(ctx: ToolContext, draft: dict[str, Any]) -> tuple[dict[str,
     if args is not None:
         args["request_id"] = card["request_id"]
     return card, args
+
+
+async def _similar_bill(ctx: ToolContext, body: Any, total: float) -> dict[str, Any] | None:
+    """A bill saved lately with the same supplier, items and amount: said before Save, by the same rule that stops it at Save."""
+    from decimal import Decimal
+
+    from app.services.trade_purchase_service import find_matching_duplicate_trade_purchase
+
+    p = await find_matching_duplicate_trade_purchase(ctx.db, A._bid(ctx), supplier_id=body.supplier_id, purchase_date=body.purchase_date, lines=body.lines, target_total=Decimal(str(total)))
+    return None if p is None else {"id": str(p.id), "bill": p.human_id, "date": p.purchase_date.isoformat(), "total": float(p.total_amount or 0)}
 
 
 def _selling_note(row: dict[str, Any], hint: dict[str, Any], kg: float) -> str | None:

@@ -23,6 +23,7 @@ export interface CountForm { item_id: string; item: string; qty: number; unit: s
 export type LogEntry = { role: 'user' | 'bot'; text: string } | { role: 'report'; report: Report }
 
 interface Tell { read_back?: { en: string; ml: string }; needs_tap?: string; [k: string]: unknown }
+type Named = 'supplier' | 'broker' | 'item'
 interface State {
   phase: TalkPhase
   /** The panel is on the screen (the talk itself may be over while a form still waits). */
@@ -35,6 +36,8 @@ interface State {
   items: ItemCardData | null
   /** supplier, broker, category, item edit, goods, damage, payment, bill */
   change: ChangeCardData | null
+  /** A purchase that waits while a new supplier, broker or item is made. It comes back by itself, with the new name on it. */
+  waiting: { card: Card; what: Named | null; name: string } | null
   /** forms from a photo that wait for their turn */
   queue: PhotoStep[]
   reading: boolean
@@ -52,7 +55,7 @@ interface State {
   /** What was said, for the chat page to keep. */
   log: LogEntry[]
 }
-const IDLE: State = { phase: 'off', open: false, level: 0, heard: '', reply: '', card: null, items: null, change: null, queue: [], reading: false, needsTap: '', count: null, report: null, saved: null, secondsLeft: null, note: '', hold: false, held: false, offerHold: false, log: [] }
+const IDLE: State = { phase: 'off', open: false, level: 0, heard: '', reply: '', card: null, items: null, change: null, waiting: null, queue: [], reading: false, needsTap: '', count: null, report: null, saved: null, secondsLeft: null, note: '', hold: false, held: false, offerHold: false, log: [] }
 export const useTalk = create<State>(() => IDLE)
 const set = useTalk.setState
 const get = useTalk.getState
@@ -97,9 +100,10 @@ export async function startTalk(bid: string, screen: Screen): Promise<'live' | '
 }
 async function begin(bid: string, screen: Screen): Promise<'live' | 'fallback' | 'no'> {
   const mine = ++attempt
+  lastBid = bid
   const early: ArrayBuffer[] = [] // said while still connecting: sent as soon as the line is open
   const player = createStreamPlayer((on) => { if (now?.player === player) onVoice(now, on) }) // made in the tap, or phones keep it silent
-  set((s) => ({ ...IDLE, log: s.log, card: s.card, items: s.items, change: s.change, queue: s.queue, needsTap: s.needsTap, count: s.count, hold: holdWanted(), phase: 'starting', open: liveKnown }))
+  set((s) => ({ ...IDLE, log: s.log, card: s.card, items: s.items, change: s.change, waiting: s.waiting, queue: s.queue, needsTap: s.needsTap, count: s.count, hold: holdWanted(), phase: 'starting', open: liveKnown }))
   let mic: Awaited<ReturnType<typeof openMicStream>> | undefined
   const fail = (r: 'fallback' | 'no', note = '') => {
     if (mic && 'off' in mic) mic.off()
@@ -230,7 +234,7 @@ export function endTalk(note = '') {
   }
   holdSounds(false)
   flushTurn(s)
-  set((x) => ({ phase: 'off', level: 0, held: false, offerHold: false, note, open: !!(x.card || x.count || x.saved || note) && x.open }))
+  set((x) => ({ phase: 'off', level: 0, held: false, offerHold: false, note, open: !!(x.card || x.count || x.items || x.change || x.saved || note) && x.open }))
 }
 /** Close the panel. Unsaved forms are dropped. */
 export function closePanel() { endTalk(); set((s) => ({ ...IDLE, log: s.log })) }
@@ -378,10 +382,10 @@ interface FormReply { card: Card; tell: Tell; code?: string }
 async function fill(s: Session, draft: Draft | Record<string, never>, said: Record<string, unknown>): Promise<Tell> {
   s.code = null
   s.read = false
-  const r = await post<FormReply>(s.bid, 'live/purchase', { draft, said })
+  const r = await post<FormReply>(s.bid, 'live/purchase', { draft, said, heard: s.turn.slice(-600) })
   if (now !== s) return r.tell
   s.code = r.code ?? null
-  set({ card: r.card, needsTap: r.tell.needs_tap ?? '', count: null, items: null, change: null, report: null, saved: null, open: true })
+  set({ card: r.card, waiting: null, needsTap: r.tell.needs_tap ?? '', count: null, items: null, change: null, report: null, saved: null, open: true })
   return r.tell
 }
 async function fillItems(s: Session, draft: ItemDraft | Record<string, never>, said: Record<string, unknown>): Promise<Tell> {
@@ -390,7 +394,7 @@ async function fillItems(s: Session, draft: ItemDraft | Record<string, never>, s
   const r = await post<{ card: ItemCardData; tell: Tell; code?: string }>(s.bid, 'live/items', { draft, said })
   if (now !== s) return r.tell
   s.code = r.code ?? null
-  set({ items: r.card, needsTap: r.tell.needs_tap ?? '', card: null, change: null, count: null, report: null, saved: null, open: true })
+  set({ items: r.card, waiting: park('item'), needsTap: r.tell.needs_tap ?? '', card: null, change: null, count: null, report: null, saved: null, open: true })
   return r.tell
 }
 async function fillChange(s: Session, action: string, draft: ChangeCardData['values'], said: Record<string, unknown>): Promise<Tell> {
@@ -399,18 +403,47 @@ async function fillChange(s: Session, action: string, draft: ChangeCardData['val
   const r = await post<{ card: ChangeCardData; tell: Tell; code?: string }>(s.bid, 'live/change', { action, draft, said })
   if (now !== s) return r.tell
   s.code = r.code ?? null
-  set({ change: r.card, needsTap: r.tell.needs_tap ?? '', card: null, items: null, count: null, report: null, saved: null, open: true })
+  set({ change: r.card, waiting: park(action === 'create_supplier' ? 'supplier' : action === 'create_broker' ? 'broker' : null), needsTap: r.tell.needs_tap ?? '', card: null, items: null, count: null, report: null, saved: null, open: true })
   return r.tell
 }
+/** Another form opens over a purchase: the purchase is kept. */
+function park(what: Named | null): State['waiting'] {
+  const { card, waiting } = get()
+  if (!card) return waiting
+  const missing = what === 'supplier' ? card.supplier : what === 'broker' ? card.broker : what === 'item' ? card.lines.find((l) => !l.item.id)?.item : null
+  return { card, what: missing && !missing.id ? what : null, name: missing?.name ?? '' }
+}
+/** The purchase that waited, with the new name put in where it was missing. */
+export function withNew(w: NonNullable<State['waiting']>, made?: { id: string; name: string }): Card {
+  if (!made || !w.what) return w.card
+  const ok = { id: made.id, name: made.name, state: 'ok' as const, candidates: [] }
+  if (w.what === 'supplier') return { ...w.card, supplier: ok }
+  if (w.what === 'broker') return { ...w.card, broker: null, terms: { ...w.card.terms, broker_id: made.id, broker_name: made.name } }
+  const i = w.card.lines.findIndex((l) => !l.item.id && l.item.name === w.name)
+  return { ...w.card, lines: w.card.lines.map((l, j) => (j === i ? { ...l, item: ok } : l)) }
+}
+/** Bring it back. The voice gets the form again and goes on with what is missing. */
+function comeBack(made?: { id: string; name: string }) {
+  const w = get().waiting
+  if (!w) return false
+  const card = withNew(w, made)
+  set({ card, waiting: null, items: null, change: null, count: null, open: true })
+  const s = now
+  if (s) void refill(s, made ? `${made.name} is saved and is on the purchase now` : 'The purchase is open again')
+  else if (lastBid) void editForm(lastBid, draftOf(card)).catch(() => undefined)
+  return true
+}
+let lastBid = ''
 /** The open form, checked again as it is on the screen. */
 const recheck = (s: Session): Promise<Tell> | null => {
   const { card, items, change } = get()
   return card ? fill(s, draftOf(card), {}) : items ? fillItems(s, itemDraftOf(items), {}) : change ? fillChange(s, change.action, change.values, {}) : null
 }
-async function refill(s: Session) {
+async function refill(s: Session, why = 'The form on the screen now, changed by hand') {
+  const saved = get().saved
   const check = recheck(s)
   if (!check) return
-  try { const tell = await check; send(s, { realtimeInput: { text: `[The form on the screen now, changed by hand. Say read_back or ask for what is missing.] ${JSON.stringify(tell)}` } }) } catch { /* the form shows its own problem */ }
+  try { const tell = await check; if (saved && now === s) set({ saved }); send(s, { realtimeInput: { text: `[${why}. Say read_back or ask for what is missing.] ${JSON.stringify(tell)}` } }) } catch { /* the form shows its own problem */ }
 }
 
 /** The server words things in English and Malayalam. The voice gets only the language that was just spoken, so it cannot pick the wrong one. */
@@ -433,7 +466,7 @@ async function runTool(s: Session, name: string, args: Record<string, unknown>):
       addLogReport(s, result)
       return { say: result.say, metrics: result.metrics, rows: (result.rows ?? []).slice(0, 5).map((r) => ({ name: r.title, value: r.text ?? r.value, unit: r.unit, note: r.sub })), bills: (result.bills ?? []).slice(0, 4).map((r) => ({ supplier: r.title, total: r.value, note: r.sub })) }
     }
-    if (name === 'purchase_form') return { ...(await fill(s, get().card && !args.start_new ? draftOf(get().card!) : {}, args)) }
+    if (name === 'purchase_form') { const c = get().card ?? get().waiting?.card; return { ...(await fill(s, c && !args.start_new ? draftOf(c) : {}, args)) } }
     if (name === 'item_form') return { ...(await fillItems(s, get().items && !args.start_new ? itemDraftOf(get().items!) : {}, args)) }
     if (name === 'change_form') {
       const { action, start_new, ...said } = args as { action: string; start_new?: boolean }
@@ -445,11 +478,11 @@ async function runTool(s: Session, name: string, args: Record<string, unknown>):
       s.read = false
       const r = await post<{ count: Omit<CountForm, 'tap_code'> | null; tell: Tell; code: string | null; tap_code?: string }>(s.bid, 'live/count', args)
       s.code = r.code ?? null
-      if (r.count) set({ count: { ...r.count, tap_code: r.tap_code!, needsTap: r.tell.needs_tap }, card: null, items: null, change: null, report: null, saved: null, open: true })
+      if (r.count) set({ count: { ...r.count, tap_code: r.tap_code!, needsTap: r.tell.needs_tap }, waiting: park(null), card: null, items: null, change: null, report: null, saved: null, open: true })
       return r.tell
     }
     if (name === 'save_now') return await saveBySpokenYes(s)
-    if (name === 'close_form') { s.code = null; set({ card: null, items: null, change: null, count: null, needsTap: '' }); return { closed: true } }
+    if (name === 'close_form') { s.code = null; if (!get().card && comeBack()) return { closed: true, note: 'The purchase that was waiting is open again.' }; set({ card: null, items: null, change: null, count: null, needsTap: '' }); return { closed: true } }
     if (name === 'look_at_screen') return { ...screenNow(location.pathname, true) }
     if (name === 'end_talk') { s.leaving = true; return { ok: true } }
     return { error: 'That is not possible by voice.' }
@@ -482,11 +515,20 @@ async function saveBySpokenYes(s: Session): Promise<Record<string, unknown>> {
   }
 }
 
-interface SaveReply { say: { en: string; ml: string }; undo_code?: string; items?: SavedItem[] }
+interface SaveReply { say: { en: string; ml: string }; id?: string; undo_code?: string; items?: SavedItem[] }
 function onSaved(r: SaveReply) {
+  const made = madeBy(r.id, r.items)
   set({ card: null, items: null, change: null, count: null, needsTap: '', saved: { text: r.say.en, undo: r.undo_code, until: Date.now() + 10_000 } })
   void queryClient.invalidateQueries()
-  nextFromPhoto(r.items)
+  if (!comeBack(made)) nextFromPhoto(r.items)
+}
+/** What was just made for the purchase that waits. */
+function madeBy(id?: string, items?: SavedItem[]) {
+  const { change, waiting } = get()
+  if (!waiting?.what) return undefined
+  if (waiting.what === 'item') return items?.[0] && { id: items[0].id, name: items[0].name }
+  const name = String(change?.values.name ?? '')
+  return id && name ? { id, name } : undefined
 }
 
 // ------------------------------------------------------------------ the screen's own buttons
@@ -504,6 +546,23 @@ export async function editItems(bid: string, draft: ItemDraft): Promise<void> {
 export async function editChange(bid: string, action: string, draft: ChangeCardData['values']): Promise<void> {
   if (now) { const tell = await fillChange(now, action, draft, {}); if (now) send(now, { realtimeInput: { text: `[The person changed the form by hand. It now says:] ${JSON.stringify(tell)}` } }); return }
   set({ change: await post<ChangeCardData>(bid, 'change-card', { action, draft }) })
+}
+/** "New broker: Ravi" on the form. */
+export async function makeNew(bid: string, what: Named, name: string): Promise<void> {
+  lastBid = bid
+  set({ waiting: park(what) })
+  try {
+    if (what === 'item') {
+      if (now) { const tell = await fillItems(now, {}, { lines: [{ name }] }); if (now) send(now, { realtimeInput: { text: `[The person opened the form for a new item by hand.] ${JSON.stringify(tell)}` } }); return }
+      const items = await post<ItemCardData>(bid, 'item-card', { draft: {}, said: { lines: [{ name }] } })
+      set({ items, card: null })
+    } else {
+      const action = `create_${what}`
+      if (now) { const tell = await fillChange(now, action, {}, { name }); if (now) send(now, { realtimeInput: { text: `[The person opened the form for a new ${what} by hand.] ${JSON.stringify(tell)}` } }); return }
+      const change = await post<ChangeCardData>(bid, 'change-card', { action, draft: { name } })
+      set({ change, card: null })
+    }
+  } catch (e) { set({ waiting: null }); throw e }
 }
 /** Saved with the button: nothing is left for a spoken yes. */
 /** A photo taken in the talk panel. The forms open one after the other; the voice asks for what is missing and a yes can save them. */
@@ -527,14 +586,16 @@ function nextFromPhoto(saved?: SavedItem[]) {
   void open.then(() => set({ saved: undo, open: true })).catch(() => set(step.kind === 'items' ? { items: step.card } : { card: step.card }))
 }
 export function skipForm() {
+  if (!get().card && comeBack()) return
   if (now) { now.code = null; send(now, { realtimeInput: { text: '[The person skipped this form. It is not saved.]' } }) }
   set({ card: null, items: null, change: null, needsTap: '' })
   nextFromPhoto()
 }
-export function savedByTap(text: string, undo?: string, items?: SavedItem[]) {
+export function savedByTap(text: string, undo?: string, items?: SavedItem[], id?: string) {
+  const made = madeBy(id, items)
   if (now) { now.code = null; send(now, { realtimeInput: { text: '[The person pressed Save on the screen. It is saved.]' } }) }
   set({ card: null, items: null, change: null, needsTap: '', saved: { text, undo, until: Date.now() + 10_000 } })
-  nextFromPhoto(items)
+  if (!comeBack(made)) nextFromPhoto(items)
 }
 export async function saveCountByTap(bid: string, c: CountForm) {
   if (now) now.code = null

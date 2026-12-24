@@ -33,7 +33,7 @@ MAX_WAITING = 50
 MAX_SIZE = 30_000  # letters in one request
 KINDS = {"create_purchase": "purchase", "create_item": "item", **{a: "change" for a in RECORDS.ACTIONS}}
 WORDS = {
-    "create_purchase": "a purchase", "create_item": "a new item", "create_supplier": "a new supplier", "create_broker": "a new broker", "create_category": "a new category",
+    "create_purchase": "a purchase", "create_item": "a new item", "create_supplier": "a new supplier", "create_broker": "a new broker", "edit_supplier": "a change of a supplier", "edit_broker": "a change of a broker", "create_category": "a new category",
     "create_subcategory": "a new subcategory", "edit_item": "a change to an item", "receive_goods": "goods received", "report_damage": "damaged goods", "supplier_payment": "a supplier payment",
     "edit_purchase": "a change to a bill", "cancel_purchase": "a bill to cancel", "record_physical_count": "a stock count", "adjust_stock": "a stock change", "mark_purchase_arrived": "an arrived delivery",
 }

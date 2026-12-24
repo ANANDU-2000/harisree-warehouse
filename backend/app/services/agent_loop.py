@@ -36,6 +36,8 @@ def detect_lang(text: str) -> str:
 # Plain questions the app understands by itself: no AI call, so the answer is there at once.
 _QUICK: tuple[tuple[str, dict[str, Any]], ...] = (
     (r"(what( is|'s)?|which items?( are)?|show)?( me)?( the)? ?(low (on|in) stock|low stock|low stock items|running low)", {"topic": "low_stock"}),
+    (r"(how many|total|number of|count of)( total)? (suppliers?|brokers?|items?|products?|categories|subcategories)( (and|,) (suppliers?|brokers?|items?|categories))*( (do|did) (we|i|you) have| are there| have we| in (the )?(shop|app|list|system))*( now| in total)?", {"topic": "lists"}),
+    (r"(ആകെ )?എത്ര (സപ്ലയർ|സപ്ലയേഴ്സ്|ബ്രോക്കർ|ബ്രോക്കർമാർ|ഐറ്റം|supplier|broker|item)s?( ഉണ്ട്| ഉണ്ട)?", {"topic": "lists"}),
     (r"what (should|do) (i|we) (need to )?(order|reorder|buy)( today| now)?", {"topic": "low_stock"}),
     (r"(which|what|show|any)?( me)?( the)? ?(deliveries|pending deliveries)( are)?( pending| waiting)?", {"topic": "deliveries"}),
     (r"(total |show )?(today'?s purchases?|purchases? today)( total)?", {"topic": "purchases", "period": "today"}),

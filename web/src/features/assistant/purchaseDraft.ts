@@ -59,6 +59,17 @@ export interface Card {
   ready: boolean
   /** a price nobody gave is asked for, not filled in from last time */
   ask_rates?: boolean
+  /** what this supplier's last bill had, or what is written on the supplier or broker: offered, never filled in quietly */
+  offer?: (Partial<Terms> & { broker_name?: string | null }) | null
+  /** broker, payment days, discount and commission were asked about already */
+  extras_asked?: boolean
+  /** a commission said without its kind: percent, or rupees for what? */
+  commission_said?: number | null
+  /** a discount said in rupees, until the bill is complete enough to turn it into percent */
+  discount_rupees?: number | null
+  discount_money?: number | null
+  /** a bill saved lately with the same supplier, items and amount */
+  similar?: { id: string; bill: string; date: string; total: number } | null
   /** read from a photo: the total written there, and whether it had a date */
   photo?: { total: number | null; no_date: boolean }
 }
@@ -96,8 +107,32 @@ export function draftOf(c: Card, freshTerms = false) {
     heard: c.heard,
     request_id: c.request_id,
     ask_rates: c.ask_rates || undefined,
+    extras_asked: (!freshTerms && c.extras_asked) || undefined,
+    commission_said: freshTerms ? undefined : c.commission_said ?? undefined,
+    discount_rupees: freshTerms ? undefined : c.discount_rupees ?? undefined,
     photo: c.photo,
   }
 }
 
 export type Draft = ReturnType<typeof draftOf>
+
+export const COMMISSION_KINDS = [
+  { value: 'percent', label: 'percent' }, { value: 'flat_bag', label: '₹ a bag' }, { value: 'flat_kg', label: '₹ a kg' },
+  { value: 'flat_box', label: '₹ a box' }, { value: 'flat_tin', label: '₹ a tin' }, { value: 'flat_invoice', label: '₹ for the bill' },
+] as const
+/** The terms patch for a commission of this kind. */
+export const commissionOf = (value: number | null, mode: string): Pick<Terms, 'commission_mode' | 'commission_percent' | 'commission_money'> => ({
+  commission_mode: value == null ? null : mode, commission_percent: mode === 'percent' ? value : null, commission_money: mode === 'percent' ? null : value,
+})
+export const commissionValue = (t: Partial<Terms>) => t.commission_percent || t.commission_money || null
+const money = (v: number) => `₹${v.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`
+export function commissionText(t: Partial<Terms>): string {
+  const v = commissionValue(t)
+  if (!v) return ''
+  return t.commission_percent ? `${v}%` : `${money(v)} ${(COMMISSION_KINDS.find((k) => k.value === t.commission_mode)?.label ?? '₹ for the bill').slice(2)}`
+}
+/** "RAVI KUMAR, 14 days, commission 1%": what is offered from last time, on one button. */
+export function offerText(o: NonNullable<Card['offer']>): string {
+  const c = commissionText(o)
+  return [o.broker_name, o.payment_days != null && `${o.payment_days} days`, c && `commission ${c}`, o.discount && `discount ${o.discount}%`, o.freight_amount && `freight ${money(o.freight_amount)}`].filter(Boolean).join(', ')
+}

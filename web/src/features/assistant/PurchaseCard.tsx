@@ -9,7 +9,7 @@ import { Button, Chip, Input, Select, confirm, formatDate, formatMoney, formatQt
 import { Pencil, Plus } from '@/ui/icons'
 import { LastTime } from '@/features/learning/LastTime'
 import { useItemMemory } from '@/features/learning/learning'
-import { draftOf, type Candidate, type Card, type CardLine, type Draft, type PriceFrom, type Resolved, type Terms } from './purchaseDraft'
+import { COMMISSION_KINDS, commissionOf, commissionText, commissionValue, draftOf, offerText, type Candidate, type Card, type CardLine, type Draft, type PriceFrom, type Resolved, type Terms } from './purchaseDraft'
 
 export type { Card } from './purchaseDraft'
 
@@ -36,7 +36,7 @@ function LineMemory({ bid, itemId, supplierId, brokerId }: { bid: string; itemId
 }
 
 /** `live`: the form of a live talk. The voice changes `card`; edits by hand go to `onEdit` so both share one draft. */
-export interface LiveForm { card: Card; needsTap: string; onEdit: (d: Draft) => Promise<void> }
+export interface LiveForm { card: Card; needsTap: string; onEdit: (d: Draft) => Promise<void>; /** a name that is not in the lists: make it, while this purchase waits */ onMakeNew?: (what: 'supplier' | 'broker' | 'item', name: string) => Promise<void> }
 
 export function PurchaseCard({ bid, initial, onSaved, onDismiss, live, cancel = 'Cancel', save: saveWith }: { cancel?: string; bid: string; initial: Card; onSaved: (note: string) => void; onDismiss: () => void; live?: LiveForm; /** a request that waits for approval is saved through its own address */ save?: (draft: Draft, allowDuplicate: boolean) => Promise<string> }) {
   const qc = useQueryClient()
@@ -150,10 +150,12 @@ export function PurchaseCard({ bid, initial, onSaved, onDismiss, live, cancel = 
         {r.how_many && <p className="text-[15px] text-body">{r.how_many} names match. Say the brand or size too.</p>}
       </div>
     )
+  const makeNew = (what: 'supplier' | 'broker' | 'item', r: Resolved | null | undefined) =>
+    live?.onMakeNew && r && r.state !== 'ok' && r.name && <div className="px-2 pb-2"><Button variant="secondary" disabled={busy} onClick={() => void live.onMakeNew!(what, r.name).catch((e) => setError(friendlyApiError(e)))} className="min-h-12 max-w-full" data-testid={`card-new-${what}`}><Plus className="size-4 shrink-0" aria-hidden /><span className="min-w-0 truncate">New {what}: {r.name}</span></Button></div>
   const named = (name: string): Resolved => ({ id: null, name, state: 'missing', candidates: [] })
   const picked = (c: Candidate): Resolved => ({ id: c.id, name: c.name, state: 'ok', candidates: [] })
   const brokerName = card.broker?.name || t.broker_name || ''
-  const general = card.issues.filter((i) => i.line === null && !['supplier', 'date', 'broker'].includes(i.field))
+  const general = card.issues.filter((i) => i.line === null && !['supplier', 'date', 'broker', 'commission', 'discount', 'payment_days'].includes(i.field))
 
   return (
     <div data-testid="purchase-card" className="grid grid-cols-[minmax(0,1fr)] gap-2 rounded-2xl border border-border bg-card p-3">
@@ -161,6 +163,7 @@ export function PurchaseCard({ bid, initial, onSaved, onDismiss, live, cancel = 
         <div data-testid="card-supplier">
           {row('supplier', 'Supplier', card.supplier.name, issuesFor(card, null, 'supplier'), <Input autoFocus label="Supplier" value={card.supplier.name} onChange={(e) => edit({ ...card, supplier: named(e.target.value) })} />)}
           {choices('supplier', card.supplier, (c) => edit({ ...card, supplier: picked(c), broker: null }, true, true))}
+          {makeNew('supplier', card.supplier)}
         </div>
         {card.lines.map((l, i) => {
           const h = l.hint
@@ -177,6 +180,7 @@ export function PurchaseCard({ bid, initial, onSaved, onDismiss, live, cancel = 
                   </>
                 ))}
                 {choices('item', l.item, (c) => setLine(i, { item: picked(c) }, true))}
+                {makeNew('item', l.item)}
               </div>
               {l.item.state === 'ok' && l.item.id && <LineMemory bid={bid} itemId={l.item.id} supplierId={card.supplier.id} brokerId={t.broker_id ?? null} />}
               {row(`qty-${i}`, 'Quantity', l.qty != null ? `${formatQty(l.qty)} ${l.qty === 1 ? (l.unit ?? '') : (PLURAL[l.unit ?? ''] ?? l.unit ?? '')}`.trim() : '', issuesFor(card, i, 'qty', 'unit'), (
@@ -216,17 +220,41 @@ export function PurchaseCard({ bid, initial, onSaved, onDismiss, live, cancel = 
           <div data-testid="card-broker">
             {row('broker', 'Broker', brokerName, issuesFor(card, null, 'broker'), <Input autoFocus label="Broker" value={brokerName} onChange={(e) => edit({ ...card, broker: named(e.target.value), terms: { ...t, broker_id: null, broker_name: null } })} />)}
             {choices('broker', card.broker, (c) => edit({ ...card, broker: null, terms: { ...t, broker_id: c.id, broker_name: c.name } }, true))}
+            {makeNew('broker', card.broker)}
           </div>
         )}
-        {(t.payment_days != null || more) && row('days', 'Payment', t.payment_days != null ? `${t.payment_days} days` : '', [], <Num label="Payment days" value={t.payment_days} onChange={(v) => setTerms({ payment_days: v })} step="1" testid="card-payment-days" />)}
+        {(commissionValue(t) != null || card.commission_said != null || more) && (
+          <div data-testid="card-commission">
+            {row('commission', 'Commission', commissionText(t) || (card.commission_said != null ? String(card.commission_said) : ''), issuesFor(card, null, 'commission'), (
+              <div className="grid grid-cols-2 gap-2">
+                <Num label="Commission" value={commissionValue(t) ?? card.commission_said ?? null} onChange={(v) => edit({ ...card, commission_said: null, terms: { ...t, ...commissionOf(v, t.commission_mode || 'percent') } })} testid="card-commission-value" />
+                <Select label="It is" value={t.commission_mode || 'percent'} onChange={(e) => edit({ ...card, commission_said: null, terms: { ...t, ...commissionOf(commissionValue(t) ?? card.commission_said ?? null, e.target.value) } }, true)} data-testid="card-commission-kind" options={[...COMMISSION_KINDS]} />
+              </div>
+            ))}
+            {card.commission_said != null && (
+              <div className="flex flex-wrap gap-2 px-2 pb-2">
+                {COMMISSION_KINDS.filter((k) => ['percent', 'flat_invoice'].includes(k.value) || card.lines.some((l) => l.unit === k.value.slice(5) || (k.value === 'flat_kg' && l.unit === 'bag'))).map((k) => <Chip key={k.value} onClick={() => edit({ ...card, commission_said: null, terms: { ...t, ...commissionOf(card.commission_said!, k.value) } }, true)}>{commissionText(commissionOf(card.commission_said!, k.value))}</Chip>)}
+              </div>
+            )}
+          </div>
+        )}
+        {(t.payment_days != null || more) && row('days', 'Payment', t.payment_days != null ? `${t.payment_days} days` : '', issuesFor(card, null, 'payment_days'), <Num label="Payment days" value={t.payment_days} onChange={(v) => setTerms({ payment_days: v })} step="1" testid="card-payment-days" />)}
+        {(!!t.discount || !!card.discount_rupees || more) && row('discount', 'Discount', t.discount ? `${t.discount}%` : card.discount_rupees ? rs(card.discount_rupees) : '', issuesFor(card, null, 'discount'), <Num label="Discount %" value={t.discount} onChange={(v) => edit({ ...card, discount_rupees: null, terms: { ...t, discount: v } })} testid="card-discount" />, t.discount && card.discount_money ? rs(card.discount_money) : '')}
+        {(!!t.freight_amount || more) && row('freight', 'Freight', t.freight_amount ? rs(t.freight_amount) : '', [], (
+          <>
+            <Num label="Freight ₹" value={t.freight_amount} onChange={(v) => setTerms({ freight_amount: v })} testid="card-freight" />
+            <label className="flex min-h-11 items-center gap-3 text-base text-text"><input type="checkbox" checked={t.freight_type === 'included'} onChange={(e) => edit({ ...card, terms: { ...t, freight_type: e.target.checked ? 'included' : 'separate' } }, true)} className="size-5 accent-primary" />Already in the rate</label>
+          </>
+        ), t.freight_amount && t.freight_type === 'included' ? 'Already in the rate' : '')}
+        {(!!card.invoice_number || more) && row('invoice', 'Invoice', card.invoice_number ?? '', [], <Input autoFocus label="Invoice number" value={card.invoice_number ?? ''} onChange={(e) => edit({ ...card, invoice_number: e.target.value || null })} />)}
+        {card.offer && offerText(card.offer) && (
+          <button type="button" disabled={busy} data-testid="card-offer" onClick={() => edit({ ...card, extras_asked: true, terms: { ...t, ...card.offer } }, true)} className="mt-1 block min-h-12 w-full rounded-xl border border-border bg-surface px-3 py-2 text-left hover:bg-surface2">
+            <span className="block text-[13px] text-muted">Same as last time?</span>
+            <span className="block text-base leading-5 font-semibold break-words text-link">{offerText(card.offer)}</span>
+          </button>
+        )}
         {more && (
-          <div className="grid gap-2 rounded-xl bg-surface2 p-2.5" data-testid="card-terms">
-            <Input label="Invoice number" value={card.invoice_number ?? ''} onChange={(e) => edit({ ...card, invoice_number: e.target.value || null })} />
-            <div className="grid grid-cols-3 gap-2">
-              <Num label="Discount ₹" value={t.discount} onChange={(v) => setTerms({ discount: v })} />
-              <Num label="Freight ₹" value={t.freight_amount} onChange={(v) => setTerms({ freight_amount: v })} />
-              <Num label="Comm. %" value={t.commission_percent} onChange={(v) => setTerms({ commission_percent: v, commission_mode: v == null ? t.commission_mode : 'percent' })} />
-            </div>
+          <div className="px-2" data-testid="card-terms">
             <label className="flex min-h-11 items-center gap-3 text-base text-text"><input type="checkbox" checked={card.gst_inclusive} onChange={(e) => edit({ ...card, gst_inclusive: e.target.checked }, true)} className="size-5 accent-primary" />Rates already include GST</label>
           </div>
         )}
@@ -238,7 +266,8 @@ export function PurchaseCard({ bid, initial, onSaved, onDismiss, live, cancel = 
 
       {!!paper && card.total != null && Math.abs(paper - card.total) > 1 && <p role="alert" data-testid="card-paper-total" className="rounded-xl bg-warning-bg px-3 py-2 text-sm font-semibold text-warning">The paper says {rs(paper)}. This adds up to {rs(card.total)}. Check the lines.</p>}
       {general.map((i) => <p key={i.message} role="alert" className="px-2 text-sm font-semibold text-error">{i.message}</p>)}
-      {live?.needsTap && <p role="alert" className="rounded-xl bg-warning-bg px-3 py-2 text-sm font-semibold text-warning" data-testid="card-needs-tap">Check this, then press Save. A price looks unusual, or this bill may be a copy.</p>}
+      {card.similar && <p role="alert" data-testid="card-similar" className="rounded-xl bg-warning-bg px-3 py-2 text-[15px] font-semibold text-warning">Bill {card.similar.bill} was just saved with the same supplier, items and amount. Save only if this is another one.</p>}
+      {live?.needsTap && !card.similar && <p role="alert" className="rounded-xl bg-warning-bg px-3 py-2 text-sm font-semibold text-warning" data-testid="card-needs-tap">Check the price, then press Save. It looks unusual.</p>}
       {error && <p role="alert" className="px-2 text-sm font-semibold text-error" data-testid="card-error">{error}</p>}
 
       <div className="flex items-center gap-2 border-t border-border px-2 pt-2.5">
@@ -247,8 +276,8 @@ export function PurchaseCard({ bid, initial, onSaved, onDismiss, live, cancel = 
           <span key={card.total ?? 0} className={clsx('block text-xl leading-6 font-bold whitespace-nowrap text-text', card.total != null && 'field-new')}>{card.total != null ? rs(card.total) : asked ? '—' : ''}</span>
         </p>
         <Button variant="secondary" onClick={onDismiss} disabled={busy} className="min-h-12 px-4">{cancel}</Button>
-        {!anyway && <Button onClick={() => void save(false)} disabled={busy || state === 'checking' || !card.ready} data-testid="card-save" className="min-h-12 px-6">{busy ? 'Saving…' : 'Save'}</Button>}
-        {anyway && <Button onClick={() => void save(true)} disabled={busy} className="min-h-12 px-4">Save anyway</Button>}
+        {!(anyway || card.similar) && <Button onClick={() => void save(false)} disabled={busy || state === 'checking' || !card.ready} data-testid="card-save" className="min-h-12 px-6">{busy ? 'Saving…' : 'Save'}</Button>}
+        {(anyway || card.similar) && <Button onClick={() => void save(true)} disabled={busy || state === 'checking' || !card.ready} data-testid="card-save-anyway" className="min-h-12 px-4">Save anyway</Button>}
       </div>
       <p className="px-2 text-[13px] text-muted">Stock is added when the goods are received.</p>
     </div>

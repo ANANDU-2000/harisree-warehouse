@@ -22,7 +22,7 @@ from app.services.staff_view import should_redact_financials
 from app.services.stock_in_hand import in_hand_map
 from app.services.tool_registry import ToolContext, ToolError
 
-TOPICS = ("purchases", "item", "sellers", "suppliers", "brokers", "stock", "low_stock", "sold", "not_checked", "deliveries", "prices", "staff", "alerts", "status")
+TOPICS = ("purchases", "item", "sellers", "suppliers", "brokers", "stock", "low_stock", "sold", "not_checked", "deliveries", "prices", "staff", "alerts", "status", "lists")
 MONEY_TOPICS = frozenset({"purchases", "suppliers", "brokers", "prices"})
 # Answers about some days, with the days they show when none are said. The screen offers other dates for these.
 DATED = {"purchases": "month", "suppliers": "month", "brokers": "month", "sold": "today", "not_checked": "today", "staff": "today", "alerts": "week", "status": "today"}
@@ -255,20 +255,46 @@ async def _purchases(ctx: ToolContext, args: dict[str, Any], today: date) -> dic
     }
 
 
+async def _active(ctx: ToolContext, a: date, b: date, by: str) -> int:
+    """How many different suppliers or brokers had a bill in these days."""
+    col = TradePurchase.supplier_id if by == "supplier" else TradePurchase.broker_id
+    return int((await ctx.db.execute(_lines(func.count(func.distinct(col))).where(_where(ctx, a, b)))).scalar_one())
+
+
+async def _lists(ctx: ToolContext, args: dict[str, Any], today: date) -> dict[str, Any]:
+    """How many of each there are in the shop. No money, so everyone may ask."""
+    from app.models import CategoryType, ItemCategory
+
+    async def n(M: Any, *where: Any) -> int:
+        return int((await ctx.db.execute(select(func.count()).select_from(M).where(M.business_id == _bid(ctx), *where))).scalar_one())
+
+    subs = int((await ctx.db.execute(select(func.count()).select_from(CategoryType).join(ItemCategory, ItemCategory.id == CategoryType.category_id).where(ItemCategory.business_id == _bid(ctx)))).scalar_one())
+    got = [("Items", await n(CatalogItem, CatalogItem.deleted_at.is_(None))), ("Suppliers", await n(Supplier)), ("Brokers", await n(Broker)), ("Categories", await n(ItemCategory)), ("Subcategories", subs)]
+    ml = ("ഐറ്റം", "supplier", "broker", "category", "subcategory")
+    return {
+        "title": "In the shop's lists", "period": "Now", "say": {"en": "The shop has " + ", ".join(f"{v} {k.lower()}" for k, v in got) + ".", "ml": "കടയിൽ " + ", ".join(f"{v} {w}" for (_, v), w in zip(got, ml)) + " ഉണ്ട്."},
+        "metrics": [_metric(k, v) for k, v in got], "rows": [], "action": {"label": "Open Contacts", "to": "/contacts"},
+    }
+
+
 async def _who(ctx: ToolContext, args: dict[str, Any], today: date, by: str) -> dict[str, Any]:
     key, a, b, pa, pb = resolve_period(args, today)
     deals, total = await _totals(ctx, a, b)
     top = await _top_by(ctx, a, b, by, limit=MAX_ROWS)
     word = "supplier" if by == "supplier" else "broker"
+    M: Any = Supplier if by == "supplier" else Broker
+    known = int((await ctx.db.execute(select(func.count()).select_from(M).where(M.business_id == _bid(ctx)))).scalar_one())
+    have_en, have_ml = f"There are {known} {word}s in the shop." if known != 1 else f"There is 1 {word} in the shop.", f"കടയിൽ {known} {word} ഉണ്ട്."
     if not top:
         en, ml = f"{_EN_PERIOD[key]}: no purchases through a {word}.", f"{_ML_PERIOD[key]} {'സപ്ലയർ' if by == 'supplier' else 'ബ്രോക്കർ'} വഴി പർച്ചേസ് ഇല്ല."
     else:
         share = round(top[0]["value"] / total * 100) if total else 0
         en = f"{_EN_PERIOD[key]} the biggest {word} is {top[0]['label']}: {inr(top[0]['value'])}, {share}% of all purchases."
         ml = f"{_ML_PERIOD[key]} ഏറ്റവും കൂടുതൽ {top[0]['label']} വഴിയാണ്: {num(round(top[0]['value']))} രൂപ, മൊത്തത്തിന്റെ {share}%."
+    active = await _active(ctx, a, b, by)
     return {
-        "title": f"{word.title()}s", "period": _span(a, b), "say": {"en": en, "ml": ml},
-        "metrics": [_metric("Total", total, "money"), _metric("Purchases", deals), _metric(f"{word.title()}s", len(top))],
+        "title": f"{word.title()}s", "period": _span(a, b), "say": {"en": f"{have_en} {en}", "ml": f"{have_ml} {ml}"},
+        "metrics": [_metric(f"{word.title()}s", known), _metric("With bills", active), _metric("Purchases", deals), _metric("Total", total, "money")],
         "bars": {"title": f"Spend by {word}", "tab": f"{word.title()}s", "kind": "money", "total": total, "items": top} if top else None,
         "rows": [], "action": {"label": "Open full report", "to": f"/reports?tab={'suppliers' if by == 'supplier' else 'overview'}&from={a.isoformat()}&to={b.isoformat()}"},
     }
@@ -645,7 +671,7 @@ async def run_report(ctx: ToolContext, args: dict[str, Any]) -> dict[str, Any]:
     if topic in ("suppliers", "brokers"):
         out = await _who(ctx, args, today, topic[:-1])
     else:
-        fn = {"purchases": _purchases, "item": _item, "sellers": _sellers, "stock": _stock, "low_stock": _low, "sold": _sold, "not_checked": _not_checked, "deliveries": _deliveries, "prices": _prices, "staff": W.staff, "alerts": W.alerts, "status": W.status}[topic]
+        fn = {"purchases": _purchases, "item": _item, "sellers": _sellers, "stock": _stock, "low_stock": _low, "sold": _sold, "not_checked": _not_checked, "deliveries": _deliveries, "prices": _prices, "staff": W.staff, "alerts": W.alerts, "status": W.status, "lists": _lists}[topic]
         out = await fn(ctx, args, today)
     if topic in DATED:
         key, a, b, _, _ = resolve_period(args, today, DATED[topic])

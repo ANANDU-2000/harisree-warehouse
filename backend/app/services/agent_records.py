@@ -135,7 +135,8 @@ async def _match(ctx: ToolContext, f: Form, key: str, model: Any, what: str, *wh
         got = find(ref, [(r.id, r.name) for r in rows], 6)
         taught = await learned_words.meant(ctx.db, _bid(ctx), what, ref) if what in ("item", "supplier", "broker") else []
         near = [r for r in rows if r.id in taught] or [r for i, _n in (got.full or got.near) for r in rows if r.id == i]
-        if len(taught) == 1 and len(near) == 1 or len(got.full) == 1:  # shown and read back before anything is saved
+        # shown and read back before anything is saved
+        if len(near) == 1 and (taught or len(got.full) == 1):
             hit = near[0]
     if hit is None:
         f.issue(key, f"No {what} called {ref}." if not near else f"Which {what} is it?")
@@ -286,6 +287,95 @@ async def _save_broker(ctx: ToolContext, v: dict[str, Any]) -> dict[str, Any]:
 
     out = await create_broker(_bid(ctx), ctx.membership, ctx.db, BrokerCreate(name=v["name"], location=v.get("place"), phone=v.get("phone"), commission_type=v["commission_type"], commission_value=v.get("commission")))
     return {"id": str(out.id), "to": f"/contacts/broker/{out.id}", "note": f"Broker {out.name} is saved."}
+
+
+async def _someone(ctx: ToolContext, v: dict[str, Any], what: str) -> Form:
+    """A supplier or broker that is there already: phone, place, GST, commission, payment days, name. Old is shown beside new."""
+    broker = what == "broker"
+    model: Any = Broker if broker else Supplier
+    f = Form(f"edit_{what}", f"Change {what}", v)
+    if v.get("name") and not v.get(what):  # "name" is the one that is meant, "new_name" what it becomes
+        v[what] = v["name"]
+    v.pop("name", None)
+    hit = await _match(ctx, f, what, model, what, model.business_id == _bid(ctx))
+    if hit is None:
+        f.field(what, what.title(), "pick" if v.get(f"{what}_picks") else "text", options=v.get(f"{what}_picks"))
+        return f
+    row = (await ctx.db.execute(select(model).where(model.id == hit.id))).scalar_one()
+    f.facts.append([what.title(), row.name])
+    old: dict[str, Any] = {"new_name": row.name, "phone": row.phone, "place": row.location, "payment_days": row.default_payment_days, "discount": _n(row.default_discount)}
+    if broker:
+        old |= {"commission": _n(row.commission_value), "commission_type": row.commission_type or "percent"}
+    else:
+        old |= {"gst": row.gst_number, "address": row.address}
+    v["new_name"], v["place"] = _s(v.get("new_name"), 255) or None, _s(v.get("place"), 120) or None
+    if v["new_name"] and v["new_name"].lower() != row.name.lower():
+        same = (await ctx.db.execute(select(model.name).where(model.business_id == _bid(ctx), model.id != row.id, func.lower(model.name) == v["new_name"].lower()).limit(1))).scalar_one_or_none()
+        if same:
+            f.issue("new_name", f"{same} is already there.")
+    _phone(f)
+    if v.get("phone"):
+        other = (await ctx.db.execute(select(model.name).where(model.business_id == _bid(ctx), model.id != row.id, model.phone.like(f"%{v['phone'][-10:]}")).limit(1))).scalar_one_or_none()
+        if other:
+            f.warning = f"{other} has the same phone number."
+    days = _number(f, "payment_days", zero=True)
+    if days is not None and (days > 365 or days != int(days)):
+        f.issue("payment_days", "Payment days must be a whole number up to 365.")
+    elif days is not None:
+        v["payment_days"] = int(days)
+    disc = _number(f, "discount", zero=True)
+    if disc is not None and disc >= 100:
+        f.issue("discount", "The discount is in percent.")
+    f.field("phone", "Phone", "phone", was=old["phone"])
+    f.field("place", "Place", was=old["place"])
+    if broker:
+        c = _number(f, "commission", zero=True)
+        t = _s(v.get("commission_type")).lower()
+        v["commission_type"] = ("flat" if t in ("flat", "fixed", "rupees") else "percent") if t else None
+        if c is not None and (v["commission_type"] or old["commission_type"]) == "percent" and c > 100:
+            f.issue("commission", "A percent cannot be more than 100.")
+        f.field("commission", "Commission", "number", was=old["commission"])
+        f.field("commission_type", "Commission is", "select", was=old["commission_type"], options=[["percent", "Percent"], ["flat", "Fixed rupees"]])
+    else:
+        v["gst"] = re.sub(r"\s", "", str(v.get("gst") or "")).upper() or None
+        if v["gst"] and not GST.fullmatch(v["gst"]):
+            f.issue("gst", "This GST number is not complete.")
+        v["address"] = _s(v.get("address"), 400) or None
+        f.field("gst", "GST number", was=old["gst"])
+        f.field("address", "Address", was=old["address"])
+    f.field("payment_days", "Payment days", "number", was=old["payment_days"])
+    f.field("discount", "Discount %", "number", was=old["discount"])
+    f.field("new_name", "New name", was=old["new_name"])
+    if not f.issues and not any(v.get(k) not in (None, "") and v.get(k) != old[k] for k in old):
+        f.issue("phone", "What should change?")
+    return f
+
+
+async def _edit_supplier(ctx: ToolContext, v: dict[str, Any]) -> Form:
+    return await _someone(ctx, v, "supplier")
+
+
+async def _edit_broker(ctx: ToolContext, v: dict[str, Any]) -> Form:
+    return await _someone(ctx, v, "broker")
+
+
+_COLUMN = {"new_name": "name", "phone": "phone", "place": "location", "gst": "gst_number", "address": "address", "payment_days": "default_payment_days", "discount": "default_discount", "commission": "commission_value", "commission_type": "commission_type"}
+
+
+async def _save_edit_supplier(ctx: ToolContext, v: dict[str, Any]) -> dict[str, Any]:
+    from app.routers.contacts import SupplierUpdate, update_supplier
+
+    data = {_COLUMN[k]: v[k] for k in ("new_name", "phone", "place", "gst", "address", "payment_days", "discount") if v.get(k) not in (None, "")}
+    out = await update_supplier(_bid(ctx), uuid.UUID(v["supplier_id"]), ctx.membership, ctx.db, SupplierUpdate(**data))
+    return {"id": str(out.id), "to": f"/contacts/supplier/{out.id}", "note": f"Supplier {out.name} is changed."}
+
+
+async def _save_edit_broker(ctx: ToolContext, v: dict[str, Any]) -> dict[str, Any]:
+    from app.routers.contacts import BrokerUpdate, update_broker
+
+    data = {_COLUMN[k]: v[k] for k in ("new_name", "phone", "place", "payment_days", "discount", "commission", "commission_type") if v.get(k) not in (None, "")}
+    out = await update_broker(_bid(ctx), uuid.UUID(v["broker_id"]), ctx.membership, ctx.db, BrokerUpdate(**data))
+    return {"id": str(out.id), "to": f"/contacts/broker/{out.id}", "note": f"Broker {out.name} is changed."}
 
 
 async def _category(ctx: ToolContext, v: dict[str, Any]) -> Form:
@@ -636,6 +726,7 @@ async def _save_cancel(ctx: ToolContext, v: dict[str, Any]) -> dict[str, Any]:
 Build = Callable[[ToolContext, dict[str, Any]], Awaitable[Form]]
 ACTIONS: dict[str, tuple[Build, Callable[[ToolContext, dict[str, Any]], Awaitable[dict[str, Any]]]]] = {
     "create_supplier": (_supplier, _save_supplier), "create_broker": (_broker, _save_broker), "create_category": (_category, _save_category), "create_subcategory": (_subcategory, _save_subcategory),
+    "edit_supplier": (_edit_supplier, _save_edit_supplier), "edit_broker": (_edit_broker, _save_edit_broker),
     "edit_item": (_item, _save_item), "receive_goods": (_receive, _save_receive), "report_damage": (_damage, _save_damage),
     "supplier_payment": (_payment, _save_payment), "edit_purchase": (_edit, _save_edit), "cancel_purchase": (_cancel, _save_cancel),
 }
@@ -668,7 +759,7 @@ async def save(ctx: ToolContext, action: str, values: dict[str, Any]) -> dict[st
     One at a time for the same bill, item or name: a second tap meets the finished first one."""
     from app.services.create_lock import serialize_create
 
-    who = values.get("bill_id") or values.get("bill") or values.get("item_id") or _s(values.get("name")).lower()
+    who = values.get("bill_id") or values.get("bill") or values.get("item_id") or (values.get("supplier_id") or values.get("broker_id") if action in ("edit_supplier", "edit_broker") else None) or _s(values.get("name")).lower()
     async with serialize_create(ctx.db, f"change:{ctx.business_id}:{action}:{who}"):
         return await _save_now(ctx, action, values)
 
@@ -705,9 +796,9 @@ def question(card: dict[str, Any]) -> str:
 
 
 # Only these may be saved by a spoken yes; the others are filled by voice and need a tap.
-BY_VOICE = frozenset({"create_supplier", "create_broker", "create_category", "create_subcategory", "edit_item"})
+BY_VOICE = frozenset({"create_supplier", "create_broker", "create_category", "create_subcategory", "edit_supplier", "edit_broker", "edit_item"})
 _ML = {
-    "name": "പേര്", "place": "സ്ഥലം", "phone": "ഫോൺ നമ്പർ", "gst": "GST നമ്പർ", "broker": "broker", "commission": "commission", "category": "category", "item": "ഏത് ഐറ്റം", "type": "subcategory", "bill": "ഏത് bill",
+    "name": "പേര്", "new_name": "പുതിയ പേര്", "supplier": "ഏത് supplier", "payment_days": "payment എത്ര ദിവസം", "discount": "discount എത്ര ശതമാനം", "place": "സ്ഥലം", "phone": "ഫോൺ നമ്പർ", "gst": "GST നമ്പർ", "broker": "broker", "commission": "commission", "category": "category", "item": "ഏത് ഐറ്റം", "type": "subcategory", "bill": "ഏത് bill",
     "qty": "എത്ര എണ്ണം", "reason": "കാരണം", "amount": "എത്ര രൂപ", "rate": "purchase rate", "sell": "selling rate", "reorder": "reorder level", "hsn": "HSN",
 }
 
@@ -725,7 +816,7 @@ def ask(card: dict[str, Any], lang: str) -> str:
 
 def read_back(card: dict[str, Any]) -> dict[str, str]:
     """Everything on the form in one sentence, for a spoken yes."""
-    fact = " ".join(v for k, v in card["facts"] if k == "Item")
+    fact = " ".join(v for k, v in card["facts"] if k in ("Item", "Supplier", "Broker"))
     parts = []
     for f in card["fields"]:
         v = f["value"]
@@ -733,7 +824,10 @@ def read_back(card: dict[str, Any]) -> dict[str, str]:
             continue
         shown = _rs(v) if f["kind"] == "money" else _g(v) if f["kind"] == "number" else str(v)
         if f["key"] == "commission":
-            shown = f"{_g(v)} percent" if card["values"].get("commission_type") == "percent" else _rs(v)
+            kind = card["values"].get("commission_type") or next((x["was"] for x in card["fields"] if x["key"] == "commission_type"), None) or "percent"
+            shown = f"{_g(v)} percent" if kind == "percent" else _rs(v)
+        if f["key"] == "phone":
+            shown = " ".join(str(v))  # one digit at a time, so a wrong one is heard
         parts.append(shown if f["key"] == "name" else f"{f['label']} {shown}")
     text = f"{card['title']}: " + ", ".join(([fact] if fact else []) + parts)
     return {"en": f"{text}. Shall I save it?", "ml": f"{text}. Save ചെയ്യട്ടെ?"}
@@ -754,15 +848,15 @@ def tell(card: dict[str, Any]) -> dict[str, Any]:
 
 def summary(action: str, values: dict[str, Any]) -> str:
     """One line for the list of waiting changes."""
-    title = {"create_supplier": "New supplier", "create_broker": "New broker", "create_category": "New category", "create_subcategory": "New subcategory", "edit_item": "Change item", "receive_goods": "Receive goods",
+    title = {"create_supplier": "New supplier", "create_broker": "New broker", "create_category": "New category", "create_subcategory": "New subcategory", "edit_supplier": "Change supplier", "edit_broker": "Change broker", "edit_item": "Change item", "receive_goods": "Receive goods",
              "report_damage": "Damaged goods", "supplier_payment": "Payment", "edit_purchase": "Change bill", "cancel_purchase": "Cancel bill"}[action]
-    what = values.get("bill") or values.get("item") or values.get("name") or ""
+    what = values.get("bill") or values.get("item") or values.get("name") or (values.get(action.removeprefix("edit_")) if action.startswith("edit_") else "") or ""
     more = _rs(values["amount"]) if action == "supplier_payment" and values.get("amount") else values.get("item") if action in ("report_damage", "edit_purchase") else ""
     return f"{title}: {what}" + (f", {more}" if more else "")
 
 
 def tools() -> list[Tool]:
-    """The same ten actions for the chat and connected AI tools."""
+    """The same actions for the chat and connected AI tools."""
     def one(name: str, description: str, params: dict[str, type], optional: dict[str, type], permission: str | None = None, managers: bool = False) -> Tool:
         async def prepare(ctx: ToolContext, args: dict[str, Any]) -> dict[str, Any]:
             card = await build(ctx, name, args)
@@ -782,6 +876,8 @@ def tools() -> list[Tool]:
         one("create_broker", "Add a new broker. commission_type is percent or flat.", {}, {"name": str, "place": str, "phone": str, "commission": float, "commission_type": str, "is_new": bool}, managers=True),
         one("create_category", "Add a new item category.", {}, {"name": str, "is_new": bool}, managers=True),
         one("create_subcategory", "Add a subcategory inside a category.", {}, {"name": str, "category": str, "is_new": bool}, managers=True),
+        one("edit_supplier", "Change a supplier that is already there: phone, place, GST number, address, usual payment days, usual discount in percent, or new_name. supplier is the one that is meant.", {}, {"supplier": str, "phone": str, "place": str, "gst": str, "address": str, "payment_days": int, "discount": float, "new_name": str}, managers=True),
+        one("edit_broker", "Change a broker that is already there: phone, place, commission (commission_type percent or flat), usual payment days, or new_name. broker is the one that is meant.", {}, {"broker": str, "phone": str, "place": str, "commission": float, "commission_type": str, "payment_days": int, "discount": float, "new_name": str}, managers=True),
         one("edit_item", "Change an item that is already there: sell is the selling rate (sell_basis per_unit or per_kg), reorder the reorder level, rack, hsn, type the subcategory.", {}, {"item": str, "sell": float, "sell_basis": str, "reorder": float, "rack": str, "hsn": str, "type": str}),
         one("receive_goods", f"The goods of a bill have come: check them in and add them to stock. {bill} lines is a list of {{item, received, damaged}}; all_received true only when they said everything came in full.", {}, {"bill": str, "lines": list, "all_received": bool}, "stock_edit"),
         one("report_damage", f"Some goods of a bill are damaged. {bill} reason is one of {', '.join(REASONS)}.", {}, {"bill": str, "item": str, "qty": float, "reason": str, "notes": str}, "stock_edit"),

@@ -26,12 +26,12 @@ export interface ChangeCardData {
   ready: boolean
 }
 export interface LiveChange { card: ChangeCardData; needsTap: string; onEdit: (values: ChangeCardData['values']) => Promise<void> }
-export interface Saved { say: { en: string }; to?: string | null }
+export interface Saved { say: { en: string }; to?: string | null; id?: string }
 
 const shown = (f: ChangeField, v: Value) => (v == null || v === '' ? 'empty' : f.kind === 'money' ? formatMoney(Number(v)).replace(/\.00$/, '') : f.kind === 'number' ? formatQty(Number(v)) : String(v))
 
 export function ChangeCard({ bid, initial, onSaved, onDismiss, live, cancel = 'Cancel', save: saveWith }: {
-  bid: string; initial: ChangeCardData; onSaved: (note: string, to?: string | null) => void; onDismiss: () => void; live?: LiveChange; cancel?: string
+  bid: string; initial: ChangeCardData; onSaved: (note: string, to?: string | null, id?: string) => void; onDismiss: () => void; live?: LiveChange; cancel?: string
   /** used by a request that waits for approval: it is saved through its own address */
   save?: (values: ChangeCardData['values']) => Promise<Saved>
 }) {
@@ -79,7 +79,7 @@ export function ChangeCard({ bid, initial, onSaved, onDismiss, live, cancel = 'C
       const out = saveWith ? await saveWith(card.values) : await api<Saved>(bizPath(bid, '/agent/change-card/save'), { method: 'POST', body: { action: card.action, draft: card.values } })
       setState('saved')
       void qc.invalidateQueries()
-      onSaved(out.say.en, out.to)
+      onSaved(out.say.en, out.to, out.id)
     } catch (e) {
       setState('open')
       const d = e instanceof ApiError && e.detail && typeof e.detail === 'object' ? (e.detail as { card?: ChangeCardData }) : null
