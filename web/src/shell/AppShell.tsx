@@ -1,3 +1,4 @@
+import { GuideHost } from '@/features/guide/GuideHost'
 import { clsx } from 'clsx'
 import { ChevronRight, LogOut, MoreHorizontal, Plus } from '@/ui/icons'
 import { lazy, Suspense, useRef, useState } from 'react'
@@ -155,6 +156,7 @@ export function AppShell({ variant }: { variant: 'owner' | 'staff' }) {
         <AdvisorHost hidden={!canHost} />
         <QuickActions open={quick} onClose={() => setQuick(false)} />
         <Sheets />
+      <GuideHost />
       </div>
     )
   }
@@ -178,6 +180,7 @@ export function AppShell({ variant }: { variant: 'owner' | 'staff' }) {
       <AdvisorHost hidden={!canHost} />
       <QuickActions open={quick} onClose={() => setQuick(false)} />
       <Sheets />
+      <GuideHost />
     </div>
   )
 }

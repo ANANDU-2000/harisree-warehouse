@@ -8,6 +8,7 @@ import { BackBtn } from '@/features/contacts/BackBtn'
 import { useBrokers, useSuppliers } from '@/features/contacts/contactsApi'
 import { friendlyApiError } from '@/lib/friendlyApiError'
 import { Button, ErrorState, FieldPair, FormSection, Input, PageHeader, Select, SkeletonList, StickyActions, toast } from '@/ui'
+import { unitWord, useTypeMemory } from '@/features/learning/learning'
 import { catalogKeys, invalidateCatalogTaxonomy, useCategoryTypesIndex, type Row } from './catalogApi'
 
 const s = (v: unknown) => (v == null ? '' : String(v))
@@ -76,6 +77,7 @@ export function CatalogItemCreatePage() {
   const [sell, setSell] = useState('')
   const [errs, setErrs] = useState<{ name?: string; type?: string }>({})
   const [msg, setMsg] = useState<string | null>(null)
+  const kind = useTypeMemory(bid, typeId).data
   const save = useMutation({
     mutationFn: (addMore: boolean) => {
       void addMore
@@ -107,6 +109,12 @@ export function CatalogItemCreatePage() {
         <Input label="Item name *" value={name} onChange={(e) => onName(e.target.value)} placeholder="e.g. SUGAR 50KG" error={errs.name} />
         <Select label="Subcategory *" value={typeId} onChange={(e) => setTypeId(e.target.value)} placeholder="Select subcategory" error={errs.type}
           options={(types.data ?? []).map((t) => ({ value: s(t.id), label: `${s(t.name)}${s(t.category_name) ? ` · ${s(t.category_name)}` : ''}` }))} />
+        {kind?.suppliers[0] && kind.suppliers[0].id !== supplierId && (
+          <p data-testid="kind-usual" className="flex min-h-11 items-center gap-3 rounded-xl bg-primary-soft px-3.5 text-[15px] leading-5">
+            <span className="min-w-0 flex-1">Usually from <b>{kind.suppliers[0].name}</b>{kind.unit ? `, in ${unitWord(2, kind.unit)}` : ''}</span>
+            <button type="button" onClick={() => setSupplierId(kind.suppliers[0]!.id)} className="min-h-11 shrink-0 font-semibold text-link">Use supplier</button>
+          </p>
+        )}
         </FormSection>
         <FormSection title="Packaging and codes">
         <Select label="Stock unit" value={mode} onChange={(e) => { setMode(e.target.value as PackagingMode); setModeManual(true) }} options={PACKAGING_MODES.map((m) => ({ value: m, label: MODE_LABEL[m]! }))} />

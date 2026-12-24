@@ -1,3 +1,4 @@
+import { GuideOffer } from '@/features/guide/GuideHost'
 /**
  * Port of home/presentation/home_page.dart (owner dashboard). Staff never reach /home (route guard sends them to /staff/home),
  * so the non-dashboard HomeQuickActionsGrid branch is not reachable here.
@@ -88,6 +89,7 @@ export default function HomePage() {
         {syncKind !== 'live' && <button type="button" aria-label="Retry" onClick={retry} className="grid size-9 place-items-center text-primary"><RefreshCw className="size-4" /></button>}
       </header>
 
+      <GuideOffer />
       {/* ResumePurchaseDraftBanner */}
       {wip && (
         <button type="button" data-testid="home-resume-draft" onClick={() => void navigate('/purchase/new?resumeDraft=true')}

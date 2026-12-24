@@ -8,7 +8,7 @@ import { useBusinessId, useSession } from '@/auth/session'
 import { createVoicePlayer } from '@/features/assistant/voicePlayer'
 import { draftNow } from '@/features/purchase/wizard/store'
 import { toast, useBreakpoint } from '@/ui'
-import { Volume2, X } from '@/ui/icons'
+import { Phone, Volume2, X } from '@/ui/icons'
 import { endTalk, startTalk, useTalk, type Screen } from './liveTalk'
 import { LivePanel, STATE_ORB, STATE_WORD } from './LivePanel'
 import { Orb } from './Orb'
@@ -18,6 +18,11 @@ const today = () => new Date().toLocaleDateString('en-CA')
 const DISMISSED = 'hx.tips.closed'
 const closedTips = (): string[] => { try { const v = JSON.parse(localStorage.getItem(DISMISSED) ?? '{}') as { day?: string; keys?: string[] }; return v.day === today() ? v.keys ?? [] : [] } catch { return [] } }
 const SPOT = 'hx.orb.spot'
+const ALOUD = 'hx.tips.aloud'
+const spoken = new Set<string>()
+/** Read tips aloud by themselves: off until someone turns it on in Settings. */
+export const tipsAloud = () => localStorage.getItem(ALOUD) === '1'
+export const setTipsAloud = (on: boolean) => localStorage.setItem(ALOUD, on ? '1' : '0')
 
 /** Only what this page is about: its name, its address and, on the purchase form, what is typed. */
 export function screenNow(path: string): Screen {
@@ -48,7 +53,7 @@ function useTip(bid: string | null | undefined, path: string, on: boolean): [Tip
   const [closed, setClosed] = useState(closedTips)
   const page = /^\/(staff\/)?home$/.test(path) ? 'home' : /^\/(staff\/)?stock$/.test(path) ? 'stock' : path === '/purchase' ? 'purchases' : path === '/reports' ? 'reports' : /^\/catalog\/item\/[0-9a-f-]{36}$/.test(path) ? 'item' : ''
   const id = page === 'item' ? path.split('/')[3] : undefined
-  const q = useQuery({ queryKey: ['stock', bid, 'tip', page, id], queryFn: ({ signal }) => api<Tip | null>(bizPath(bid!, '/agent/tip'), { query: { page, item_id: id }, signal }), enabled: on && !!bid && !!page, staleTime: 5 * 60_000, retry: false })
+  const q = useQuery({ queryKey: ['stock', bid, 'tip', page, id, closed.join(',')], queryFn: ({ signal }) => api<Tip | null>(bizPath(bid!, '/agent/tip'), { query: { page, item_id: id, closed: closed.join(',') || undefined }, signal }), enabled: on && !!bid && !!page, staleTime: 5 * 60_000, retry: false })
   const tip = page && q.data && !closed.includes(q.data.key) ? q.data : null
   const close = () => {
     if (!tip) return
@@ -70,11 +75,12 @@ export function AdvisorHost({ hidden }: { hidden: boolean }) {
   const level = useTalk((s) => s.level)
   const waiting = useTalk((s) => !!(s.card || s.count))
   const talking = phase !== 'off'
-  const [tip, closeTip] = useTip(bid, path, !hidden && !talking && !open)
+  const [tip, dropTip] = useTip(bid, path, !hidden && !talking && !open)
   const [player] = useState(() => createVoicePlayer(() => undefined))
   const [ready, setReady] = useState('') // the tip slides in a moment after the page, so it never fights the first look or tap
   useEffect(() => { const t = window.setTimeout(() => setReady(path), 1200); return () => window.clearTimeout(t) }, [path])
   useEffect(() => () => player.stop(), [player, path])
+  const closeTip = () => { player.stop(); dropTip(); setReady('') } // one tip a visit: closing it must not bring the next one
   // Gone to another page on a phone: the page is shown, the talk goes on in the small circle.
   const was = useRef(path)
   useEffect(() => { if (was.current !== path) { was.current = path; if (bp === 'phone' && !waiting) useTalk.setState({ open: false }) } }, [path, bp, waiting])
@@ -95,24 +101,32 @@ export function AdvisorHost({ hidden }: { hidden: boolean }) {
     try { localStorage.setItem(SPOT, JSON.stringify(next)) } catch { /* private mode */ }
   }
   const dragged = useRef(false)
+  const showTip = !!tip && ready === path && !talking && !open && !hidden
+  const aloud = showTip ? tip.key : ''
+  const text = tip?.text ?? ''
+  // A phone allows sound only after the first touch; each tip is read once, never over a talk.
+  useEffect(() => {
+    if (!aloud || !tipsAloud() || spoken.has(aloud) || !navigator.userActivation?.hasBeenActive || document.hidden) return
+    spoken.add(aloud)
+    void player.speak(text)
+  }, [aloud, text, player])
   if (!bid || !signedIn) return null
   if (open) return <LivePanel bid={bid} bp={bp} onTalk={() => void start()} />
   if (hidden && !talking) return null
   const tap = () => { if (dragged.current) { dragged.current = false; return } if (talking) useTalk.setState({ open: true }); else void start() }
-  const showTip = tip && ready === path && !talking
   return (
     <div
       data-testid="advisor" className={clsx('pointer-events-none fixed z-30 flex max-w-[calc(100vw-2rem)] items-end gap-2', spot.side === 'right' ? 'right-4 desktop:right-6' : 'left-4 flex-row-reverse desktop:left-6')}
       style={{ bottom: `calc(var(--nav-h, 0.5rem) + 0.875rem + ${spot.up}px)`, transform: pull ? `translate(${pull.x}px, ${pull.y}px)` : undefined }}
     >
-      {showTip && (
+      {showTip && tip && (
         <div role="status" data-testid="advisor-tip" className="pop-in pointer-events-auto mb-1 min-w-0 max-w-[272px] rounded-2xl border border-border bg-card py-2 pr-1 pl-3.5 shadow-lg">
           <div className="flex items-start gap-1">
             <p className="min-w-0 flex-1 py-1 text-[15px] leading-5 font-medium text-text">{tip.text}</p>
             <button type="button" onClick={closeTip} aria-label="Close tip" className="-mt-1 grid size-9 shrink-0 place-items-center rounded-full text-muted"><X className="size-4" aria-hidden /></button>
           </div>
           <div className="flex items-center gap-1">
-            {tip.to && tip.label && <Link to={tip.to} onClick={closeTip} className="inline-flex min-h-10 items-center text-[15px] font-semibold text-primary">{tip.label}</Link>}
+            {tip.to?.startsWith('tel:') ? <a href={tip.to} className="inline-flex min-h-10 items-center gap-1.5 text-[15px] font-semibold text-primary"><Phone className="size-4" aria-hidden />{tip.label}</a> : tip.to && tip.label && <Link to={tip.to} onClick={closeTip} className="inline-flex min-h-10 items-center text-[15px] font-semibold text-primary">{tip.label}</Link>}
             <span className="flex-1" />
             <button type="button" onClick={() => void player.speak(tip.text)} aria-label="Read the tip aloud" className="grid size-9 shrink-0 place-items-center rounded-full text-muted"><Volume2 className="size-4" aria-hidden /></button>
           </div>

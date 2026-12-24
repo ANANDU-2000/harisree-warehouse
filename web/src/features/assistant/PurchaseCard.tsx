@@ -7,6 +7,8 @@ import { ApiError, api, bizPath } from '@/api/client'
 import { friendlyApiError } from '@/lib/friendlyApiError'
 import { Button, Chip, Input, Select, formatDate, formatMoney, formatQty } from '@/ui'
 import { Pencil, Plus } from '@/ui/icons'
+import { LastTime } from '@/features/learning/LastTime'
+import { useItemMemory } from '@/features/learning/learning'
 import { draftOf, type Candidate, type Card, type CardLine, type Draft, type Resolved, type Terms } from './purchaseDraft'
 
 export type { Card } from './purchaseDraft'
@@ -20,6 +22,12 @@ const EMPTY_LINE: CardLine = { item: { id: null, name: '', state: 'missing', can
 
 function Num({ label, value, onChange, testid, step }: { label: string; value: number | null; onChange: (v: number | null) => void; testid?: string; step?: string }) {
   return <Input label={label} inputMode="decimal" type="number" step={step ?? 'any'} min="0" value={value ?? ''} onChange={(e) => onChange(num(e.target.value))} data-testid={testid} />
+}
+
+/** The last purchase of a line's item: one line that opens. */
+function LineMemory({ bid, itemId, supplierId, brokerId }: { bid: string; itemId: string; supplierId: string | null; brokerId: string | null }) {
+  const m = useItemMemory(bid, itemId, supplierId, brokerId).data
+  return m?.last ? <LastTime key={itemId} memory={m} supplierId={supplierId} folded /> : null
 }
 
 /** `live`: the form of a live talk. The voice changes `card`; edits by hand go to `onEdit` so both share one draft. */
@@ -151,6 +159,7 @@ export function PurchaseCard({ bid, initial, onSaved, onDismiss, live }: { bid: 
                 ))}
                 {choices('item', l.item, (c) => setLine(i, { item: picked(c) }, true))}
               </div>
+              {l.item.state === 'ok' && l.item.id && <LineMemory bid={bid} itemId={l.item.id} supplierId={card.supplier.id} brokerId={t.broker_id ?? null} />}
               {row(`qty-${i}`, 'Quantity', l.qty != null ? `${formatQty(l.qty)} ${l.qty === 1 ? (l.unit ?? '') : (PLURAL[l.unit ?? ''] ?? l.unit ?? '')}`.trim() : '', issuesFor(card, i, 'qty', 'unit'), (
                 <div className="grid grid-cols-2 gap-2">
                   <Num label="Quantity" value={l.qty} onChange={(v) => setLine(i, { qty: v })} testid={`card-qty-${i}`} />

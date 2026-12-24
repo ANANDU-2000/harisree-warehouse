@@ -1,6 +1,7 @@
 import { ArrowLeft, Plus } from '@/ui/icons'
 import { GSearch } from '@/ui/Glyph'
 import { NavLink } from 'react-router'
+import { GuideButton } from '@/features/guide/GuideButton'
 import { SyncChip } from '@/ui'
 import { BellLink, ICON_BTN } from './parts'
 
@@ -35,6 +36,7 @@ export function TopBar({ title, unread, onBack, onNew, phone, owner, hideSearch 
         </button>
       )}
       {phone && owner && !hideSearch && <NavLink to="/search" aria-label="Search" className={ICON_BTN}><GSearch className="size-5" /></NavLink>}
+      <GuideButton className={ICON_BTN} />
       <BellLink count={unread} />
     </header>
   )

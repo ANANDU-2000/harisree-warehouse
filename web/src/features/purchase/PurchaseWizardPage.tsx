@@ -22,13 +22,15 @@ import {
 import { parseTradePurchase } from './domain/tradePurchase'
 import { invalidatePurchases } from './queries'
 import { planPrefill, prefillIdsFromParams } from './links'
+import { itemMemory, supplierUsualItems } from '@/features/learning/learning'
+import { GuideButton } from '@/features/guide/GuideButton'
 import { ItemEntrySheet } from './wizard/ItemEntrySheet'
 import { ItemsList, ReviewStep, SavedSheet, SummaryStrip, type SavedChoice } from './wizard/ItemsReview'
 import { PartyStep, TermsStep } from './wizard/PartyTerms'
 import { draftNow, setDraft, useWizardDraft } from './wizard/store'
 import {
   createTradePurchase, getBroker, getSupplier, listBrokers, listCatalogItems, listSuppliers, nextTradeHumanId, previewTradePurchaseLines,
-  recentSupplierPurchases, tradeLastSupplierAutofill, updateTradePurchase, validateTradePurchase,
+  tradeLastSupplierAutofill, updateTradePurchase, validateTradePurchase,
 } from './wizardApi'
 
 const sig = (d: PurchaseDraft) => JSON.stringify(draftToBody(d))
@@ -217,15 +219,9 @@ function Wizard({ purchaseId }: { purchaseId: string | null }) {
       } else if (auto.source === 'supplier_last_trade') setDraft((d) => setBroker(d, null, null))
     } catch { /* autofill optional */ }
     try {
-      const rows = await recentSupplierPurchases(bid, id)
+      const usual = await supplierUsualItems(bid, id)
       if (seq !== supplierSeq.current) return
-      const ids: string[] = []
-      for (const p of rows) for (const l of (Array.isArray(p.lines) ? p.lines : []) as Row[]) {
-        const c = String(l.catalog_item_id ?? '').trim()
-        if (c && !ids.includes(c)) ids.push(c)
-        if (ids.length >= 5) break
-      }
-      setPriorityIds(ids)
+      setPriorityIds(usual.map((x) => x.id))
     } catch { setPriorityIds([]) }
   }
   const onBrokerPick = async (id: string, label: string) => {
@@ -270,9 +266,11 @@ function Wizard({ purchaseId }: { purchaseId: string | null }) {
       if (!plan.supplierId && scan.supplierName) plan.supplierId = bestMatch(scan.supplierName, suppliers.data.map((x) => ({ id: String(x.id), name: String(x.name ?? '') })))?.id ?? null
       toast.info('Lines were read from your bill photo. Check each one before saving.')
     }
-    const sup = plan.supplierId ? suppliers.data.find((x) => String(x.id) === plan.supplierId) : null
     const bro = plan.brokerId ? brokers.data.find((x) => String(x.id) === plan.brokerId) : null
     void (async () => {
+      // No supplier given: start with the one who usually sells the first item. It can be changed as before.
+      if (!plan.supplierId) { const m = await itemMemory(bid, plan.lines[0]!.catalogItemId!).catch(() => null); plan.supplierId = m?.usual.supplier?.id ?? m?.last?.supplier?.id ?? null }
+      const sup = plan.supplierId ? suppliers.data.find((x) => String(x.id) === plan.supplierId) : null
       if (sup) await onSupplierPick(String(sup.id), String(sup.name ?? '').trim() || 'Supplier')
       if (bro) setDraft((d) => (d.brokerId ? d : setBroker(d, String(bro.id), String(bro.name ?? '').trim() || 'Broker')))
       if (plan.lines.length === 1) { setPrefillLine(plan.lines[0]!); if (sup) { if (phone) setStep(1); setSheet({ open: true, index: null }) } else { toast.info('Pick a supplier, then add the item.'); if (phone) setStep(0) } }
@@ -462,6 +460,7 @@ function Wizard({ purchaseId }: { purchaseId: string | null }) {
       <header data-keep-back className="flex items-center gap-2 max-tablet:sticky max-tablet:top-0 max-tablet:z-20 max-tablet:-mx-4 max-tablet:-mt-2 max-tablet:min-h-12 max-tablet:gap-1 max-tablet:border-b max-tablet:border-border max-tablet:bg-card max-tablet:px-1 max-tablet:pr-3">
         <button type="button" aria-label="Back" disabled={saving} onClick={onBack} className="flex size-11 items-center justify-center gap-1.5 rounded-full text-[15px] font-semibold hover:bg-surface2 tablet:w-auto tablet:px-3"><ArrowLeft className="size-5" /><span className="max-tablet:hidden">Back</span></button>
         <h1 className="min-w-0 flex-1 truncate text-[17px] font-bold leading-tight text-text tablet:text-[1.375rem]">{title}</h1>
+        <GuideButton topic="purchase-new" className="grid size-11 shrink-0 place-items-center rounded-full text-body hover:bg-surface2 tablet:hidden" />
         {!isEdit && (
           <>
             {chipText && <span className="sr-only tablet:not-sr-only max-w-[6.5rem] truncate rounded-full bg-surface2 px-2.5 py-1 text-xs font-semibold text-body" data-testid="draft-chip">{chipText}</span>}

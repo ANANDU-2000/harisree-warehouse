@@ -56,6 +56,3 @@ export const previewTradePurchaseLines = (bid: string, body: Row, signal?: Abort
 export const validateTradePurchase = (bid: string, body: Row) => api<Row>(tp(bid, '/validate'), { method: 'POST', body })
 export const createTradePurchase = (bid: string, body: Row) => api<Row>(tp(bid), { method: 'POST', body })
 export const updateTradePurchase = (bid: string, id: string, body: Row) => api<Row>(tp(bid, `/${id}`), { method: 'PUT', body })
-/** listTradePurchases(supplierId, limit 25) — recent catalog ids for the item picker. */
-export const recentSupplierPurchases = (bid: string, supplierId: string) =>
-  api<Row[]>(tp(bid, qs({ supplier_id: supplierId, limit: 25, include_lines: 'true' })))

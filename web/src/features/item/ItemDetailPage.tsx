@@ -1,4 +1,5 @@
 /** Port of item_detail_page.dart (route /catalog/item/:itemId): header, stock summary, quick actions, Overview | Purchases | Activity tabs. */
+import { GuideButton } from '@/features/guide/GuideButton'
 import { useQuery } from '@tanstack/react-query'
 import { clsx } from 'clsx'
 import { ArrowLeft, MoreVertical, PackagePlus, Truck } from '@/ui/icons'
@@ -386,6 +387,7 @@ export default function ItemDetailPage() {
           </div>
           <LinkBtn onClick={() => void navigate(`/catalog/item/${itemId}/edit`)}>Edit</LinkBtn>
           <button type="button" aria-label="More" className="grid size-11 shrink-0 place-items-center rounded-full hover:bg-surface2" onClick={() => setMore(true)}><MoreVertical className="size-5" strokeWidth={1.75} /></button>
+          <GuideButton topic="item" className="grid size-11 shrink-0 place-items-center rounded-full text-body active:bg-surface2 tablet:hidden" />
       </header>
 
       <section className="rounded-2xl border border-border bg-card p-4"><ItemStockCard key={itemId} item={item} full={false} /></section>

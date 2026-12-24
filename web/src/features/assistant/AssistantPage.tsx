@@ -1,6 +1,7 @@
+import { useGuide } from '@/features/guide/guide'
 /** Harisree Assistant: chat over the backend agent (POST /agent/chat, NDJSON). Writes are only proposed; the user taps Confirm. */
 import { useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, History, MoreVertical, Plus, Volume2, X } from '@/ui/icons'
+import { ArrowLeft, HelpCircle, History, MoreVertical, Plus, Volume2, X } from '@/ui/icons'
 import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { ApiError, api, apiStream, bizPath } from '@/api/client'
@@ -499,6 +500,7 @@ export default function AssistantPage() {
               <div role="menu" className="absolute top-12 right-0 z-30 w-52 rounded-2xl border border-border bg-card p-1.5 shadow-lg" onClick={() => setMenuOpen(false)}>
                 <button type="button" role="menuitem" onClick={newChat} data-testid="assistant-new-chat" className={menuItem}><Plus className="size-5" aria-hidden /> New chat</button>
                 <button type="button" role="menuitem" onClick={() => setHistoryOpen(true)} data-testid="assistant-history" className={menuItem}><History className="size-5" aria-hidden /> Earlier chats</button>
+                <button type="button" role="menuitem" onClick={() => useGuide.getState().open('assistant')} data-testid="assistant-guide" className={menuItem}><HelpCircle className="size-5" aria-hidden /> How to use this</button>
               </div>
             </>
           )}

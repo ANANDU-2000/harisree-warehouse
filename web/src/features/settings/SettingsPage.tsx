@@ -1,16 +1,17 @@
 /** Port of settings_page.dart (/settings owner, /staff/settings staff): category hub. */
 import { useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, ChevronRight, Bell, Package, Receipt, Settings as Cog, Users, HelpCircle, BarChart3 } from '@/ui/icons'
+import { ArrowLeft, ChevronRight, Bell, Package, Receipt, Settings as Cog, Users, HelpCircle, BarChart3, Sparkles } from '@/ui/icons'
 import { useBreakpoint } from '@/ui/useBreakpoint'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { useIsStaff, useSession } from '@/auth/session'
 import { feedback, isMuted, setMuted, setSoundLevel, setVibrate, soundLevel, vibrateOn, type SoundLevel } from '@/lib/feedback'
+import { setTipsAloud, tipsAloud } from '@/features/advisor/AdvisorHost'
 import { currentPushEndpoint, disablePush, enablePush, pushSupported } from '@/lib/push'
 import { Button, Card, PageHeader, confirm, toast, play, setSoundOn, soundOn } from '@/ui'
 import { BackBtn } from '@/features/contacts/BackBtn'
 
-const CATS = ['Account', 'Business', 'Notifications', 'Workspace', 'Data', 'System', 'Troubleshooting'] as const
+const CATS = ['Account', 'AI and guide', 'Business', 'Notifications', 'Workspace', 'Data', 'System', 'Troubleshooting'] as const
 type Cat = (typeof CATS)[number]
 export function settingsCategoriesFor(isStaff: boolean, isOwnerOrAdmin: boolean): Cat[] {
   return CATS.filter((c) => !(c === 'Workspace' && isStaff) && !(c === 'System' && !isOwnerOrAdmin))
@@ -63,6 +64,15 @@ export default function SettingsPage() {
           <div className="p-3.5 pt-0"><Button variant="secondary" className="!text-error" onClick={async () => { if (await confirm({ title: 'Sign out?', message: 'You will need to sign in again.', confirmLabel: 'Sign out', danger: true })) { await signOut(); nav('/login') } }}>Sign out</Button></div>
         </Group>)
       break
+    case 'AI and guide':
+      body = (
+        <Group title="AI and guide">
+          <Nav to="/settings/ai-usage" title="AI usage" sub={isOwnerOrAdmin ? 'Minutes, cost and limits' : 'My minutes of live talk'} />
+          <Nav to="/settings/learning" title="What the app learned" sub="Suppliers, prices, words, and how often it was right" />
+          <Nav to="/settings/help" title="User guide" sub="Every page, to read or to hear" />
+          <Nav to="/settings/about" title="About this software" sub="How it is built, AI cost and value" />
+        </Group>)
+      break
     case 'Business':
       body = (
         <Group title="Business">
@@ -78,6 +88,7 @@ export default function SettingsPage() {
           {optIn && NOTIF_KINDS.map(([k, l]) => <label key={k} className="flex min-h-12 items-center gap-3 border-b border-border px-3.5 last:border-0"><input type="checkbox" className="size-5 shrink-0" checked={kinds.includes(k)} onChange={() => toggleKind(k)} /><span>{l}</span></label>)}
           <label className="flex min-h-14 items-center gap-3 border-b border-border px-3.5"><input type="checkbox" className="size-5 shrink-0" data-testid="sound-toggle" defaultChecked={!isMuted()} onChange={(e) => setMuted(!e.target.checked)} /><span><span className="block font-semibold">Sounds</span><span className="block text-body">Beep on scan, save and new alerts</span></span></label>
           <SoundExtras />
+          <label className="flex min-h-14 items-center gap-3 border-b border-border px-3.5"><input type="checkbox" className="size-5 shrink-0" data-testid="tips-aloud" defaultChecked={tipsAloud()} onChange={(e) => setTipsAloud(e.target.checked)} /><span><span className="block font-semibold">Speak tips aloud</span><span className="block text-body">Reads one short tip on a page, after your first touch</span></span></label>
           {pushSupported() && <label className="flex min-h-14 items-center gap-3 border-b border-border px-3.5"><input type="checkbox" className="size-5 shrink-0" data-testid="push-toggle" checked={pushOn} disabled={pushBusy} onChange={(e) => void togglePush(e.target.checked)} /><span><span className="block font-semibold">Phone alerts (push)</span><span className="block text-body">Low stock and delivery alerts even when the app is closed</span></span></label>}
           <Nav to="/notifications" title="Open notifications" />
         </Group>)
@@ -115,15 +126,15 @@ export default function SettingsPage() {
         </Group>)
   }
   const META: Record<Cat, [typeof Users, string]> = {
-    Account: [Users, 'Sign in, session and sign out'], Business: [Receipt, 'Business profile and users'], Notifications: [Bell, 'Alerts, sound and phone push'],
+    'AI and guide': [Sparkles, 'AI cost, learning and user guide'], Account: [Users, 'Sign in, session and sign out'], Business: [Receipt, 'Business profile and users'], Notifications: [Bell, 'Alerts, sound and phone push'],
     Workspace: [Package, 'Purchases, stock and contacts'], Data: [BarChart3, 'Reorder levels, codes and backup'], System: [Cog, 'Owner centre and staff tasks'], Troubleshooting: [HelpCircle, 'Refresh and fix numbers'],
   }
   const list = (
-    <div role="tablist" aria-label="Settings sections" className="overflow-hidden rounded-xl border border-border bg-card">
+    <div role="tablist" aria-label="Settings sections" aria-orientation="vertical" className="overflow-hidden rounded-xl border border-border bg-card">
       {cats.map((c) => {
         const [Ico, sub] = META[c]
         return (
-          <button key={c} role="tab" type="button" aria-selected={cat === c} onClick={() => setCat(c)}
+          <button key={c} role="tab" type="button" aria-selected={cat === c} data-testid={c === 'AI and guide' ? 'settings-learn' : undefined} onClick={() => setCat(c)}
             className={`flex min-h-16 w-full items-center gap-3 border-b border-border px-3.5 text-left last:border-0 active:bg-surface2 ${cat === c && wide ? 'bg-surface2' : ''}`}>
             <span className="grid size-10 shrink-0 place-items-center rounded-full bg-surface2 text-text"><Ico className="size-5" /></span>
             <span className="min-w-0 flex-1"><span className="block font-semibold text-text">{c}</span><span className="block text-sm leading-5 text-muted">{sub}</span></span>

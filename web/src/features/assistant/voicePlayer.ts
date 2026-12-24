@@ -31,7 +31,7 @@ export function createVoicePlayer(onSpeaking: (on: boolean) => void) {
     void Promise.resolve(a.play()).catch(() => undefined)
   }
 
-  const speak = (text: string, audio?: { b64: string; mime?: string }): Promise<SpeakEnd> => {
+  const speak = (text: string, audio?: { b64: string; mime?: string } | { url: string }): Promise<SpeakEnd> => {
     stop()
     return new Promise<SpeakEnd>((resolve) => {
       let timer = 0
@@ -45,7 +45,7 @@ export function createVoicePlayer(onSpeaking: (on: boolean) => void) {
         a.onended = () => finish('ended')
         a.onpause = () => { if (!a.ended) finish('stopped') } // browsers also send "pause" just before "ended"
         a.onerror = () => finish('failed')
-        a.src = `data:${audio.mime || 'audio/wav'};base64,${audio.b64}`
+        a.src = 'url' in audio ? audio.url : `data:${audio.mime || 'audio/wav'};base64,${audio.b64}`
         Promise.resolve(a.play()).catch((e: unknown) => finish((e as { name?: string } | null)?.name === 'NotAllowedError' ? 'blocked' : 'failed'))
         return
       }

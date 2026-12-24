@@ -26,7 +26,7 @@ export const OWNER_MANAGE: NavItem[] = [
   { label: 'Barcode tools', to: '/barcode/scan', icon: GScan },
   { label: 'Notifications', to: '/notifications', icon: GBell },
   { label: 'Settings', to: '/settings', icon: GSettings },
-  { label: 'Help & guide', to: '/settings/help', icon: GHelp },
+  { label: 'User guide', to: '/settings/help', icon: GHelp },
 ]
 
 /** staff_shell_branch_provider.dart + staff_shell_nav.dart. */

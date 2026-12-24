@@ -1,3 +1,4 @@
+import { GuideButton } from '@/features/guide/GuideButton'
 import { clsx } from 'clsx'
 import { ArrowLeft, X } from '@/ui/icons'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
@@ -16,6 +17,7 @@ export function Sheet({
   children,
   footer,
   size = 'md',
+  guide,
 }: {
   open: boolean
   onClose: () => void
@@ -23,6 +25,8 @@ export function Sheet({
   children: ReactNode
   footer?: ReactNode
   size?: 'md' | 'lg' | 'full'
+  /** full size only: the voice guide topic behind a "?" in the header */
+  guide?: string
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   const bp = useBreakpoint()
@@ -92,6 +96,7 @@ export function Sheet({
             <div className="mx-auto flex min-h-15 w-full max-w-2xl items-center gap-1 px-2">
               <button type="button" onClick={onClose} aria-label="Close" className="grid size-12 shrink-0 place-items-center rounded-full hover:bg-surface2"><ArrowLeft className="size-6" /></button>
               <h2 className="min-w-0 flex-1 text-xl font-bold">{title}</h2>
+              {guide && <GuideButton topic={guide} className="grid size-12 shrink-0 place-items-center rounded-full text-body hover:bg-surface2" />}
             </div>
           </header>
           <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto"><div className="mx-auto w-full max-w-2xl px-4 py-5">{children}</div></div>

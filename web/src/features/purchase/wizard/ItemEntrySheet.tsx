@@ -7,6 +7,8 @@ import { ChevronDown, ChevronUp } from '@/ui/icons'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useBusinessId } from '@/auth/session'
 import { Button, Input, Select, Sheet, formatDate, formatMoney } from '@/ui'
+import { LastTime, rateWord } from '@/features/learning/LastTime'
+import { useItemMemory, useTypeMemory } from '@/features/learning/learning'
 import type { Row } from '../api'
 import { classifyUnit, draftToPreviewBody, initialDraft, kgFromName, parseDec, type LineDraft } from '../domain/purchaseDraft'
 import { getCatalogItem, lastTradePurchaseDefaults, previewTradePurchaseLines } from '../wizardApi'
@@ -175,6 +177,9 @@ function ItemEntryForm({ open, catalog, initial, isEdit, supplierId, brokerId, p
     return clf.kgFromName
   }
   const k = kgPer()
+  const typeId = row?.type_id ? String(row.type_id) : null
+  const memory = useItemMemory(bid, catalogId, supplierId, brokerId).data
+  const group = useTypeMemory(bid, typeId, !!memory && !memory.last).data
   const ratesPerKg = clf.type === 'weightBag' && k != null && k > 0
   const rawQty = num(qty) ?? 0
   const qtyVal = rawQty <= 0 ? 0 : qtyMode === 'kg' && isBagU(unit) && k ? rawQty / k : rawQty
@@ -273,7 +278,7 @@ function ItemEntryForm({ open, catalog, initial, isEdit, supplierId, brokerId, p
     }
     const sup = String(d.supplier_name ?? '').trim()
     const date = String(d.purchase_date ?? '').trim().slice(0, 10)
-setAutofillHint(`Last price${pr != null && pr > 0 ? `: ${formatMoney(pr)} per ${u}` : ''}${sup ? `, ${sup}` : ''}${date ? `, ${formatDate(date)}` : ''}`)
+    setAutofillHint(`Last price${pr != null && pr > 0 ? `: ${formatMoney(pr)} per ${u}` : ''}${sup ? `, ${sup}` : ''}${date ? `, ${formatDate(date)}` : ''}`)
   }
   const applySmartDefaults = (id: string, bagPriced: boolean) => {
     const r = SD.loadRate(id)
@@ -422,13 +427,14 @@ setAutofillHint(`Last price${pr != null && pr > 0 ? `: ${formatMoney(pr)} per ${
   const sameUnit = unitLow === String(row?.default_unit ?? '').trim().toLowerCase()
   const ratio = sameUnit && lastPrice && nowPrice ? nowPrice / lastPrice : 1
   const priceOdd = ratio > 5 || ratio < 0.2
+  const versus = rateWord(memory, nowPrice, unit, k)
   const switchBasis = ratesPerKg && ((ratio > 5 && rateFieldsPerKg) || (ratio < 0.2 && !rateFieldsPerKg))
   const softWarn: string[] = []
   if (more && freightType === 'included' && (num(freight) ?? 0) > 1e-9) softWarn.push('Freight is set to Included — the freight value may not add to the line total. Use Separate if you need to add it.')
   if (more && profit != null && (num(selling) ?? 0) > 0 && lineTotal != null && profit < Math.max(50, lineTotal * 0.01)) softWarn.push('Profit looks unusually low after tax and charges — check Tax % and rates.')
 
   return (
-    <Sheet open={open} onClose={() => void tryClose()} title={isEdit ? 'Edit item' : 'Add item'} size="full"
+    <Sheet open={open} onClose={() => void tryClose()} title={isEdit ? 'Edit item' : 'Add item'} size="full" guide="item-entry"
       footer={
         <div className="flex flex-col gap-2">
           <div className="flex items-baseline justify-between gap-3" data-testid="line-preview">
@@ -453,6 +459,7 @@ setAutofillHint(`Last price${pr != null && pr > 0 ? `: ${formatMoney(pr)} per ${
             {b.action && <Button small variant="secondary" onClick={b.action[1]}>{b.action[0]}</Button>}
           </div>
         ))}
+        {memory && <LastTime key={memory.item_id} memory={memory} supplierId={supplierId} group={group} typeName={row?.type_name ? String(row.type_name) : undefined} />}
         <section className="flex flex-col gap-2" aria-label="How many">
           <div className="flex items-center justify-between gap-3">
             <h3 className="text-lg font-bold text-text">How many?</h3>
@@ -487,13 +494,16 @@ setAutofillHint(`Last price${pr != null && pr > 0 ? `: ${formatMoney(pr)} per ${
             </div>
           )}
           </div>
-          {autofillHint && <p className="text-sm leading-5 text-body">{autofillHint}</p>}
+          {autofillHint && !memory?.last && <p className="text-sm leading-5 text-body">{autofillHint}</p>}
           <div className="grid grid-cols-2 items-start gap-2">
           <Input label={`Buy ₹/${dim}`} required inputMode="decimal" value={landing} error={err.landing ?? undefined} onFocus={(e) => e.target.select()} onChange={(e) => { setLanding(e.target.value); setErr((x) => ({ ...x, landing: null })) }} />
           <Input label={`Sell ₹/${dim}`} inputMode="decimal" value={selling} error={err.selling ?? undefined} placeholder="Optional" onChange={(e) => { setSelling(e.target.value); setErr((x) => ({ ...x, selling: null })) }} />
           </div>
-          {ratesPerKg && k && (num(landing) ?? 0) > 0 && !priceOdd && (
-            <p className="text-base font-semibold text-body" data-testid="rate-equals">{rateFieldsPerKg ? `= ${formatMoney(num(landing)! * k)} per bag` : `= ${formatMoney(num(landing)! / k)} per kg`}</p>
+          {!priceOdd && ((ratesPerKg && k && (num(landing) ?? 0) > 0) || versus) && (
+            <p className="flex flex-wrap gap-x-3 text-base font-semibold text-body">
+              {ratesPerKg && k && <span data-testid="rate-equals">{rateFieldsPerKg ? `= ${formatMoney(num(landing)! * k)} per bag` : `= ${formatMoney(num(landing)! / k)} per kg`}</span>}
+              {versus && <span data-testid="rate-versus" className={versus.endsWith('above usual') ? 'text-error' : 'text-success'}>{versus}</span>}
+            </p>
           )}
           {profit != null && (num(selling) ?? 0) > 0 && <p className="text-base font-semibold text-body" data-testid="line-profit">Profit on this line {formatMoney(profit)}</p>}
           {priceOdd && (

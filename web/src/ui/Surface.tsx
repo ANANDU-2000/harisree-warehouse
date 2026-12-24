@@ -1,3 +1,4 @@
+import { GuideButton } from '@/features/guide/GuideButton'
 import { clsx } from 'clsx'
 import { ArrowLeft } from '@/ui/icons'
 import { useLocation, useNavigate } from 'react-router'
@@ -147,6 +148,7 @@ export function PageHeader({ title, subtitle, actions, back }: { title: string; 
         {subtitle && <p className="text-sm text-muted">{subtitle}</p>}
       </div>
       {actions && <div className="ml-auto flex items-center gap-2">{actions}</div>}
+      <GuideButton className="grid size-11 shrink-0 place-items-center rounded-full text-body active:bg-surface2 tablet:hidden [main[data-chrome=root]_&]:hidden" />
     </header>
   )
 }

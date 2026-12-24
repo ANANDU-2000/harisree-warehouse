@@ -1,3 +1,4 @@
+import { GuideOffer } from '@/features/guide/GuideHost'
 /** Port of staff_home_page.dart + staff_home_dashboard_widgets.dart (/staff/home). */
 import { StockTotals } from '@/features/stock/StockTotals'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -126,6 +127,7 @@ export default function StaffHomePage() {
 
   return (
     <div className="mx-auto max-w-3xl" data-testid="staff-home-page">
+      <GuideOffer />
       <div className="flex items-center gap-2">
         <button type="button" aria-label="Profile" onClick={() => setProfileOpen(true)} className="grid size-11 shrink-0 place-items-center rounded-full bg-primary-soft font-bold text-primary">{initials(name)}</button>
         <p className="min-w-0 flex-1 text-body"><b className="text-text" data-testid="staff-name">{name}</b> · Staff · {dEEE.format(new Date())}</p>

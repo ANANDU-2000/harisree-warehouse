@@ -4,6 +4,7 @@ import { clsx } from 'clsx'
 import { ArrowDown, ArrowUp, ChevronRight, Share2, Volume2 } from '@/ui/icons'
 import { lazy, Suspense, useId, useState } from 'react'
 import { Link } from 'react-router'
+import { CallButton } from '@/features/learning/CallButton'
 import { formatMoney, formatQty, Sheet, toast } from '@/ui'
 
 type Kind = 'money' | 'count' | 'qty'
@@ -26,6 +27,8 @@ export interface Report {
   bills_more?: number
   /** the part to show first */
   open?: 'bills'
+  /** people to ring, with a Call button */
+  calls?: { role: 'Supplier' | 'Broker'; id: string; name: string; phone: string | null }[]
   action?: { label: string; to: string }
 }
 
@@ -143,6 +146,8 @@ export function ReportBlocks({ report: r, said, onRead, folded = false }: { repo
       </div>
 
       {r.metrics?.length > 0 && <dl className="flex flex-wrap justify-between gap-x-4 gap-y-2 border-y border-border py-2.5 tablet:justify-start tablet:gap-x-12" data-testid="report-metrics">{r.metrics.map((m) => <Figure key={m.label} m={m} />)}</dl>}
+
+      {!!r.calls?.length && <div className="grid grid-cols-[minmax(0,1fr)] gap-2 tablet:grid-cols-2" data-testid="report-calls">{r.calls.map((c) => <CallButton key={c.id} wide role={c.role} person={c} />)}</div>}
 
       {parts.length > 1 && (
         <div role="tablist" aria-label="Parts of this report" className="grid auto-cols-fr grid-flow-col rounded-xl bg-surface2 p-1" data-testid="report-tabs">
