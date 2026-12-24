@@ -2107,15 +2107,16 @@ async def create_catalog_item(
     db: Annotated[AsyncSession, Depends(get_db)],
     body: CatalogItemCreate,
 ):
-    del _m
+    who = getattr(_m, "user_id", None)
     # One creator per (business, category, name) at a time: a double submit must not insert twice.
     async with serialize_create(db, f"item:{business_id}:{body.category_id}:{body.name.lower()}"):
-        return await _create_catalog_item_locked(business_id, db, body)
+        return await _create_catalog_item_locked(business_id, db, body, who)
 
 
-async def _create_catalog_item_locked(
-    business_id: uuid.UUID, db: AsyncSession, body: CatalogItemCreate
-):
+async def _insert_catalog_item(
+    business_id: uuid.UUID, db: AsyncSession, body: CatalogItemCreate, created_by: uuid.UUID | None = None
+) -> tuple[CatalogItem, list[uuid.UUID], list[uuid.UUID]]:
+    """Checks and adds one item without committing, so several can be saved together or not at all."""
     has_type_col = await catalog_items_has_type_id_column(db)
     rc = await db.execute(
         select(ItemCategory.id).where(
@@ -2185,6 +2186,7 @@ async def _create_catalog_item_locked(
         tax_percent=body.tax_percent,
         default_landing_cost=body.default_landing_cost,
         default_selling_cost=body.default_selling_cost,
+        created_by_user_id=created_by,
     )
     normalized_pt = _normalize_package_type(body.package_type)
     if normalized_pt:
@@ -2212,6 +2214,13 @@ async def _create_catalog_item_locked(
     await _replace_default_supplier_rows(db, business_id, i.id, supplier_ids)
     await _replace_default_broker_rows(db, business_id, i.id, broker_ids)
     await _seed_supplier_item_defaults(db, business_id, i.id, supplier_ids)
+    return i, supplier_ids, broker_ids
+
+
+async def _create_catalog_item_locked(
+    business_id: uuid.UUID, db: AsyncSession, body: CatalogItemCreate, created_by: uuid.UUID | None = None
+):
+    i, supplier_ids, broker_ids = await _insert_catalog_item(business_id, db, body, created_by)
     await db.commit()
     _invalidate_catalog_read_caches(business_id)
     await db.refresh(i)

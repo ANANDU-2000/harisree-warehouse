@@ -66,6 +66,39 @@ async function talk(page: Page) {
 }
 const bills = async () => (await call<{ items?: unknown[] } | unknown[]>(`/v1/businesses/${s.businessId}/trade-purchases?limit=50`, { token: s.owner.access }).then((r) => (Array.isArray(r) ? r : r.items ?? []))).length
 
+test('new items by voice: a group fills in, one yes saves all, Undo takes them back', async ({ page }) => {
+  const v = await prepare(page)
+  const tag = Math.random().toString(36).slice(2, 6).toUpperCase()
+  const saved = async () => (await call<{ name: string }[]>(`/v1/businesses/${s.businessId}/catalog-items?per_page=500`, { token: s.owner.access })).filter((i) => i.name.includes(tag)).length
+  await page.goto('/home')
+  await talk(page)
+  const form = page.getByTestId('item-card')
+  v.hear(`new item kolam ${tag} in five, ten and twenty five kg`)
+  const a = await v.tool('item_form', { lines: [5, 10, 25].map((size) => ({ name: `KOLAM ${tag}`, unit: 'bag', size })), subcategory: 'nothing like this' })
+  expect(a.read_back).toBeUndefined()
+  await expect(form).toContainText('3 new items')
+  await expect(form).toContainText(`KOLAM ${tag} 25KG`)
+  await form.getByTestId('new-line-0').getByRole('button').first().click() // and by hand
+  await form.getByTestId('new-type-0').getByRole('button').first().click()
+  await form.locator('select').selectOption({ index: 1 })
+  await page.screenshot({ path: `test-results/items-${test.info().project.name}.png` })
+  v.hear('put them all in general')
+  const b = await v.tool('item_form', { subcategory: 'General', lines: [{ line: 3, buy: 1000, sell: 1100 }] })
+  expect(String(b.read_back)).toContain('3 new items')
+  await expect(form).toContainText('buy ₹1,000')
+  const wide = await form.evaluate((e) => e.scrollWidth - e.clientWidth)
+  expect(wide).toBeLessThanOrEqual(0)
+  v.say(String(b.read_back))
+  await page.waitForTimeout(1300)
+  v.hear('yes save')
+  const r = await v.tool('save_now')
+  expect(r.saved, JSON.stringify(r)).toBe(true)
+  expect(await saved()).toBe(3)
+  await page.getByTestId('live-undo').click()
+  await expect(page.getByTestId('live-saved')).toContainText('were not kept')
+  expect(await saved()).toBe(0)
+})
+
 test('the form fills while I talk; only a yes after the read-back saves, once, and Undo takes it back', async ({ page }) => {
   const v = await prepare(page)
   const before = await bills()

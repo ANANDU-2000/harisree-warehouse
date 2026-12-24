@@ -22,6 +22,8 @@ import { fetchChat, fetchChats, putChat, removeServerChat, type ServerChat } fro
 import { deleteChat, latestChatId, listChats, loadChat, localChats, newChatId, saveChat, type ChatSummary } from './chatStore'
 import { HistoryPanel } from './HistoryPanel'
 import { LiveVoice, type LivePhase } from './LiveVoice'
+import { ItemCard } from './ItemCard'
+import type { ItemCardData } from './itemDraft'
 import { ReportBlocks, type Report } from './ReportBlocks'
 import { SuggestedPrompts } from './SuggestedPrompts'
 import { useRecorder, type Capture } from './useRecorder'
@@ -29,7 +31,7 @@ import { createVoicePlayer, type SpeakEnd } from './voicePlayer'
 import { ThinkingBubble, VoiceStatus, type VoiceState } from './VoiceStatus'
 
 type AgentEvent =
-  | { type: 'card'; tool: string; card: Card; say?: string }
+  | { type: 'card'; tool: string; card: Card | ItemCardData; say?: string }
   | { type: 'data'; tool: string; data: Record<string, unknown> }
   | { type: 'tool'; tool: string }
   | { type: 'text'; text: string }
@@ -44,6 +46,7 @@ type Msg =
   | { id: number; role: 'user' | 'bot'; text: string; audio?: string }
   | { id: number; role: 'confirm'; summary: string; token: string; state: 'open' | 'busy' | 'done' | 'failed' | 'cancelled'; error?: string; anyway?: string }
   | { id: number; role: 'card'; card: Card; dismissed?: boolean }
+  | { id: number; role: 'items'; card: ItemCardData; dismissed?: boolean }
   | { id: number; role: 'data'; tool: string; data: Record<string, unknown>; said?: string }
 
 
@@ -262,7 +265,7 @@ export default function AssistantPage() {
           talk()
         }
         else if (ev.type === 'data') { const id = push({ role: 'data', tool: ev.tool, data: ev.data }); if (ev.tool === 'report') report = id }
-        else if (ev.type === 'card') { out.needsTap = true; push({ role: 'card', card: ev.card }); if (ev.say) push({ role: 'bot', text: ev.say }); unlock() }
+        else if (ev.type === 'card') { out.needsTap = true; push(ev.tool === 'create_item' ? { role: 'items', card: ev.card as ItemCardData } : { role: 'card', card: ev.card as Card }); if (ev.say) push({ role: 'bot', text: ev.say }); unlock() }
         else if (ev.type === 'confirm') { out.needsTap = true; push({ role: 'confirm', summary: ev.summary, token: ev.confirm_token, state: 'open' }); unlock() }
       }
     } catch (e) {
@@ -526,6 +529,10 @@ export default function AssistantPage() {
             <ReportBlocks key={m.id} report={m.data as unknown as Report} said={m.said} folded={m.id !== lastReport} onRead={m.said && live === null ? (t) => void speak(t) : undefined} />
           ) : m.role === 'data' ? (
             <BusinessActionCard key={m.id} tool={m.tool} data={m.data} />
+          ) : m.role === 'items' ? (
+            m.dismissed
+              ? <p key={m.id} className="px-1 text-sm font-semibold text-muted">Cancelled. Nothing was saved.</p>
+              : <ItemCard key={m.id} bid={bid} initial={m.card} onSaved={(note) => push({ role: 'bot', text: note })} onDismiss={() => setMsgs((x) => x.map((y) => (y.id === m.id ? { ...y, dismissed: true } as Msg : y)))} />
           ) : m.role === 'card' ? (
             m.dismissed ? (
               <p key={m.id} className="px-1 text-sm font-semibold text-muted">Cancelled. Nothing was saved.</p>

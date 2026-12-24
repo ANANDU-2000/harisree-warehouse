@@ -33,7 +33,7 @@ _START_LIMITER = SlidingWindowLimiter(max_requests=60, window_seconds=3600.0)
 ODD_PRICE = 5.0  # this many times more or less than last time needs a tap
 MIN_READ_S = 1.0  # a yes sooner than this after the form was ready cannot be an answer to the read-back
 UNDO_S = 20  # the button shows for 10 seconds; the rest is for a slow connection
-VOICE_TOOLS = {"voice:create_purchase": "create_purchase", "voice:record_physical_count": "record_physical_count"}
+VOICE_TOOLS = {"voice:create_purchase": "create_purchase", "voice:record_physical_count": "record_physical_count", "voice:create_items": "create_item"}
 UNDO_TOOL = "voice:undo_purchase"
 
 Member = Annotated[Membership, Depends(require_membership)]
@@ -200,7 +200,7 @@ async def live_token(business_id: uuid.UUID, body: StartIn, m: Member, user: Me,
     system = L.instructions(
         name=(user.name or "").split(" ")[0], role=m.role, items=items, suppliers=suppliers, money=money, screen=body.screen.for_ai() if body.screen else None,
     )
-    token = await L.one_time_key(key, L.setup(cfg.live_voice_model, cfg.live_voice_name, system, L.tools_for(buy, count, money), body.resume if going_on else None), left)
+    token = await L.one_time_key(key, L.setup(cfg.live_voice_model, cfg.live_voice_name, system, L.tools_for(buy, count, money, _may("create_item", ctx)), body.resume if going_on else None), left)
     if token is None:
         return {"on": False}
     sid = body.session_id if going_on else await L.open_session(db, business_id, m.user_id, cfg.live_voice_model)
@@ -373,6 +373,46 @@ async def live_count(business_id: uuid.UUID, body: CountIn, m: Member, user: Me,
     return {"count": shown, "tell": tell, "code": None if far else code, "tap_code": code}
 
 
+@router.post("/live/items")
+async def live_items(business_id: uuid.UUID, body: FormIn, m: Member, user: Me, db: Db):
+    """New items as they are said: one, or a group. When nothing is open: the sentence to read out, and the code a yes will use."""
+    from app.services import agent_item_card as I
+
+    ctx = _ctx(business_id, m, db, user)
+    if not _may("create_item", ctx):
+        raise HTTPException(403, "forbidden")
+    card, rows = await I.build(ctx, I.merge(body.draft, body.said))
+    out: dict[str, Any] = {"card": card, "tell": I.tell(card)}
+    if rows and "read_back" in out["tell"]:
+        out["code"] = await _hold(ctx, "voice:create_items", {"rows": rows})
+    return out
+
+
+@router.post("/item-card")
+async def item_card(business_id: uuid.UUID, body: FormIn, m: Member, user: Me, db: Db):
+    """The same form for a typed chat or a photo, and after an edit by hand. Saves nothing."""
+    from app.services import agent_item_card as I
+
+    ctx = _ctx(business_id, m, db, user)
+    if not _may("create_item", ctx):
+        raise HTTPException(403, "forbidden")
+    return (await I.build(ctx, I.merge(body.draft, body.said)))[0]
+
+
+@router.post("/item-card/save")
+async def item_card_save(business_id: uuid.UUID, body: FormIn, m: Member, user: Me, db: Db):
+    """The Save button: checks everything once more, then saves all of them or none."""
+    from app.services import agent_item_card as I
+
+    ctx = _ctx(business_id, m, db, user)
+    if not _may("create_item", ctx):
+        raise HTTPException(403, "forbidden")
+    card, rows = await I.build(ctx, body.draft)
+    if rows is None:
+        raise HTTPException(422, {"code": "not_ready", "message": card["issues"][0]["message"], "card": card})
+    return await _save(ctx, "create_item", {"rows": rows})
+
+
 @router.post("/live/yes")
 async def live_yes(business_id: uuid.UUID, body: YesIn, m: Member, user: Me, db: Db):
     """The spoken yes. Saves exactly what was read out, once, or says why not."""
@@ -394,6 +434,12 @@ async def live_yes(business_id: uuid.UUID, body: YesIn, m: Member, user: Me, db:
         now = (await build_card(ctx, body.draft))[1] if body.draft is not None else None
         if now is None or not _same(now, args):
             raise HTTPException(409, {"code": "read_again", "message": "The form changed after it was read. Read it again."})
+    if tool == "create_item":
+        from app.services import agent_item_card as I
+
+        now_rows = (await I.build(ctx, body.draft))[1] if body.draft is not None else None
+        if now_rows != args.get("rows"):
+            raise HTTPException(409, {"code": "read_again", "message": "The form changed after it was read. Read it again."})
     return await _save(ctx, tool, args)
 
 
@@ -407,7 +453,25 @@ async def live_tap(business_id: uuid.UUID, body: UndoIn, m: Member, user: Me, db
     return await _save(ctx, "record_physical_count", {k: v for k, v in pending.args.items() if k != "held_at"})
 
 
+async def _save_items(ctx: ToolContext, args: dict[str, Any]) -> dict[str, Any]:
+    from app.services import agent_item_card as I
+
+    try:
+        items = await I.save(ctx, args["rows"])
+    except ToolError as e:
+        raise HTTPException(409, {"code": e.code, "message": str(e), "needs_tap": True}) from e
+    if ctx.audit is not None:
+        await ctx.audit("create_item", {"items": items[:40]})
+    names = ", ".join(x["name"] for x in items[:2]) + (f" and {len(items) - 2} more" if len(items) > 2 else "")
+    return {
+        "saved": True, "tool": "create_item", "items": items, "undo_code": await _hold(ctx, UNDO_TOOL, {"item_ids": [x["id"] for x in items]}),
+        "say": {"en": f"Saved: {names}.", "ml": f"Save ചെയ്തു: {names}."},
+    }
+
+
 async def _save(ctx: ToolContext, tool: str, args: dict[str, Any]) -> dict[str, Any]:
+    if tool == "create_item":
+        return await _save_items(ctx, args)
     try:
         out = await REGISTRY.execute_pending(_Pending(tool=tool, args=args, business_id=ctx.business_id, user_id=ctx.user_id, expires_at=float("inf")), ctx)
     except ToolError as e:
@@ -432,6 +496,16 @@ async def live_undo(business_id: uuid.UUID, body: UndoIn, m: Member, user: Me, d
     pending = await ctx.store.pop(body.code)
     if pending is None or pending.expires_at < 0 or pending.tool != UNDO_TOOL or pending.user_id != ctx.user_id or pending.business_id != ctx.business_id or time.time() - float(pending.args.get("held_at", 0)) > UNDO_S:
         raise HTTPException(409, {"code": "too_late", "message": "Too late to undo here. Open the bill to delete it."})
+    if ids := pending.args.get("item_ids"):
+        from app.services import agent_item_card as I
+
+        try:
+            await I.take_back(ctx, ids)
+        except ToolError as e:
+            raise HTTPException(409, {"code": e.code, "message": str(e)}) from e
+        if ctx.audit is not None:
+            await ctx.audit("undo_items", {"count": len(ids)})
+        return {"undone": True, "what": "items"}
     pid = uuid.UUID(pending.args["purchase_id"])
     p = await tps.get_trade_purchase(db, business_id, pid)
     if p is None:

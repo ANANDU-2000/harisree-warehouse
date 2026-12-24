@@ -24,6 +24,7 @@ from app.services.permissions import effective_permissions
 from app.middleware.rate_limit import SlidingWindowLimiter
 from app.services import agent_actions as A
 from app.services import agent_reports as R
+from app.services.agent_item_card import card_for_chat as item_card_for_chat
 from app.services.agent_purchase_card import card_for_chat
 from app.services.tool_registry import CONFIRM_TTL_SECONDS, Tool, ToolContext, ToolError, ToolRegistry
 
@@ -306,12 +307,13 @@ def build_registry() -> ToolRegistry:
     reg.register(
         Tool(
             "create_item",
-            "Create a catalog item. unit is one of kg, box, piece, bag, tin. Bag items need kg_per_bag "
-            "(or the weight in the name, e.g. SUGAR 50KG). category is required: ask the user if unknown.",
+            "Create one new catalog item, or a group. unit is one of kg, box, piece, bag, tin. Bag items need kg_per_bag "
+            "(or the weight in the name, e.g. SUGAR 50KG). For several items or sizes send lines: a list of {name, unit, size, subcategory, buy, sell, basis}; "
+            "size is kg in a bag, pieces in a box, kg in a tin; buy and sell are rates, basis per_kg or per_unit. Leave out what they did not say: the form asks for it.",
             {"name": str, "unit": str},
             A.run_create_item,
             writes=True,
-            optional={"category": str, "kg_per_bag": float},
+            optional={"category": str, "kg_per_bag": float, "lines": list, "subcategory": str, "supplier": str, "broker": str, "buy": float, "sell": float, "basis": str},
             summarize=A.summarize_item,
             prepare=A.prepare_item,
         )
@@ -488,7 +490,7 @@ class ChatIn(BaseModel):
 
 
 # Tools the chat shows as an editable card instead of a confirm line (see services/agent_purchase_card.py).
-_CARD_BUILDERS = {"create_purchase": card_for_chat}
+_CARD_BUILDERS = {"create_purchase": card_for_chat, "create_item": item_card_for_chat}
 # Tools whose answer the server words itself, so one AI call is enough.
 _ANSWERERS = {"report": R.say}
 

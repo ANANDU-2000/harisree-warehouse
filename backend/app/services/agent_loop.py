@@ -86,6 +86,12 @@ _ASK = {
 
 def card_question(card: dict[str, Any], lang: str) -> str:
     """One short question for everything the form still needs, or the next step when it is complete."""
+    if "types" in card:  # new items
+        from app.services.agent_item_card import tell
+
+        said = tell(card)
+        text = said.get("ask") or said.get("read_back") or {"en": said.get("needs_tap") or "", "ml": "Selling rate purchase rate-നേക്കാൾ കുറവാണ്. നോക്കിയിട്ട് Save അമർത്തൂ."}
+        return text[lang if lang in text else "en"]
     issues = card.get("issues") or []
     no_sell = any(ln.get("selling_rate") is None and not ln.get("no_selling_rate") for ln in card.get("lines") or [])
     if not issues and no_sell:

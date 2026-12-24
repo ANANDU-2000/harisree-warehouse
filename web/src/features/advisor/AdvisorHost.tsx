@@ -62,7 +62,7 @@ export function AdvisorHost({ hidden }: { hidden: boolean }) {
   const phase = useTalk((s) => s.phase)
   const open = useTalk((s) => s.open)
   const level = useTalk((s) => s.level)
-  const waiting = useTalk((s) => !!(s.card || s.count))
+  const waiting = useTalk((s) => !!(s.card || s.count || s.items))
   const talking = phase !== 'off'
   const [tip, dropTip] = useTip(bid, path, !hidden && !talking && !open)
   const [player] = useState(() => createVoicePlayer(() => undefined))

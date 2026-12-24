@@ -7,6 +7,7 @@ import { queryClient } from '@/app/queryClient'
 import { holdSounds } from '@/lib/feedback'
 import { friendlyApiError } from '@/lib/friendlyApiError'
 import { draftOf, type Card, type Draft } from '@/features/assistant/purchaseDraft'
+import { itemDraftOf, type ItemCardData, type ItemDraft } from '@/features/assistant/itemDraft'
 import { createGate, crossings } from './noiseGate'
 import { screenNow, type Screen } from './screenFacts'
 import { malayalamNumber, malayalamNumbers } from './malayalamNumber'
@@ -27,6 +28,8 @@ interface State {
   heard: string
   reply: string
   card: Card | null
+  /** new items for the catalog */
+  items: ItemCardData | null
   needsTap: string
   count: CountForm | null
   report: Report | null
@@ -41,7 +44,7 @@ interface State {
   /** What was said, for the chat page to keep. */
   log: LogEntry[]
 }
-const IDLE: State = { phase: 'off', open: false, level: 0, heard: '', reply: '', card: null, needsTap: '', count: null, report: null, saved: null, secondsLeft: null, note: '', hold: false, held: false, offerHold: false, log: [] }
+const IDLE: State = { phase: 'off', open: false, level: 0, heard: '', reply: '', card: null, items: null, needsTap: '', count: null, report: null, saved: null, secondsLeft: null, note: '', hold: false, held: false, offerHold: false, log: [] }
 export const useTalk = create<State>(() => IDLE)
 const set = useTalk.setState
 const get = useTalk.getState
@@ -370,13 +373,22 @@ async function fill(s: Session, draft: Draft | Record<string, never>, said: Reco
   const r = await post<FormReply>(s.bid, 'live/purchase', { draft, said })
   if (now !== s) return r.tell
   s.code = r.code ?? null
-  set({ card: r.card, needsTap: r.tell.needs_tap ?? '', count: null, report: null, saved: null, open: true })
+  set({ card: r.card, needsTap: r.tell.needs_tap ?? '', count: null, items: null, report: null, saved: null, open: true })
+  return r.tell
+}
+async function fillItems(s: Session, draft: ItemDraft | Record<string, never>, said: Record<string, unknown>): Promise<Tell> {
+  s.code = null
+  s.read = false
+  const r = await post<{ card: ItemCardData; tell: Tell; code?: string }>(s.bid, 'live/items', { draft, said })
+  if (now !== s) return r.tell
+  s.code = r.code ?? null
+  set({ items: r.card, needsTap: r.tell.needs_tap ?? '', card: null, count: null, report: null, saved: null, open: true })
   return r.tell
 }
 async function refill(s: Session) {
-  const card = get().card
-  if (!card) return
-  try { const tell = await fill(s, draftOf(card), {}); send(s, { realtimeInput: { text: `[The form on the screen now, changed by hand. Say read_back or ask for what is missing.] ${JSON.stringify(tell)}` } }) } catch { /* the form shows its own problem */ }
+  const { card, items } = get()
+  if (!card && !items) return
+  try { const tell = card ? await fill(s, draftOf(card), {}) : await fillItems(s, itemDraftOf(items!), {}); send(s, { realtimeInput: { text: `[The form on the screen now, changed by hand. Say read_back or ask for what is missing.] ${JSON.stringify(tell)}` } }) } catch { /* the form shows its own problem */ }
 }
 
 /** The server words things in English and Malayalam. The voice gets only the language that was just spoken, so it cannot pick the wrong one. */
@@ -400,16 +412,17 @@ async function runTool(s: Session, name: string, args: Record<string, unknown>):
       return { say: result.say, metrics: result.metrics, rows: (result.rows ?? []).slice(0, 5).map((r) => ({ name: r.title, value: r.text ?? r.value, unit: r.unit, note: r.sub })), bills: (result.bills ?? []).slice(0, 4).map((r) => ({ supplier: r.title, total: r.value, note: r.sub })) }
     }
     if (name === 'purchase_form') return { ...(await fill(s, get().card && !args.start_new ? draftOf(get().card!) : {}, args)) }
+    if (name === 'item_form') return { ...(await fillItems(s, get().items && !args.start_new ? itemDraftOf(get().items!) : {}, args)) }
     if (name === 'count_stock') {
       s.code = null
       s.read = false
       const r = await post<{ count: Omit<CountForm, 'tap_code'> | null; tell: Tell; code: string | null; tap_code?: string }>(s.bid, 'live/count', args)
       s.code = r.code ?? null
-      if (r.count) set({ count: { ...r.count, tap_code: r.tap_code!, needsTap: r.tell.needs_tap }, card: null, report: null, saved: null, open: true })
+      if (r.count) set({ count: { ...r.count, tap_code: r.tap_code!, needsTap: r.tell.needs_tap }, card: null, items: null, report: null, saved: null, open: true })
       return r.tell
     }
     if (name === 'save_now') return await saveBySpokenYes(s)
-    if (name === 'close_form') { s.code = null; set({ card: null, count: null, needsTap: '' }); return { closed: true } }
+    if (name === 'close_form') { s.code = null; set({ card: null, items: null, count: null, needsTap: '' }); return { closed: true } }
     if (name === 'look_at_screen') return { ...screenNow(location.pathname, true) }
     if (name === 'end_talk') { s.leaving = true; return { ok: true } }
     return { error: 'That is not possible by voice.' }
@@ -420,9 +433,10 @@ async function runTool(s: Session, name: string, args: Record<string, unknown>):
 function addLogReport(s: Session, report: Report) { flushTurn(s); addLog({ role: 'report', report }) }
 
 async function saveBySpokenYes(s: Session): Promise<Record<string, unknown>> {
-  const { card } = get()
+  const { card, items } = get()
   if (!s.turn.trim()) await new Promise((r) => setTimeout(r, 700)) // the words can arrive just after the call
   const again = async (message: string) => {
+    if (get().items) return { saved: false, message, ...(await fillItems(s, itemDraftOf(get().items!), {})) }
     if (!get().card) return { saved: false, message }
     return { saved: false, message, ...(await fill(s, draftOf(get().card!), {})) }
   }
@@ -431,20 +445,20 @@ async function saveBySpokenYes(s: Session): Promise<Record<string, unknown>> {
   s.code = null
   s.read = false
   try {
-    const r = await post<SaveReply>(s.bid, 'live/yes', { code, heard: s.turn.slice(-400), draft: card ? draftOf(card) : null })
+    const r = await post<SaveReply>(s.bid, 'live/yes', { code, heard: s.turn.slice(-400), draft: card ? draftOf(card) : items ? itemDraftOf(items) : null })
     onSaved(r)
     return { saved: true, say: r.say }
   } catch (e) {
     const d = detail(e)
     if (d?.needs_tap) { set({ needsTap: d.message ?? 'Please check the form, then press Save.' }); return { saved: false, message: d.message, needs_tap: true } }
-    if (d?.code === 'not_a_yes' && !card) return { saved: false, message: d.message }
+    if (d?.code === 'not_a_yes' && !card && !items) return { saved: false, message: d.message }
     return again(d?.message ?? friendlyApiError(e))
   }
 }
 
 interface SaveReply { say: { en: string; ml: string }; undo_code?: string }
 function onSaved(r: SaveReply) {
-  set({ card: null, count: null, needsTap: '', saved: { text: r.say.en, undo: r.undo_code, until: Date.now() + 10_000 } })
+  set({ card: null, items: null, count: null, needsTap: '', saved: { text: r.say.en, undo: r.undo_code, until: Date.now() + 10_000 } })
   void queryClient.invalidateQueries()
 }
 
@@ -456,18 +470,22 @@ export async function editForm(bid: string, draft: Draft): Promise<void> {
   const card = await post<Card>(bid, 'purchase-card', draft)
   set({ card })
 }
+export async function editItems(bid: string, draft: ItemDraft): Promise<void> {
+  if (now) { const tell = await fillItems(now, draft, {}); if (now) send(now, { realtimeInput: { text: `[The person changed the form by hand. It now says:] ${JSON.stringify(tell)}` } }); return }
+  set({ items: await post<ItemCardData>(bid, 'item-card', { draft }) })
+}
 /** Saved with the button: nothing is left for a spoken yes. */
-export function savedByTap(text: string) {
+export function savedByTap(text: string, undo?: string) {
   if (now) { now.code = null; send(now, { realtimeInput: { text: '[The person pressed Save on the screen. It is saved.]' } }) }
-  set({ card: null, needsTap: '', saved: { text, until: Date.now() + 10_000 } })
+  set({ card: null, items: null, needsTap: '', saved: { text, undo, until: Date.now() + 10_000 } })
 }
 export async function saveCountByTap(bid: string, c: CountForm) {
   if (now) now.code = null
   onSaved(await post<SaveReply>(bid, 'live/tap', { code: c.tap_code }))
 }
 export async function undoSaved(bid: string, code: string) {
-  await post(bid, 'live/undo', { code })
-  set({ saved: { text: 'Taken back. The purchase was not kept.', until: Date.now() + 4000 } })
+  const r = await post<{ what?: string } | undefined>(bid, 'live/undo', { code })
+  set({ saved: { text: r?.what === 'items' ? 'Taken back. The new items were not kept.' : 'Taken back. The purchase was not kept.', until: Date.now() + 4000 } })
   void queryClient.invalidateQueries()
 }
 export function setHold(hold: boolean) {

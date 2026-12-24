@@ -234,6 +234,8 @@ async def run_adjust_stock(ctx: ToolContext, args: dict[str, Any]) -> Any:
 async def prepare_item(ctx: ToolContext, args: dict[str, Any]) -> dict[str, Any]:
     from app.routers.catalog import _parse_kg_from_item_name
 
+    if args.get("lines"):
+        raise ToolError("bad_argument", "one item at a time here: send name and unit")
     name = re.sub(r"\s+", " ", str(args["name"]).strip())
     if not name or len(name) > 200:
         raise ToolError("bad_argument", "name")

@@ -2,12 +2,13 @@
 import { clsx } from 'clsx'
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router'
+import { ItemCard } from '@/features/assistant/ItemCard'
 import { PurchaseCard } from '@/features/assistant/PurchaseCard'
 import { ReportBlocks } from '@/features/assistant/ReportBlocks'
 import { friendlyApiError } from '@/lib/friendlyApiError'
 import { Button, formatQty, toast, type Breakpoint } from '@/ui'
 import { Check, ChevronDown, Mic, Square, X } from '@/ui/icons'
-import { closePanel, editForm, endTalk, hush, press, saveCountByTap, setHold, savedByTap, undoSaved, useTalk, type CountForm, type TalkPhase } from './liveTalk'
+import { closePanel, editForm, editItems, endTalk, hush, press, saveCountByTap, setHold, savedByTap, undoSaved, useTalk, type CountForm, type TalkPhase } from './liveTalk'
 import { Orb, type OrbState } from './Orb'
 
 export const STATE_WORD: Record<TalkPhase, string> = { off: 'Tap to talk', starting: 'Connecting…', listening: 'Listening', thinking: 'Working…', speaking: 'Speaking' }
@@ -61,7 +62,7 @@ export function LivePanel({ bid, bp, onTalk }: { bid: string; bp: Breakpoint; on
     window.addEventListener('keydown', esc)
     return () => window.removeEventListener('keydown', esc)
   }, [])
-  const form = s.card ?? s.count
+  const form = s.card ?? s.count ?? s.items
   const main = () => (s.phase === 'speaking' ? hush() : on ? endTalk(form ? 'I stopped listening. Tap the circle to go on.' : '') : onTalk())
   const mins = s.secondsLeft != null && s.secondsLeft <= 300 && on ? `${Math.max(1, Math.ceil(s.secondsLeft / 60))} min left today` : ''
   const words = !!(s.heard || s.reply)
@@ -80,6 +81,7 @@ export function LivePanel({ bid, bp, onTalk }: { bid: string; bp: Breakpoint; on
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-3 py-2">
         {s.saved && <SavedBox bid={bid} />}
         {s.card && <PurchaseCard key={s.card.request_id} bid={bid} initial={s.card} onSaved={savedByTap} onDismiss={closePanel} live={{ card: s.card, needsTap: s.needsTap, onEdit: (d) => editForm(bid, d) }} />}
+        {s.items && <ItemCard key={s.items.request_id} bid={bid} initial={s.items} onSaved={savedByTap} onDismiss={closePanel} live={{ card: s.items, needsTap: s.needsTap, onEdit: (d) => editItems(bid, d) }} />}
         {s.count && <CountBox key={s.count.tap_code} bid={bid} c={s.count} />}
         {s.report && !form && <ReportBlocks key={s.report.title + s.report.period} report={s.report} />}
         {!small && <div className="grid gap-4 px-3 pt-[12vh] text-center">
