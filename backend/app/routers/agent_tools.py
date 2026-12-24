@@ -175,12 +175,12 @@ def build_registry() -> ToolRegistry:
             "report",
             "The answer to any question about the business, as figures and charts the app draws itself. topic is one of: "
             "purchases (spend and bills in a period; name = one supplier), item (stock, reorder level and last price of ONE item; name = the item), "
-            "suppliers (who was bought from most), brokers, stock (whole warehouse now), low_stock (what is low and what to order), "
+            "sellers (who sells an item or kind of item, or the phone number of a supplier or broker, to call them; name = the item, kind or person), suppliers (who was bought from most), brokers, stock (whole warehouse now), low_stock (what is low and what to order), "
             "sold (what went down: sold or missing), not_checked (not counted yet), deliveries (goods still to come), prices (price changes). "
-            "period is one of today, yesterday, week, last_week, month, last_month, year; or give date_from and date_to as YYYY-MM-DD.",
+            "show = bills when they ask for the bills or recent purchases themselves. period is one of today, yesterday, week, last_week, month, last_month, year; or give date_from and date_to as YYYY-MM-DD.",
             {"topic": str},
             R.run_report,
-            optional={"period": str, "date_from": str, "date_to": str, "name": str},
+            optional={"period": str, "date_from": str, "date_to": str, "name": str, "show": str},
         )
     )
     reg.register(

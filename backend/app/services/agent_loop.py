@@ -40,10 +40,15 @@ _QUICK: tuple[tuple[str, dict[str, Any]], ...] = (
     (r"(which|what|show|any)?( me)?( the)? ?(deliveries|pending deliveries)( are)?( pending| waiting)?", {"topic": "deliveries"}),
     (r"(total |show )?(today'?s purchases?|purchases? today)( total)?", {"topic": "purchases", "period": "today"}),
     (r"(total |show )?(purchases?|spend|purchase report|purchase summary)( total| report| summary)? (for |in )?this month", {"topic": "purchases", "period": "month"}),
+    (r"(show |what are )?(me )?(the |my )?(recent|latest|last|newest) (purchases|bills|orders)", {"topic": "purchases", "period": "month", "show": "bills"}),
     (r"(total |show )?(purchases?|spend|purchase report|purchase summary)( total| report| summary)? (for |in )?last month", {"topic": "purchases", "period": "last_month"}),
     (r"(total |show )?(purchases?|spend|purchase report|purchase summary)( total| report| summary)? (for |in )?this week", {"topic": "purchases", "period": "week"}),
     (r"(what was |what is |show )?(sold( or missing)?|sold today|sold or missing today)", {"topic": "sold", "period": "today"}),
     (r"(what is |which items are )?not (checked|counted)( yet)?( today)?", {"topic": "not_checked", "period": "today"}),
+    (r"(who|which supplier|which broker) (sells?|supplies|gives|has|brings)( us| me)? (the )?(?P<name>.{2,60})", {"topic": "sellers"}),
+    (r"(call|ring) (the |my |our )?(?P<name>.{2,60}?)( supplier| broker)?", {"topic": "sellers"}),
+    (r"(what is |give me |show )?(the )?(phone |mobile |contact )?number (of|for) (the )?(?P<name>.{2,60}?)( supplier| broker)?", {"topic": "sellers"}),
+    (r"(?P<name>.{2,60}?)( supplier| broker)?(?: ?'s)? (phone number|mobile number|contact number)", {"topic": "sellers"}),
     (r"(show |what are the )?(price changes|which prices (changed|went up))", {"topic": "prices"}),
     (r"(show |what is the )?(warehouse stock|stock report|total stock|stock summary)", {"topic": "stock"}),
     (r"(സ്റ്റോക്ക് കുറവ്|കുറവുള്ള (സ്റ്റോക്ക്|സാധനങ്ങൾ)|എന്താ(ണ്)? കുറവ്|എന്തൊക്കെ കുറവ്(ുണ്ട്|ാണ്)?)", {"topic": "low_stock"}),
@@ -56,8 +61,8 @@ def quick_plan(text: str) -> dict[str, Any] | None:
     """The report a plain question asks for, or None when the AI has to read it. Only whole-sentence matches count."""
     t = re.sub(r"\s+", " ", re.sub(r"[?.!,]+", " ", (text or "").lower())).strip()
     for pattern, args in _QUICK:
-        if re.fullmatch(pattern, t):
-            return {"tool": "report", "args": dict(args)}
+        if m := re.fullmatch(pattern, t):
+            return {"tool": "report", "args": {**args, **m.groupdict()}}
     return None
 
 

@@ -28,6 +28,8 @@ from app.models import (
     TradePurchase,
     TradePurchaseLine,
 )
+from app.services import buying_memory, learned_words
+from app.services.stock_in_hand import in_hand_map
 from app.services import trade_purchase_service as tps
 from app.services.staff_view import (
     redact_catalog_items,
@@ -47,20 +49,10 @@ _CATALOG_FETCH_LIMIT = 160
 _CATALOG_RETURN_LIMIT = 40
 _SUPPLIER_HISTORY_CATALOG_CAP = 4000
 
-_QUERY_ALIASES = {
-    "suger": "sugar",
-    "shugar": "sugar",
-    "sugr": "sugar",
-}
 
 
 def _search_terms(q: str) -> list[str]:
-    base = q.strip().lower()
-    terms = [base] if base else []
-    alias = _QUERY_ALIASES.get(base)
-    if alias and alias not in terms:
-        terms.append(alias)
-    return terms
+    return learned_words.meanings(q)
 
 
 class UnifiedSearchOut(BaseModel):
@@ -483,7 +475,9 @@ async def unified_search(
             CatalogItem.package_size,
             CatalogItem.package_measurement,
         )
+        taught = await learned_words.items_for(db, business_id, needle)
         item_name_cat_hsn = or_(
+            CatalogItem.id.in_(taught),
             *[
                 or_(
                     func.lower(CatalogItem.name).contains(term),
@@ -614,6 +608,13 @@ async def unified_search(
             supplier_hist_ids,
             limit=_CATALOG_RETURN_LIMIT,
         )
+        if taught:
+            first = {str(i) for i in taught}
+            catalog_items.sort(key=lambda m: str(m.get("id")) not in first)
+        known = await buying_memory.sellers(db, business_id, [uuid.UUID(str(m["id"])) for m in catalog_items], money=not redact)
+        hand = await in_hand_map(db, business_id, [uuid.UUID(str(m["id"])) for m in catalog_items])
+        for m in catalog_items:
+            m.update(known.get(str(m["id"]), {}), in_hand=float(hand.get(uuid.UUID(str(m["id"]))) or 0))
 
         sup_match = or_(
             func.lower(Supplier.name).contains(needle),
@@ -653,7 +654,10 @@ async def unified_search(
                 )
                 by_id = {row[0]: row for row in hr.all()}
                 sup_rows = [by_id[i] for i in ids if i in by_id]
-        suppliers = [{"id": str(row[0]), "name": row[1]} for row in sup_rows]
+        s_ids = [row[0] for row in sup_rows]
+        s_known, _ = await buying_memory.people(db, business_id, set(s_ids), set())
+        s_items = await buying_memory.usual_items(db, business_id, suppliers=s_ids, money=not redact)
+        suppliers = [{**s_known[i], "items": s_items.get(str(i), [])} for i in s_ids if i in s_known]
 
         br_match = func.lower(Broker.name).contains(needle)
         sq_br = (
@@ -687,7 +691,10 @@ async def unified_search(
                 )
                 by_id_b = {row[0]: row for row in hr_b.all()}
                 bro_rows = [by_id_b[i] for i in ids_b if i in by_id_b]
-        brokers = [{"id": str(row[0]), "name": row[1]} for row in bro_rows]
+        b_ids = [row[0] for row in bro_rows]
+        _, b_known = await buying_memory.people(db, business_id, set(), set(b_ids))
+        b_items = await buying_memory.usual_items(db, business_id, brokers=b_ids, money=not redact)
+        brokers = [{**b_known[i], "items": b_items.get(str(i), [])} for i in b_ids if i in b_known]
 
         entries_out: list[dict[str, Any]] = []
 
@@ -811,6 +818,10 @@ async def unified_search(
                         "parent_name": cname,
                     }
                 )
+
+        t_known = await buying_memory.type_sellers(db, business_id, [uuid.UUID(t["id"]) for t in catalog_subcategories_out])
+        for t in catalog_subcategories_out:
+            t["sellers"] = t_known.get(t["id"], [])
 
         recent_purchases_out: list[dict[str, Any]] = []
         try:

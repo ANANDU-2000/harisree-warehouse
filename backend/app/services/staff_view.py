@@ -12,8 +12,6 @@ _CATALOG_ITEM_FINANCIAL_KEYS = frozenset(
         "default_selling_cost",
         "last_purchase_price",
         "last_selling_rate",
-        "last_supplier_phone",
-        "last_broker_phone",
     }
 )
 
@@ -78,6 +76,11 @@ _LINE_FINANCIAL_KEYS = frozenset(
         "rate_context",
     }
 )
+
+
+def redact_last_defaults(d: dict[str, Any]) -> dict[str, Any]:
+    """Staff get unit, weight, supplier and date of the last purchase, never what was paid."""
+    return {k: v for k, v in d.items() if k not in _LINE_FINANCIAL_KEYS and k not in _PURCHASE_HEADER_FINANCIAL_KEYS}
 
 
 def should_redact_financials(role: str | None) -> bool:

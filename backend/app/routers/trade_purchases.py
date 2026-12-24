@@ -45,6 +45,7 @@ from app.services import purchase_receive
 from app.services import trade_purchase_service as tps
 from app.services.staff_view import (
     redact_trade_purchase_dict,
+    redact_last_defaults,
     should_redact_financials,
     trade_purchase_to_staff_dict,
     trade_purchases_to_staff_dicts,
@@ -463,8 +464,8 @@ async def last_trade_purchase_defaults(
     supplier_id: uuid.UUID | None = Query(None),
     broker_id: uuid.UUID | None = Query(None),
 ):
-    del user, _m
-    return await execute_with_retry(
+    del user
+    out = await execute_with_retry(
         lambda: tps.last_purchase_defaults(
             db,
             business_id,
@@ -473,6 +474,7 @@ async def last_trade_purchase_defaults(
             broker_id=broker_id,
         ),
     )
+    return redact_last_defaults(out) if should_redact_financials(_m.role) else out
 
 
 @router.post("", response_model=TradePurchaseOut, status_code=status.HTTP_201_CREATED)

@@ -27,6 +27,7 @@ from app.models.stock_dispute_case import StockDisputeCase
 from app.models.stock_adjustment import StockAdjustmentLog
 from app.models.stock_movement import StockMovement
 from app.models.agent_chat import AgentChat
+from app.models.learning import BusinessSetting, LearnedWord
 from app.models.agent_pending_action import AgentPendingAction
 from app.models.push_subscription import PushSubscription
 from app.models.sale import Customer, Sale, SaleLine, SalePayment
@@ -100,5 +101,7 @@ __all__ = [
     "ProviderCredential",
     "StaffTask",
     "AiUsageLog",
+    "BusinessSetting",
+    "LearnedWord",
     "WhatsAppDeliveryLog",
 ]

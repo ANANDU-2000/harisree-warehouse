@@ -4,11 +4,12 @@ from __future__ import annotations
 import secrets
 import time
 import uuid
+from datetime import timezone
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
@@ -16,10 +17,13 @@ from app.database import get_db
 from app.deps import get_current_user, require_membership
 from app.middleware.rate_limit import SlidingWindowLimiter
 from app.models import AgentPendingAction, CatalogItem, Membership, User
+from app.models.stock_physical_count import StockPhysicalCount
 from app.routers.agent_tools import REGISTRY, ScreenIn, _ctx, _enforce_cap, _http
 from app.services import agent_actions as A
 from app.services import live_voice as L
 from app.services.agent_reports import amount, num
+from app.services import ai_limits, buying_memory
+from app.services.business_time import business_today, business_tz
 from app.services.staff_view import should_redact_financials
 from app.services.tool_registry import ToolContext, ToolError, _Pending
 
@@ -78,7 +82,89 @@ def _may(name: str, ctx: ToolContext) -> bool:
 @router.get("/live-time")
 async def live_time(business_id: uuid.UUID, m: Member, db: Db):
     cfg = get_settings()
-    return {"on": bool(cfg.live_voice_model), "seconds_left": await L.seconds_left(db, m.user_id, cfg.live_voice_minutes_per_day)}
+    return {"on": bool(cfg.live_voice_model), "seconds_left": await L.seconds_left(db, m.user_id, (await ai_limits.limits(db, business_id))["minutes_per_day"])}
+
+
+@router.get("/tip")
+async def tip(business_id: uuid.UUID, m: Member, user: Me, db: Db, page: str = Query(max_length=20), item_id: uuid.UUID | None = None, closed: str = Query("", max_length=6000)) -> dict[str, Any] | None:
+    """One useful line for the page being looked at, made from the real numbers. No AI, so it is instant and free. None = nothing worth saying.
+    ``closed`` = tips already closed today; the next best one is given instead."""
+    seen = set(closed.split(","))
+    async for t in _tips(_ctx(business_id, m, db, user), m, page, item_id):
+        if t["key"] not in seen:
+            return t
+    return None
+
+
+async def _due(ctx: ToolContext, item_id: uuid.UUID | None = None) -> dict[str, Any] | None:
+    """"Usually bought every 9 days": learned from the bills."""
+    bid = uuid.UUID(str(ctx.business_id))
+    found = [d for d in await buying_memory.due(ctx.db, bid, business_today(), limit=500 if item_id else 3) if item_id in (None, d["item"])]
+    if not found:
+        return None
+    d = found[0]
+    name = (await ctx.db.execute(select(CatalogItem.name).where(CatalogItem.id == d["item"], CatalogItem.business_id == bid, CatalogItem.deleted_at.is_(None)))).scalar_one_or_none()
+    if name is None:
+        return None
+    go = {"label": "Order it", "to": f"/purchase/new?items={d['item']}"} if not should_redact_financials(ctx.role) and _may("create_purchase", ctx) else {"label": "Open item", "to": f"/catalog/item/{d['item']}"}
+    return {"key": f"due:{d['item']}:{d['due_on']}", "text": f"{name} is bought about every {d['every_days']} days. It is day {d['since']}.", **go}
+
+
+def _low_tip(ctx: ToolContext, page: str, snap: dict[str, Any]) -> dict[str, Any]:
+    staff, n, it = should_redact_financials(ctx.role), snap["count"], snap["items"][0]
+    key = f"low:{n}:{it['id']}"
+    need = max(0.0, it["reorder_level"] - it["current_stock"])
+    order = {"label": "Order now", "to": "/purchase/new?items=" + ",".join(i["id"] for i in snap["items"])} if not staff and _may("create_purchase", ctx) else {"label": "Show them", "to": "/staff/low-stock" if staff else "/stock/low-stock"}
+    if page == "home":
+        return {"key": key, "text": f"{n} {'item is' if n == 1 else 'items are'} low. First: {it['name']}.", **order}
+    left = "none left" if it["out"] else f"{amount(it['current_stock'], it['unit'])} left"
+    return {"key": "stock:" + key, "text": f"{it['name']}: {left}" + (f", order {amount(need, it['unit'])}." if need else "."), "label": "Open item", "to": f"/catalog/item/{it['id']}"}
+
+
+async def _tips(ctx: ToolContext, m: Membership, page: str, item_id: uuid.UUID | None):
+    """Every tip for the page, the most useful first."""
+    from app.services import agent_reports as R
+
+    db, business_id = ctx.db, uuid.UUID(str(ctx.business_id))
+    staff = should_redact_financials(m.role)
+    if page in ("home", "stock"):
+        snap = await A.low_stock_snapshot(db, business_id, limit=20)
+        if snap["count"]:
+            yield _low_tip(ctx, page, snap)
+        if d := await _due(ctx):
+            yield d
+        if page == "home" and (m.role or "") in ("owner", "admin") and (twins := await buying_memory.twins(db, business_id)):
+            a, b = twins[0]["people"][:2]
+            yield {"key": f"twins:{a['id']}:{b['id']}", "text": f"{a['name']} and {b['name']} look like the same {twins[0]['kind']}. Two names split the price history.", "label": "Open Contacts", "to": "/contacts"}
+    if page == "item" and item_id:
+        item = (await db.execute(select(CatalogItem).where(CatalogItem.id == item_id, CatalogItem.business_id == business_id, CatalogItem.deleted_at.is_(None)))).scalar_one_or_none()
+        if item is None:
+            return
+        at = (await db.execute(select(func.max(StockPhysicalCount.counted_at)).where(StockPhysicalCount.item_id == item_id))).scalar_one_or_none()
+        if at is None:
+            yield {"key": f"item:{item_id}:never", "text": "This item was never counted on the shelf. Say the number to me, or tap Physical."}
+        days = 0 if at is None else (business_today() - (at if at.tzinfo else at.replace(tzinfo=timezone.utc)).astimezone(business_tz()).date()).days
+        if days >= 3:
+            yield {"key": f"item:{item_id}:{days}", "text": f"Not counted for {days} days. Say the number to me, or tap Physical."}
+        if d := await _due(ctx, item_id):
+            yield d
+        known = (await buying_memory.sellers(db, business_id, [item_id], money=False)).get(str(item_id))
+        if known and known["sellers"] and (who := known["sellers"][0])["phone"]:
+            yield {"key": f"seller:{item_id}:{who['id']}", "text": f"Usual supplier: {who['name']}.", "label": "Call", "to": "tel:" + "".join(c for c in who["phone"] if c in "+0123456789")}
+    if page == "purchases":
+        n, bills = await R.waiting_bills(ctx, 1)
+        p, sup = bills[0] if n else (None, "")
+        days = (business_today() - p.purchase_date).days if p else 0
+        if days >= 2:
+            yield {"key": f"wait:{p.id}:{days}", "text": f"{sup}: ordered {days} days ago, not received.", "label": "Open bill", "to": f"/purchase/detail/{p.id}"}
+        if d := await _due(ctx):
+            yield d
+    if page == "reports" and not staff and (m.role == "owner" or ctx.permissions.get("reports_access")):
+        out = await R.run_report(ctx, {"topic": "purchases", "period": "month"})
+        ch = out["metrics"][0].get("change")
+        if ch is None or abs(ch) < 5:
+            return
+        yield {"key": f"spend:{business_today():%Y-%m}:{round(ch)}", "text": f"Spend is {'up' if ch > 0 else 'down'} {num(abs(round(ch)))}% on the same days last month."}
 
 
 @router.post("/live-token")
@@ -91,7 +177,9 @@ async def live_token(business_id: uuid.UUID, body: StartIn, m: Member, user: Me,
     key = (await resolve_provider_keys(cfg, db, business_id)).get("gemini") if cfg.live_voice_model else None
     if not key:
         return {"on": False}
-    left = await L.seconds_left(db, m.user_id, cfg.live_voice_minutes_per_day)
+    if not await ai_limits.month_left(db, business_id):
+        raise HTTPException(429, {"code": "live_limit", "message": "Live talk is paused: the shop reached its monthly AI limit. You can still type. The owner can change the limit in Settings."})
+    left = await L.seconds_left(db, m.user_id, (await ai_limits.limits(db, business_id))["minutes_per_day"])
     if left < L.MIN_START_S:
         raise HTTPException(429, {"code": "live_limit", "message": "Your live voice time for today is used. You can still type, and it starts again tomorrow."})
     ctx = _ctx(business_id, m, db, user)
@@ -112,7 +200,8 @@ async def live_token(business_id: uuid.UUID, body: StartIn, m: Member, user: Me,
 async def live_beat(business_id: uuid.UUID, body: BeatIn, m: Member, db: Db):
     if not await L.beat(db, m.user_id, body.session_id):
         raise HTTPException(404, "session_not_found")
-    return {"seconds_left": await L.seconds_left(db, m.user_id, get_settings().live_voice_minutes_per_day)}
+    left = await L.seconds_left(db, m.user_id, (await ai_limits.limits(db, business_id))["minutes_per_day"])
+    return {"seconds_left": left if await ai_limits.month_left(db, business_id) else 0}
 
 
 # ------------------------------------------------------------------ fill, read back, save

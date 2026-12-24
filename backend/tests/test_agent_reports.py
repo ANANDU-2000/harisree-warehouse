@@ -57,10 +57,10 @@ def test_every_topic_answers_and_empty_businesses_do_not_break():
     name = client.get(f"/v1/businesses/{bid}/catalog-items/{iid}", headers=h).json()["name"]
     empty_h, empty_bid = _owner_and_business()
     for topic in TOPICS:
-        r = _report(h, bid, topic=topic, **({"name": name} if topic == "item" else {}))
+        r = _report(h, bid, topic=topic, **({"name": name} if topic in ("item", "sellers") else {}))
         assert r.status_code == 200, (topic, r.text)
         assert r.json()["result"]["say"]["ml"], topic
-        if topic != "item":
+        if topic not in ("item", "sellers"):
             assert _report(empty_h, empty_bid, topic=topic).status_code == 200, topic
     assert _report(h, bid, topic="weather").status_code == 422
     assert _report(h, bid, topic="purchases", date_from="2026-02-01", date_to="2026-01-01").status_code == 422

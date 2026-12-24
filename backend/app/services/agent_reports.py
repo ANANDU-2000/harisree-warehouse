@@ -21,7 +21,7 @@ from app.services.staff_view import should_redact_financials
 from app.services.stock_in_hand import in_hand_map
 from app.services.tool_registry import ToolContext, ToolError
 
-TOPICS = ("purchases", "item", "suppliers", "brokers", "stock", "low_stock", "sold", "not_checked", "deliveries", "prices")
+TOPICS = ("purchases", "item", "sellers", "suppliers", "brokers", "stock", "low_stock", "sold", "not_checked", "deliveries", "prices")
 MONEY_TOPICS = frozenset({"purchases", "suppliers", "brokers", "prices"})
 PERIODS = ("today", "yesterday", "week", "last_week", "month", "last_month", "year")
 MAX_ROWS = 8
@@ -191,6 +191,21 @@ def _more_less(change: float | None, prev: float) -> tuple[str, str]:
     )
 
 
+async def _bills(ctx: ToolContext, a: date, b: date, today: date, *extra: Any) -> list[dict[str, Any]]:
+    """The newest bills of the period, each with its own total."""
+    total = func.coalesce(func.sum(tq.trade_line_amount_expr()), 0)
+    q = (
+        _lines(TradePurchase.id, TradePurchase.human_id, TradePurchase.purchase_date, func.max(Supplier.name), func.max(TradePurchaseLine.item_name), func.count(TradePurchaseLine.id), total)
+        .join(Supplier, Supplier.id == TradePurchase.supplier_id).where(_where(ctx, a, b, *extra))
+        .group_by(TradePurchase.id, TradePurchase.human_id, TradePurchase.purchase_date, TradePurchase.created_at).order_by(TradePurchase.purchase_date.desc(), TradePurchase.created_at.desc()).limit(MAX_ROWS)
+    )
+    out = []
+    for pid, bill, d, sup, item, n, v in (await ctx.db.execute(q)).all():
+        when = "Today" if d == today else "Yesterday" if d == today - timedelta(days=1) else d.strftime("%d %b")
+        out.append({"id": str(pid), "title": sup, "sub": f"{when} · {item if n == 1 else f'{n} items'} · {bill}", "value": round(float(v or 0), 2), "kind": "money", "to": f"/purchase/detail/{pid}"})
+    return out
+
+
 async def _purchases(ctx: ToolContext, args: dict[str, Any], today: date) -> dict[str, Any]:
     key, a, b, pa, pb = resolve_period(args, today)
     extra: list[Any] = []
@@ -203,6 +218,7 @@ async def _purchases(ctx: ToolContext, args: dict[str, Any], today: date) -> dic
     change = _change(total, prev)
     items = await _top_by(ctx, a, b, "item", *extra)
     sups = [] if who else await _top_by(ctx, a, b, "supplier", limit=5)
+    bills = await _bills(ctx, a, b, today, *extra)
     e_when, m_when = _EN_PERIOD[key], _ML_PERIOD[key]
     if not deals:
         en, ml = f"{e_when}: no purchases{f' from {who}' if who else ''}.", f"{m_when} {f'{who} നിന്ന് ' if who else ''}പർച്ചേസ് ഒന്നും ഇല്ല."
@@ -222,9 +238,10 @@ async def _purchases(ctx: ToolContext, args: dict[str, Any], today: date) -> dic
             _metric("Average bill", round(total / deals, 2) if deals else 0, "money"),
         ],
         "trend": {"title": "Spend over time", "kind": "money", "points": await _by_day(ctx, a, b, *extra)} if deals and a != b else None,
-        "bars": {"title": "Biggest items", "kind": "money", "items": items} if items else None,
+        "bars": {"title": "Biggest items", "tab": "Items", "kind": "money", "items": items} if items else None,
         "rows": [{"id": s["id"], "title": s["label"], "sub": f"{s['deals']} {'purchase' if s['deals'] == 1 else 'purchases'}", "value": s["value"], "kind": "money"} for s in sups],
         "rows_title": "Suppliers" if sups else None,
+        "bills": bills or None, "bills_more": max(0, deals - len(bills)), "open": "bills" if args.get("show") == "bills" else None,
         "action": {"label": "Open full report", "to": f"/reports?from={a.isoformat()}&to={b.isoformat()}"},
     }
 
@@ -243,7 +260,7 @@ async def _who(ctx: ToolContext, args: dict[str, Any], today: date, by: str) -> 
     return {
         "title": f"{word.title()}s", "period": _span(a, b), "say": {"en": en, "ml": ml},
         "metrics": [_metric("Total", total, "money"), _metric("Purchases", deals), _metric(f"{word.title()}s", len(top))],
-        "bars": {"title": f"Spend by {word}", "kind": "money", "items": top} if top else None,
+        "bars": {"title": f"Spend by {word}", "tab": f"{word.title()}s", "kind": "money", "items": top} if top else None,
         "rows": [], "action": {"label": "Open full report", "to": f"/reports?tab={'suppliers' if by == 'supplier' else 'overview'}&from={a.isoformat()}&to={b.isoformat()}"},
     }
 
@@ -472,10 +489,91 @@ async def _item(ctx: ToolContext, args: dict[str, Any], today: date) -> dict[str
             metrics.append(_metric("Last price", rate, "money", unit=f"a {last_unit}", change=_change(rate, prev)))
         if len(pts) > 1:
             trend = {"title": f"Price per {last_unit}", "kind": "money", "points": [{"label": d.strftime("%d %b"), "value": float(ln.landing_cost)} for ln, d, _ in pts]}
+    from app.services import buying_memory
+
+    known = (await buying_memory.sellers(ctx.db, _bid(ctx), [item.id], money=False)).get(str(item.id))
     return {
         "title": item.name, "period": "Now", "say": {"en": en, "ml": ml}, "metrics": metrics, "trend": trend, "rows": [],
+        "calls": _calls(known["sellers"], [known["last"]["broker"]]) if known else None,
         "action": {"label": "Order this item", "to": f"/purchase/new?items={item.id}"} if low and _may_buy(ctx) else {"label": "Open item", "to": f"/catalog/item/{item.id}"},
     }
+
+
+def _calls(suppliers: list[dict[str, Any] | None], brokers: list[dict[str, Any] | None]) -> list[dict[str, Any]]:
+    """People to ring, each once."""
+    out, seen = [], set()
+    for role, people in (("Supplier", suppliers), ("Broker", brokers)):
+        for p in people:
+            if p and p["id"] not in seen:
+                seen.add(p["id"])
+                out.append({"role": role, "id": p["id"], "name": p["name"], "phone": p["phone"]})
+    return out[:4]
+
+
+async def _sellers(ctx: ToolContext, args: dict[str, Any], today: date) -> dict[str, Any]:
+    """Who sells it, learned from the bills; or the number of a supplier or broker."""
+    from app.models import CategoryType, ItemCategory
+    from app.services import buying_memory as B
+    from app.services import learned_words
+    from app.services.agent_purchase_card import _norm, _sounds, match_name
+
+    said = str(args.get("name") or "").strip()
+    if not said:
+        raise ToolError("missing_argument", "name (an item, a kind of item, or a person)")
+    db, bid = ctx.db, _bid(ctx)
+
+    # 1. A person's name.
+    want = _sounds(said)
+    for M, col, role in ((Supplier, "suppliers", "supplier"), (Broker, "brokers", "broker")):
+        people = (await db.execute(select(M.id, M.name).where(M.business_id == bid))).all()
+        hit = [i for i, n in people if want and want <= _sounds(n)]
+        if 0 < len(hit) <= 4:
+            known = (await B.people(db, bid, set(hit) if role == "supplier" else set(), set(hit) if role == "broker" else set()))[role == "broker"]
+            items = await B.usual_items(db, bid, **{col: hit}, money=False, limit=5)
+            who = [known[i] for i in hit if i in known]
+            p = who[0]
+            en = f"{p['name']}: " + ("the number is ready, tap Call." if p["phone"] else "no phone number is saved.") if len(who) == 1 else f"{len(who)} people are called {said}."
+            ml = f"{p['name']}: " + ("നമ്പർ സ്ക്രീനിലുണ്ട്, Call അമർത്തിക്കോളൂ." if p["phone"] else "നമ്പർ സേവ് ചെയ്തിട്ടില്ല.") if len(who) == 1 else f"{said} എന്ന പേരിൽ {len(who)} പേരുണ്ട്."
+            rows = [{"id": x["id"], "title": x["name"], "sub": f"Last {date.fromisoformat(x['booked']).strftime('%d %b')}", "value": x["qty"], "kind": "qty", "unit": unit_word(x["unit"], x["qty"]), "to": f"/catalog/item/{x['id']}"} for x in items.get(str(hit[0]), [])] if len(hit) == 1 else []
+            return {"title": said if len(who) > 1 else p["name"], "say": {"en": en, "ml": ml}, "metrics": [], "calls": _calls(who, []) if role == "supplier" else _calls([], who), "rows": rows, "rows_title": "Usual items" if rows else None}
+
+    # 2. An item, or a kind of item.
+    words = [[_stem(w) for w in _norm(t).split()] for t in learned_words.meanings(said)]
+    names = (await db.execute(
+        select(CatalogItem.id, CatalogItem.name, CategoryType.name, ItemCategory.name).join(ItemCategory, ItemCategory.id == CatalogItem.category_id)
+        .outerjoin(CategoryType, CategoryType.id == CatalogItem.type_id).where(CatalogItem.business_id == bid, CatalogItem.deleted_at.is_(None))
+    )).all()
+    ids = [r[0] for r in names if any(ws and all(w in _norm(" ".join(x or "" for x in r[1:])) for w in ws) for ws in words)] or await learned_words.items_for(db, bid, said)
+    if not ids:
+        hit, near = match_name(said, [(r[0], r[1]) for r in names])
+        ids = [hit[0]] if hit else [uuid.UUID(c["id"]) for c in near]
+    known = await B.sellers(db, bid, ids[:300], money=False)
+    if not known:
+        en, ml = f"No purchase of {said} is saved yet, so I do not know who sells it.", f"{said} വാങ്ങിയ ബിൽ ഇല്ല. അതുകൊണ്ട് ആരാണ് തരുന്നതെന്ന് അറിയില്ല."
+        return {"title": said, "say": {"en": en, "ml": ml}, "metrics": [], "rows": [], "action": {"label": "Open Contacts", "to": "/contacts"} if not should_redact_financials(ctx.role) else None}
+    order = sorted(known.items(), key=lambda kv: kv[1]["last"]["booked"], reverse=True)
+    score: dict[str, list[Any]] = {}
+    for _, k in order:
+        for place, s in enumerate(k["sellers"]):
+            score.setdefault(s["id"], [0, s])[0] += 2 - place
+    ranked = [v[1] for v in sorted(score.values(), key=lambda v: -v[0])]
+    title_of = {str(r[0]): r[1] for r in names}
+    last = order[0][1]["last"]
+    top = ranked[0]["name"] if ranked else (last["supplier"] or {}).get("name", "")
+    when, how = date.fromisoformat(last["booked"]), amount(last["qty"], last["unit"])
+    what = title_of.get(order[0][0], said) if len(known) == 1 else said
+    en = f"{top} usually sells {what}. Last bought {how} on {when.strftime('%d %b')}."
+    ml = f"{what} സാധാരണ തരുന്നത് {top} ആണ്. അവസാനം {how} വാങ്ങി, {when.strftime('%d %b')}."
+    return {
+        "title": what, "say": {"en": en, "ml": ml}, "metrics": [], "calls": _calls(ranked[:2], [k["last"]["broker"] for _, k in order[:3]]),
+        "rows": [{"id": i, "title": title_of.get(i, ""), "sub": f"{(k['last']['supplier'] or {}).get('name', '')}, {date.fromisoformat(k['last']['booked']).strftime('%d %b')}", "value": k["last"]["qty"], "kind": "qty",
+                  "unit": unit_word(k["last"]["unit"], k["last"]["qty"]), "to": f"/catalog/item/{i}"} for i, k in order[:MAX_ROWS]],
+        "rows_title": "Last bought", "more": max(0, len(known) - MAX_ROWS),
+    }
+
+
+def _stem(w: str) -> str:
+    return w[:-1] if len(w) > 4 and w.endswith("s") else w
 
 
 async def _prices(ctx: ToolContext, args: dict[str, Any], today: date) -> dict[str, Any]:
@@ -522,7 +620,7 @@ async def run_report(ctx: ToolContext, args: dict[str, Any]) -> dict[str, Any]:
     if topic in ("suppliers", "brokers"):
         out = await _who(ctx, args, today, topic[:-1])
     else:
-        fn = {"purchases": _purchases, "item": _item, "stock": _stock, "low_stock": _low, "sold": _sold, "not_checked": _not_checked, "deliveries": _deliveries, "prices": _prices}[topic]
+        fn = {"purchases": _purchases, "item": _item, "sellers": _sellers, "stock": _stock, "low_stock": _low, "sold": _sold, "not_checked": _not_checked, "deliveries": _deliveries, "prices": _prices}[topic]
         out = await fn(ctx, args, today)
     return {"topic": topic, **{k: v for k, v in out.items() if v is not None}}
 
