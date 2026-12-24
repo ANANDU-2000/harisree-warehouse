@@ -189,6 +189,7 @@ function Wizard({ purchaseId }: { purchaseId: string | null }) {
   const startTalk = useStartTalk()
   const talkOn = useTalk((s) => s.phase !== 'off')
   const talking = useTalk((s) => s.phase !== 'off' || !!s.card)
+  const halfSaid = useTalk((s) => !isEdit && unfinished(s.card).length > 0)
   const spoken = useTalk((s) => s.spoken)
   const voiceSaved = usePageForm((s) => s.voiceSaved)
   useEffect(() => {
@@ -459,9 +460,9 @@ function Wizard({ purchaseId }: { purchaseId: string | null }) {
   )
   const items = (
     <div className="flex flex-col gap-3">
-      <ItemsList preview={preview.data} onAdd={() => openItemSheet(null)} onEdit={(i) => openItemSheet(i)}
-        justAdded={justAdded} onDismissJustAdded={() => setJustAdded(null)} />
       {!isEdit && <TalkLines />}
+      {(draft.lines.length > 0 || !halfSaid) && <ItemsList preview={preview.data} onAdd={() => openItemSheet(null)} onEdit={(i) => openItemSheet(i)}
+        justAdded={justAdded} onDismissJustAdded={() => setJustAdded(null)} />}
     </div>
   )
   const chipText = chip === 'dirty' ? 'Unsaved changes' : chip === 'saving' ? 'Saving…' : chip === 'saved' ? 'Saved' : null
@@ -483,7 +484,7 @@ function Wizard({ purchaseId }: { purchaseId: string | null }) {
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 pr-[var(--talk-side,0px)] pb-[calc(7rem+var(--talk-dock,0px))]" data-testid="purchase-wizard">
+    <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 pb-[calc(7rem+var(--talk-dock,0px))]" data-testid="purchase-wizard">
       <header data-keep-back className="flex items-center gap-2 max-tablet:sticky max-tablet:top-0 max-tablet:z-20 max-tablet:-mx-4 max-tablet:-mt-2 max-tablet:min-h-12 max-tablet:gap-1 max-tablet:border-b max-tablet:border-border max-tablet:bg-card max-tablet:px-1 max-tablet:pr-3">
         <button type="button" aria-label="Back" disabled={saving} onClick={onBack} className="flex size-11 items-center justify-center gap-1.5 rounded-full text-[15px] font-semibold hover:bg-surface2 tablet:w-auto tablet:px-3"><ArrowLeft className="size-5" /><span className="max-tablet:hidden">Back</span></button>
         <h1 className="min-w-0 flex-1 truncate text-[17px] font-bold leading-tight text-text tablet:text-[1.375rem]">{title}</h1>
@@ -545,7 +546,7 @@ function Wizard({ purchaseId }: { purchaseId: string | null }) {
 
       {inlineError && <p role="alert" className="rounded-md bg-error-bg px-3 py-2 font-semibold text-error" data-testid="wizard-error">{inlineError}</p>}
 
-      <footer className="fixed inset-x-0 bottom-[var(--talk-dock,0px)] z-20 border-t border-white/60 bg-card p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-xl md:static md:border-0 md:bg-transparent md:p-0">
+      <footer className={'fixed inset-x-0 bottom-[var(--talk-dock,0px)] z-20 border-t border-white/60 bg-card p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-xl ' + (talking && !isEdit ? 'md:sticky md:inset-x-auto md:rounded-2xl md:border md:border-border' : 'md:static md:border-0 md:bg-transparent md:p-0')}>
         <div className="mx-auto flex max-w-5xl flex-col gap-3">
           {!phone && <SummaryStrip preview={preview.data} loading={preview.loading} />}
           <div className="flex gap-2">

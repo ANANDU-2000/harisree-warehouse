@@ -166,7 +166,7 @@ export function PurchaseCard({ bid, initial, onSaved, onDismiss, live, cancel = 
   const brokerName = card.broker?.name || t.broker_name || ''
   const general = card.issues.filter((i) => i.line === null && !['supplier', 'date', 'broker', 'commission', 'discount', 'payment_days'].includes(i.field))
 
-  if (page && !asked && !(card.offer && offerText(card.offer)) && !card.similar && !card.tip && !live.needsTap && !error && !general.length && !card.lines.some(sellAsk)) return null
+  if (page && !asked && !(card.ready && card.offer && offerText(card.offer)) && !card.similar && !card.tip && !live.needsTap && !error && !general.length && !card.lines.some(sellAsk)) return null
 
   return (
     <div data-testid={page ? 'talk-asks' : 'purchase-card'} className="grid grid-cols-[minmax(0,1fr)] gap-2 rounded-2xl border border-border bg-card p-3">
@@ -259,7 +259,7 @@ export function PurchaseCard({ bid, initial, onSaved, onDismiss, live, cancel = 
           </>
         ), t.freight_amount && t.freight_type === 'included' ? 'Already in the rate' : '')}
         {(!!card.invoice_number || more) && row('invoice', 'Invoice', card.invoice_number ?? '', [], <Input autoFocus label="Invoice number" value={card.invoice_number ?? ''} onChange={(e) => edit({ ...card, invoice_number: e.target.value || null })} />)}
-        {card.offer && offerText(card.offer) && (
+        {card.offer && offerText(card.offer) && !(page && !card.ready) && (
           <button type="button" disabled={busy} data-testid="card-offer" onClick={() => edit({ ...card, extras_asked: true, terms: { ...t, ...card.offer } }, true)} className="mt-1 block min-h-12 w-full rounded-xl border border-border bg-surface px-3 py-2 text-left hover:bg-surface2">
             <span className="block text-[13px] text-muted">{w('Same as last time?')}</span>
             <span className="block text-base leading-5 font-semibold break-words text-link">{offerText(card.offer)}</span>

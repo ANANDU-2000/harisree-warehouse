@@ -81,13 +81,12 @@ export function LivePanel({ bid, bp, onTalk }: { bid: string; bp: Breakpoint; on
   const dock = onPage && bp !== 'desktop'
   const root = useRef<HTMLElement>(null)
   useEffect(() => {
-    if (!onPage || !root.current) return
+    if (!dock || !root.current) return
     const css = document.documentElement.style, el = root.current
-    if (!dock) { css.setProperty('--talk-side', '400px'); return () => { css.removeProperty('--talk-side') } }
     const o = new ResizeObserver(() => css.setProperty('--talk-dock', `${el.offsetHeight}px`))
     o.observe(el)
     return () => { o.disconnect(); css.removeProperty('--talk-dock') }
-  }, [onPage, dock])
+  }, [dock])
   const file = useRef<HTMLInputElement>(null)
   const last = s.queue.length === 0 && (!s.waiting || !!s.card)
   const drop = last ? closePanel : skipForm
@@ -106,7 +105,7 @@ export function LivePanel({ bid, bp, onTalk }: { bid: string; bp: Breakpoint; on
   return (
     <section
       ref={root} role="dialog" aria-modal={phone && !dock} aria-label="Live talk" data-testid="live-panel" data-phase={s.phase} data-dock={dock || undefined}
-      className={clsx('fixed z-40 flex flex-col bg-white', dock ? clsx('inset-x-0 bottom-0 rounded-t-3xl border-t border-border shadow-[0_-8px_24px_-12px_rgb(0_0_0/0.25)]', s.items || s.change || s.count ? 'max-h-[88dvh]' : 'max-h-[56dvh]') : phone ? 'inset-0' : 'inset-y-0 right-0 w-[400px] border-l border-border shadow-[-8px_0_24px_-16px_rgb(0_0_0/0.25)]')}
+      className={clsx('fixed z-40 flex flex-col bg-white', dock ? clsx('inset-x-0 bottom-0 rounded-t-3xl border-t border-border shadow-[0_-8px_24px_-12px_rgb(0_0_0/0.25)]', s.items || s.change || s.count ? 'max-h-[88dvh]' : 'max-h-[52dvh]') : phone ? 'inset-0' : 'inset-y-0 right-0 w-[400px] border-l border-border shadow-[-8px_0_24px_-16px_rgb(0_0_0/0.25)]')}
     >
       <header className={clsx('flex shrink-0 items-center gap-1 px-2', dock ? 'h-12' : 'h-14 pt-[env(safe-area-inset-top)]')}>
         {phone && on && (!form || dock) && <button type="button" onClick={() => useTalk.setState({ open: false })} aria-label="Make small, keep talking" className="grid size-11 place-items-center rounded-full text-text"><ChevronDown className="size-6" aria-hidden /></button>}
@@ -134,7 +133,7 @@ export function LivePanel({ bid, bp, onTalk }: { bid: string; bp: Breakpoint; on
       <footer className={clsx('grid shrink-0 justify-items-center gap-2 px-5 pt-2', dock ? 'pb-[max(0.5rem,env(safe-area-inset-bottom))]' : 'pb-[max(1rem,env(safe-area-inset-bottom))]')}>
         {small && words && (
           <div className="grid max-h-[30dvh] w-full gap-1 overflow-y-auto text-center" data-testid="live-caption">
-            {s.heard && <p className="text-[15px] leading-5 text-body"><Words text={s.heard} names={names} /></p>}
+            {s.heard && !(dock && phone && s.reply) && <p className="text-[15px] leading-5 text-body"><Words text={s.heard} names={names} /></p>}
             {s.reply && <p className="text-xl leading-7 font-semibold text-text"><Words text={s.reply} names={names} /></p>}
           </div>
         )}
