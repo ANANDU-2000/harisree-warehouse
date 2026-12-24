@@ -55,7 +55,7 @@ Statuses: NOT STARTED / AUDITING / DESIGNING / IMPLEMENTING / SCREENSHOT TESTING
 | 16 | Reports | /reports, ai, item*, purchase/:id, item-analytics | REVIEWING (tokens applied; chart redesign not done) |
 | 17 | Owner command centre | /settings/owner-dashboard, /operations/* | REVIEWING (visual pass) |
 | 18-19 | Staff | 15 /staff/* routes | REVIEWING (14 routes visual pass, 0 overflow) |
-| 20-21 | Settings | /settings, business, users(+:id), backup, credentials, help, /notifications | REVIEWING (settings, backup, business, users; credentials is a placeholder) |
+| 20-21 | Settings | /settings, business, users(+:id), backup, credentials, help, ai-usage, learning, about, /notifications | REVIEWING (settings, backup, business, users; credentials is a placeholder) |
 | 22 | Remaining | /sales*, /assistant, /barcode/* (6), catalog duplicates/missing-codes/setup-reorder, /scan/:token | REVIEWING (fit the shell; no redesign) |
 Known gaps: staff Home duplicate header; IntegrityError on `/operations/checklist/today` in SQLite e2e (uninvestigated); nothing verified on a real phone; AI keys not yet on the live server.
 Open owner asks: DB manager/query tools and API-key manager (needs approved migration); staff 6-tab bar; import review (23 bag items as kg, 56 items no cost, 9 shared-GST supplier pairs).
@@ -353,8 +353,18 @@ The assistant is a push-to-talk voice chat. The screen must always show which of
 - **Limit:** 30 min per person per day, server clock, kept in `ai_usage_logs`. Ends after 9 s of silence (25 s with a form open), when the app is hidden, or at the limit.
 - **Spoken yes saves only if** the form is complete, it was read back to the end, nothing changed since, and the words are a plain yes. Price over 5x or under 1/5 of the last, or a possible duplicate: tap only. One yes = one bill. Undo for 10 s. Delete, pay and System stock: never by voice.
 - **Numbers:** the voice may only say figures from a tool. It misread Malayalam numbers in a real test (14,66,000 said as 14,62,000), so `malayalamNumber.ts` hands it the words. It gets one language only, the one just spoken.
-- **Circle:** every main page, all roles, bottom corner, can be dragged; hidden on forms and settings unless a talk is on. Pages keep free space at the end so it covers nothing. Tips: `GET /agent/tip`, no AI, one per page, closed for the day, spoken only on tap.
+- **Circle:** every main page, all roles, bottom corner, can be dragged; hidden on forms and settings unless a talk is on. Pages keep free space at the end so it covers nothing. Tips: `GET /agent/tip`, no AI, one per page, closed for the day, spoken on tap, or by itself when "Speak tips aloud" is on (off at first).
 - **Answers fit one phone screen:** a line of figures, tabs, one chart or list, "See all". Older answers fold to one line.
 - **Forms:** short number boxes share a row (bags, kg/bag, buy, sell); a box is as wide as its value needs. Unit colours: `--color-unit-bag/box/tin/kg`, always with the word.
+
+### Learning, search and guide (2026-12-24)
+- **Learning** (`services/buying_memory.py`, no AI, no cost): simple rules replay each item's bills in order, each bill guessed only from earlier ones; the rule that was right most often leads. Below 5 bills only facts. Left out: drafts, cancelled, deleted, prices over 5x or under 1/5 of usual. Prices compared per kg. It suggests, a person decides.
+- **Staff** see supplier and broker name, call button, last quantity and date; the server never sends them a rate. Test every new address with a staff login.
+- **Last-time box** (`features/learning/LastTime.tsx`) sits above "How many" in Add item and folded in the talk form. On a window under 780 px high it starts as one line, so the price fields stay in view.
+- **Call button** opens the phone's dialler, never dials. One component: `CallButton`.
+- **Learned words** (`learned_words`): a word searched without a result, then an item opened, counts once; from two on it finds the item for everyone. Owner and admin can remove it.
+- **AI limits** (`business_settings`, migration 078): 30 min a day each and ₹12,000 a month for the shop at first, changed in `/settings/ai-usage`. Warning at 80%, only live talk pauses at 100%.
+- **Guide** (`features/guide/`): all words, English and Malayalam, live in `steps.ts`; the User guide page shows the same ones. A new page needs a topic there, with steps that point at real parts (`at`); parts not on screen are skipped. It explains only, it never saves. Changed a text: `node scripts/guide-voices.mjs` from `web/` makes the missing voice files (Google key with billing); without a file the phone's own voice reads it.
+- `/settings/about` holds dated prices and values. Check them again before quoting them.
 
 - Rule of the checklist still applies: a row is ticked only with an e2e test passing against the running API.

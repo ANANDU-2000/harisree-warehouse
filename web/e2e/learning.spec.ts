@@ -43,6 +43,7 @@ test('add item shows the last purchase, a call button and the last five; a high 
   await sheet.getByTestId('last-time-more').click()
   await expect(sheet.getByTestId('last-time-list').getByRole('listitem')).toHaveCount(5)
   await expect(sheet.getByTestId('last-time-list')).toContainText('Bought about every 9 days')
+  await expect(sheet.getByLabel('Buy ₹/kg')).toHaveValue(/^55/) // the last rate has been filled in
   await sheet.getByLabel('Buy ₹/kg').fill('58')
   await expect(sheet.getByTestId('rate-versus')).toHaveText('₹150 above usual')
 })
@@ -95,4 +96,22 @@ test('owner sees AI use of each person and changes the limits', async ({ page })
   await page.getByLabel('Minutes a day').fill('20')
   await save.click()
   await expect(page.getByTestId('ai-mine')).toContainText('of 20 min')
+})
+
+test('assistant answers "who sells" with a call button, without AI', async ({ page }) => {
+  await as(page, 'owner')
+  await page.goto('/assistant')
+  await page.getByTestId('chat-composer').getByRole('textbox').fill(`who sells known rice ${tag}`)
+  await page.keyboard.press('Enter')
+  await expect(page.getByTestId('report-calls').getByRole('link', { name: `Call supplier ${supplier}` })).toHaveAttribute('href', 'tel:9876501234')
+})
+
+test('a new item of a known kind is offered its usual supplier', async ({ page }) => {
+  await as(page, 'owner')
+  const item = await call<{ category_id: string; type_id: string }>(`/v1/businesses/${s.businessId}/catalog-items/${ref.itemId}`, { token: s.owner.access })
+  await page.goto(`/catalog/item/create?categoryId=${item.category_id}&typeId=${item.type_id}`)
+  const hint = page.getByTestId('kind-usual')
+  await expect(hint).toContainText(`Usually from ${supplier}, in bags`)
+  await hint.getByRole('button', { name: 'Use supplier' }).click()
+  await expect(hint).toHaveCount(0)
 })

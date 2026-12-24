@@ -9,6 +9,7 @@ from typing import Sequence, Union
 
 import sqlalchemy as sa
 from alembic import op
+from sqlalchemy.dialects.postgresql import JSONB
 
 revision: str = "078_learning"
 down_revision: Union[str, None] = "077_agent_chats"
@@ -34,7 +35,7 @@ def upgrade() -> None:
             "business_settings",
             sa.Column("business_id", sa.Uuid(as_uuid=True), sa.ForeignKey("businesses.id", ondelete="CASCADE"), primary_key=True),
             sa.Column("key", sa.String(64), primary_key=True),
-            sa.Column("value", sa.JSON(), nullable=False),
+            sa.Column("value", sa.JSON().with_variant(JSONB, "postgresql"), nullable=False),
             sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
         )
 

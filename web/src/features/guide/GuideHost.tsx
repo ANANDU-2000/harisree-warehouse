@@ -71,7 +71,14 @@ function Guide({ topicKey }: { topicKey: string }) {
   }, [step])
   useLayoutEffect(() => {
     const el = step?.at ? find(step.at) : null
-    el?.scrollIntoView({ block: el.getBoundingClientRect().height > window.innerHeight * 0.4 ? 'start' : 'center' })
+    if (el) {
+      // Centred if the card fits below it; a tall part goes to the top, under the page's own title bar, so more of it stays lit.
+      const tall = window.innerHeight / 2 - el.getBoundingClientRect().height / 2 < 300
+      const was = el.style.scrollMarginTop
+      if (tall) el.style.scrollMarginTop = '72px'
+      el.scrollIntoView({ block: tall ? 'start' : 'center' })
+      el.style.scrollMarginTop = was
+    }
     measure()
     const t = window.setInterval(measure, 250) // the page may still load or move
     window.addEventListener('resize', measure)
