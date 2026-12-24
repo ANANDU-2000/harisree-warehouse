@@ -1,12 +1,18 @@
 import asyncio
 import os
 import sys
+import time
 from pathlib import Path
 
 # Ensure `app` package resolves when running pytest from repo root or backend/
 _root = Path(__file__).resolve().parents[1]
 if str(_root) not in sys.path:
     sys.path.insert(0, str(_root))
+
+# The shop's clock. GitHub runs on UTC, where it is still yesterday from midnight to 05:30 in India: "today" in a test must be the shop's today.
+if hasattr(time, "tzset"):
+    os.environ["TZ"] = "Asia/Kolkata"
+    time.tzset()
 
 # Use shared-cache in-memory SQLite so async API sessions and sync seed helpers
 # see the same schema without touching user temp/OneDrive folders.
