@@ -76,7 +76,8 @@ async def put_credential(
     user: Annotated[User, Depends(get_current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
-    del m
+    if credential_type in ("gemini_key", "groq_key", "openai_key", "openrouter_key") and m.role != "owner":
+        raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Only the owner can change the AI keys.")
     try:
         row = await pc.upsert_credential(
             db,

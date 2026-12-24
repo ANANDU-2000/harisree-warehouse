@@ -34,6 +34,7 @@ from app.database import async_session_factory, engine, is_sqlite_runtime
 from app.sqlite_bootstrap import apply_sqlite_bootstrap
 from app.routers import (
     agent_chats,
+    ai_setup,
     learning,
     agent_live,
     agent_tools,
@@ -894,6 +895,7 @@ app.include_router(agent_live.router)
 app.include_router(agent_waiting.router)
 app.include_router(agent_chats.router)
 app.include_router(learning.router)
+app.include_router(ai_setup.router)
 app.include_router(mcp.router)
 app.include_router(oauth.router)
 app.include_router(oauth.owner_router)

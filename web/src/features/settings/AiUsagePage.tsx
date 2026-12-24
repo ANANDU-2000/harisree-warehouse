@@ -5,6 +5,7 @@ import { friendlyApiError } from '@/lib/friendlyApiError'
 import { api, bizPath } from '@/api/client'
 import { useSession } from '@/auth/session'
 import { BackBtn } from '@/features/contacts/BackBtn'
+import { AiSetup } from './AiSetup'
 import { UsageDays, type DayUse } from './UsageDays'
 import { rupees } from '@/features/learning/learning'
 import { Button, Card, ErrorState, PageHeader, SkeletonList, Input, toast } from '@/ui'
@@ -28,11 +29,13 @@ function Bar({ value, of, label }: { value: number; of: number; label: string })
 
 export default function AiUsagePage() {
   const bid = useSession((s) => s.business?.id ?? '')
+  const isOwner = useSession((s) => s.business?.role === 'owner')
   const q = useQuery({ queryKey: ['ai-usage', bid], enabled: !!bid, queryFn: ({ signal }) => api<Usage>(bizPath(bid, '/ai-usage'), { signal }) })
   const u = q.data
   return (
     <div data-testid="ai-usage-page" className="mx-auto grid max-w-3xl gap-4 pb-10">
-      <PageHeader title="AI usage" back={<BackBtn to="/settings" />} />
+      <PageHeader title={isOwner ? 'AI usage and keys' : 'AI usage'} back={<BackBtn to="/settings" />} />
+      {isOwner && <AiSetup bid={bid} />}
       {q.isError ? <ErrorState message={friendlyApiError(q.error)} onRetry={() => void q.refetch()} /> : !u ? <SkeletonList rows={4} /> : (
         <>
           <Card className="grid gap-2 p-4" data-testid="ai-mine">

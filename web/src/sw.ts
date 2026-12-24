@@ -6,6 +6,7 @@ import { NavigationRoute, registerRoute } from 'workbox-routing'
 // Minimal worker typings (the app tsconfig uses the DOM lib, not WebWorker).
 interface PushEv extends Event { data: { json(): unknown } | null; waitUntil(p: Promise<unknown>): void }
 interface ClickEv extends Event { notification: { close(): void; data?: { url?: string } }; waitUntil(p: Promise<unknown>): void }
+interface Waits extends Event { waitUntil(p: Promise<unknown>): void }
 interface WinClient { url: string; focus(): Promise<unknown>; navigate?(url: string): Promise<unknown> }
 interface Sw {
   __WB_MANIFEST?: { url: string; revision: string | null }[]
@@ -20,7 +21,39 @@ void sw.skipWaiting()
 clientsClaim()
 cleanupOutdatedCaches()
 const manifest = (self as unknown as Sw).__WB_MANIFEST ?? [] // undefined in dev
-precacheAndRoute(manifest)
+// The server's line is slow. Only what every page needs is fetched before a new version takes over;
+// the other pages are kept when opened, and the rest is fetched quietly afterwards ('fill') for use offline.
+const needed = (u: string) => /(^|\/)(index\.html|logo\.webp|registerSW\.js|manifest\.webmanifest)$/.test(u) || /assets\/index-[^/]+\.(js|css)$/.test(u) || /inter-latin-\d+-normal[^/]*\.woff2$/.test(u)
+precacheAndRoute(manifest.filter((e) => needed(e.url)))
+const PAGES = 'pages'
+const pages = new Map(manifest.filter((e) => !needed(e.url)).map((e) => {
+  const u = new URL(e.url, self.location.origin)
+  return [u.pathname, e.revision ? `${u.href}?rev=${e.revision}` : u.href] as const
+}))
+const keep = async (path: string, key: string) => {
+  const r = await self.fetch(path)
+  // A file of an older version is gone from the server, which then answers with the start page: never keep that.
+  if (r.ok && !r.headers.get('content-type')?.includes('text/html')) await (await caches.open(PAGES)).put(key, r.clone())
+  return r
+}
+registerRoute(({ url, sameOrigin }) => sameOrigin && (pages.has(url.pathname) || url.pathname.startsWith('/assets/')), async ({ url }) => {
+  const key = pages.get(url.pathname) ?? url.href
+  return (await caches.match(key)) ?? keep(url.pathname, key)
+})
+// Files that did not change are taken over from the version before.
+sw.addEventListener('install', ((e: Waits) => e.waitUntil((async () => {
+  const c = await caches.open(PAGES)
+  for (const key of pages.values()) { const had = await caches.match(key); if (had && !(await c.match(key))) await c.put(key, had) }
+})())) as (e: never) => void)
+sw.addEventListener('message', ((e: Waits & { data?: unknown }) => {
+  if (e.data !== 'fill') return
+  e.waitUntil((async () => {
+    const c = await caches.open(PAGES)
+    for (const [path, key] of pages) if (!(await c.match(key))) await keep(path, key).catch(() => null)
+    const now = new Set(pages.values())
+    for (const r of await c.keys()) if (!now.has(r.url)) await c.delete(r)
+  })())
+}) as (e: never) => void)
 // SPA navigation fallback; API and health stay network-only.
 // In `npm run dev` nothing is precached, so there is no shell to fall back to.
 if (manifest.some((e) => e.url === 'index.html' || e.url === '/index.html')) {

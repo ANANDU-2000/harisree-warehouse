@@ -43,6 +43,8 @@ jobs:
     runs-on: [self-hosted, windows, harisree]
     steps:
       - shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: powershell -NoProfile -ExecutionPolicy Bypass -File C:\Warehouse\deploy\windows\update.ps1
 
   # Manual only (gh workflow run): housekeeping on the server - closes registration once an owner exists, makes push keys, prints health. Runs the copy already on the server, so it follows a normal deploy.

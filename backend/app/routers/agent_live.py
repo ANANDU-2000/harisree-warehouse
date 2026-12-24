@@ -23,7 +23,7 @@ from app.services import agent_actions as A
 from app.services import agent_records as RECORDS
 from app.services import live_voice as L
 from app.services.agent_reports import amount, num
-from app.services import ai_limits, ai_meter, buying_memory
+from app.services import ai_limits, ai_meter, ai_setup, buying_memory
 from app.services.business_time import business_today, business_tz
 from app.services.staff_view import should_redact_financials
 from app.services.tool_registry import ToolContext, ToolError, _Pending
@@ -101,7 +101,7 @@ def _may(name: str, ctx: ToolContext) -> bool:
 
 @router.get("/live-time")
 async def live_time(business_id: uuid.UUID, m: Member, db: Db):
-    cfg = get_settings()
+    cfg = await ai_setup.settings_for(db, business_id)
     return {"on": bool(cfg.live_voice_model), "seconds_left": await L.seconds_left(db, m.user_id, (await ai_limits.limits(db, business_id))["minutes_per_day"])}
 
 
@@ -193,7 +193,7 @@ async def live_token(business_id: uuid.UUID, body: StartIn, m: Member, user: Me,
     from app.services.llm_failover import resolve_provider_keys
 
     _enforce_cap(_START_LIMITER, user)
-    cfg = get_settings()
+    cfg = await ai_setup.settings_for(db, business_id)
     key = (await resolve_provider_keys(cfg, db, business_id)).get("gemini") if cfg.live_voice_model else None
     if not key:
         return {"on": False}
@@ -466,7 +466,7 @@ async def photo(business_id: uuid.UUID, body: PhotoIn, m: Member, user: Me, db: 
     if None in pages:
         raise HTTPException(422, {"code": "not_a_photo", "message": "This file is not a photo that can be read. Use a JPG or PNG."})
     _enforce_cap(_PHOTO_LIMITER, user)
-    cfg = get_settings()
+    cfg = await ai_setup.settings_for(db, business_id)
     key = (await resolve_provider_keys(cfg, db, business_id)).get("gemini") if cfg.enable_ai and cfg.enable_vision else None
     if not key:
         raise HTTPException(422, {"code": "photo_off", "message": "Photo reading is not set up. Ask the owner to add the Google AI key."})

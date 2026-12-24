@@ -71,7 +71,7 @@ export default function SettingsPage() {
         <Group title="AI and guide">
           {isOwner && <Nav to="/settings/connected-ai" title="Connected AI" sub="Use Harisree from Claude or ChatGPT" />}
           {isOwner && <Nav to="/waiting" title="Waiting for you" sub="What Claude or ChatGPT prepared" count={waiting} />}
-          <Nav to="/settings/ai-usage" title="AI usage" sub={isOwnerOrAdmin ? 'Minutes, cost and limits' : 'My minutes of live talk'} />
+          <Nav to="/settings/ai-usage" title={isOwner ? 'AI usage and keys' : 'AI usage'} sub={isOwner ? 'Keys, models, cost and limits' : isOwnerOrAdmin ? 'Minutes, cost and limits' : 'My minutes of live talk'} />
           <Nav to="/settings/learning" title="What the app learned" sub="Suppliers, prices, words, and how often it was right" />
           <Nav to="/settings/help" title="User guide" sub="Every page, to read or to hear" />
           <Nav to="/settings/about" title="About this software" sub="How it is built, AI cost and value" />

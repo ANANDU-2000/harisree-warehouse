@@ -47,8 +47,8 @@ def mark_down(name: str, seconds: float = DOWN_SECONDS) -> None:
     _DOWN[name] = time.monotonic() + seconds
 
 
-def gemini_tts_models() -> list[str]:
-    first = (os.environ.get("GEMINI_TTS_MODEL") or "").strip()
+def gemini_tts_models(first: str | None = None) -> list[str]:
+    first = first or (os.environ.get("GEMINI_TTS_MODEL") or "").strip()
     return ([first] if first else []) + [m for m in GEMINI_TTS_MODELS if m != first]
 
 
@@ -204,9 +204,9 @@ class GeminiTts:
     skipped for ten minutes, any other failure for a minute.
     """
 
-    def __init__(self, api_key: str, model: str | None = None, voice: str = "Kore") -> None:
+    def __init__(self, api_key: str, model: str | None = None, voice: str = "Kore", first: str | None = None) -> None:
         self._key, self._voice = api_key, voice
-        self._models = [model] if model else gemini_tts_models()
+        self._models = [model] if model else gemini_tts_models(first)
 
     async def _one(self, model: str, text: str) -> tuple[bytes, str]:
         async with httpx.AsyncClient(timeout=TTS_TIMEOUT_S) as c:

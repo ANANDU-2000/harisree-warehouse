@@ -43,7 +43,7 @@ async def _gemini_json(prompt: str, settings: Settings, api_key: str) -> dict[st
     model = getattr(settings, "gemini_model", None) or "gemini-3.5-flash-lite"
     url = (
         f"https://generativelanguage.googleapis.com/v1beta/models/"
-        f"{model}:generateContent?key={api_key}"
+        f"{model}:generateContent"
     )
     payload = {
         "contents": [{"parts": [{"text": prompt}]}],
@@ -53,7 +53,7 @@ async def _gemini_json(prompt: str, settings: Settings, api_key: str) -> dict[st
         },
     }
     async with httpx.AsyncClient(timeout=60.0) as client:
-        res = await client.post(url, json=payload)
+        res = await client.post(url, headers={"x-goog-api-key": api_key}, json=payload)  # not in the address: addresses get logged
         res.raise_for_status()
     data = res.json()
     ai_meter.count(model, data)

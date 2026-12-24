@@ -1,0 +1,39 @@
+# Looks at the public address from outside. When it is down, opens an issue for the owner (GitHub sends an email and a phone notice); closes it when the app is back.
+name: Is the app up
+on:
+  schedule:
+    - cron: '7,37 0-16 * * *' # 05:37 to 22:07 in India
+  workflow_dispatch:
+    inputs:
+      pretend: { description: 'true = act as if the app were down, to test the alert', type: boolean, default: false }
+permissions: { issues: write }
+concurrency: uptime
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      OWNER: ${{ github.repository_owner }}
+      PRETEND: ${{ inputs.pretend }}
+      HOST: dc.tailcd67a8.ts.net
+    steps:
+      - run: |
+          up=no
+          if [ "$PRETEND" != true ]; then
+            for i in 1 2 3 4; do
+              if curl -fsS -m 20 "https://$HOST/health/ready" | grep -q '"schema_ok":true'; then up=yes; break; fi
+              sleep 40
+            done
+          fi
+          open=$(gh issue list --state open --search 'in:title "Harisree app is down"' --json number --jq '.[0].number // empty')
+          echo "up: $up, open alert: ${open:-none}"
+          if [ $up = yes ]; then
+            [ -z "$open" ] || gh issue close "$open" --comment "The app is working again."
+          elif [ -z "$open" ]; then
+            if getent hosts "$HOST" > /dev/null; then why="The address exists but the app does not answer. Is the server PC on, with internet?"
+            else why="The address does not exist: Tailscale on the server is logged out or off, or the PC has been off for long."; fi
+            [ "$PRETEND" != true ] || why="This is only a test. The app is fine."
+            gh issue create --title "Harisree app is down" --assignee "$OWNER" --body "@$OWNER $why"
+          fi

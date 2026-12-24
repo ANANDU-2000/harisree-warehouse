@@ -537,14 +537,17 @@ async def _race(prompt: str, first: tuple[str, Any], second: tuple[str, Any]) ->
                 t.cancel()
 
 
+def not_set_up(what: str, m: Membership) -> str:
+    return f"{what} is not set up yet. " + ("Add your Google AI key in Settings, AI usage and keys." if m.role == "owner" else "Ask the owner to add the AI key in Settings.")
+
+
 async def get_planner(db: AsyncSession, business_id: uuid.UUID):
     """Planner that tries Gemini, then Groq, then OpenRouter; None when no key is set."""
-    from app.config import get_settings
-    from app.services import llm_intent
+    from app.services import ai_setup, llm_intent
     from app.services.agent_loop import build_json_planner
     from app.services.llm_failover import resolve_provider_keys
 
-    settings = get_settings()
+    settings = await ai_setup.settings_for(db, business_id)
     keys = await resolve_provider_keys(settings, db, business_id)
     chain = []
     if keys.get("gemini"):
@@ -751,7 +754,7 @@ async def chat(
     async def events():
         NL = chr(10)
         if planner is None and quick_plan(body.message) is None:
-            yield json.dumps({"type": "text", "text": "The assistant is not set up yet. Ask the owner to add an AI key."}) + NL
+            yield json.dumps({"type": "text", "text": not_set_up("The assistant", m)}) + NL
             yield json.dumps({"type": "done"}) + NL
             return
         async for ev in run_agent(REGISTRY, ctx, planner, body.message, history=[t.model_dump() for t in body.history], card_builders=_CARD_BUILDERS, answerers=_ANSWERERS, context=body.screen.for_ai() if body.screen else None):
@@ -788,7 +791,7 @@ def get_voice_clients(keys: dict[str, str | None] | None = None):
     stt_chain = [GeminiStt(gemini)]
     if groq:
         stt_chain.append(GroqStt(groq))
-    return FailoverStt(stt_chain), GeminiTts(gemini)
+    return FailoverStt(stt_chain), GeminiTts(gemini, first=keys.get("speech_model"))
 
 
 @router.post("/voice")
@@ -818,7 +821,9 @@ async def voice(
     from app.config import get_settings
     from app.services.llm_failover import resolve_provider_keys
 
-    clients = get_voice_clients(await resolve_provider_keys(get_settings(), db, business_id))
+    from app.services import ai_setup
+
+    clients = get_voice_clients({**await resolve_provider_keys(get_settings(), db, business_id), "speech_model": await ai_setup.speech_model(db, business_id)})
     planner = await get_planner(db, business_id)
     NL = chr(10)
     try:
@@ -828,8 +833,7 @@ async def voice(
 
     async def events():
         if clients is None or planner is None:
-            msg = "Voice is not set up yet. Ask the owner to add the voice and AI keys."
-            yield json.dumps({"type": "text", "text": msg}) + NL
+            yield json.dumps({"type": "text", "text": not_set_up("Voice", m)}) + NL
             yield json.dumps({"type": "done"}) + NL
             return
 

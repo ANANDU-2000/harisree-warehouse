@@ -365,6 +365,9 @@ The assistant is a push-to-talk voice chat. The screen must always show which of
 - **Forms:** short number boxes share a row (bags, kg/bag, buy, sell); a box is as wide as its value needs. Unit colours: `--color-unit-bag/box/tin/kg`, always with the word.
 
 - **Before a push** run what GitHub runs: `npm run typecheck`, `lint`, `test`, `build` in `web/`, and `python -m pytest -q` in `backend/` in one process. Groups or `tsconfig.app.json` alone miss faults.
+- **AI keys and models:** the owner sets them in Settings, AI usage and keys (`ai_setup.py`; encrypted in `provider_credentials`, models in `business_settings` `ai_models`); they win over the server's `.env`. Use `ai_setup.settings_for(db, business_id)` where a model is chosen. 'pro' models are left out because the cost estimate does not know them.
+- **New versions** (`sw.ts`, `lib/appUpdate.ts`): a small core is fetched first, the rest afterwards; the page reloads by itself only if nobody has touched it, else the bar asks.
+- **Down alert:** `uptime.yml` checks the public address about every 30 minutes, 05:30-22:00 IST, and opens a GitHub issue for the owner (`-f pretend=true` tests it).
 - **Public address down:** `gh workflow run ci.yml -f task=tailscale` prints why; `-f task=tailscale-connect` connects it with the one-time key in the GitHub secret `TAILSCALE_AUTH_KEY` (the account owner makes it). Never print a login page or key in a log.
 
 ### Outside AI: Claude, ChatGPT (2026-12-24)

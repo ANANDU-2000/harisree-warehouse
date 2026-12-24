@@ -141,6 +141,7 @@ export const TOPICS: Topic[] = [
   },
   {
     key: 'ai-usage', title: { en: 'AI usage', ml: 'എ ഐ ഉപയോഗം' }, match: /^\/settings\/ai-usage$/, go: { owner: '/settings/ai-usage' }, steps: [
+      { at: '[data-testid=ai-keys]', en: 'Only the owner sees this. Paste the Google key here and tap Save key. Then tap Test all.', ml: 'ഇത് ഉടമയ്ക്ക് മാത്രമേ കാണൂ. ഗൂഗിൾ കീ ഇവിടെ പേസ്റ്റ് ചെയ്ത്, സേവ് അമർത്തുക. പിന്നെ ടെസ്റ്റ് അമർത്തി നോക്കാം.' },
       { at: '[data-testid=ai-mine]', en: 'This is how long you have talked today, and how much is left.', ml: 'ഇന്ന് എത്ര നേരം സംസാരിച്ചു, എത്ര ബാക്കിയുണ്ട്, എന്ന് ഇവിടെ കാണാം.' },
       { at: '[data-testid=ai-days]', en: 'The cost of each day: voice, questions and photos. Use the arrows to see another day and who used it.', ml: 'ഓരോ ദിവസത്തെയും ചെലവ്. വോയ്സ്, ചോദ്യം, ഫോട്ടോ, എന്നിങ്ങനെ. അമ്പടയാളം തൊട്ടാൽ വേറെ ദിവസവും ആരാണ് ഉപയോഗിച്ചത് എന്നും കാണാം.' },
       { at: '[data-testid=ai-limits]', en: 'Set the minutes for each person and the most rupees for a month. At the limit only live talk stops.', ml: 'ഒരാൾക്ക് എത്ര മിനിറ്റ്, മാസം പരമാവധി എത്ര രൂപ, എന്ന് ഇവിടെ വെക്കാം. പരിധി എത്തിയാൽ ലൈവ് സംസാരം മാത്രം നിൽക്കും.' },

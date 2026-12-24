@@ -4,7 +4,15 @@ $ErrorActionPreference = 'Stop'
 $Root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 Set-Location $Root
 $before = (git rev-parse HEAD).Trim()
+# Lets the server read the code when the repository is private: a key that GitHub makes for this one run.
+if ($env:GH_TOKEN) {
+  $env:GIT_CONFIG_COUNT = '1'; $env:GIT_CONFIG_KEY_0 = 'http.https://github.com/.extraheader'
+  $env:GIT_CONFIG_VALUE_0 = 'AUTHORIZATION: basic ' + [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes("x-access-token:$($env:GH_TOKEN)"))
+}
+$env:GIT_TERMINAL_PROMPT = '0'
 git fetch origin main
+if ($LASTEXITCODE -ne 0) { throw 'Could not read the code from GitHub - not deploying' }
+Remove-Item Env:GH_TOKEN, Env:GIT_CONFIG_COUNT, Env:GIT_CONFIG_KEY_0, Env:GIT_CONFIG_VALUE_0 -ErrorAction SilentlyContinue
 git merge --ff-only origin/main
 $after = (git rev-parse HEAD).Trim()
 if ($before -eq $after) { Write-Host "Already at $after"; exit 0 }
