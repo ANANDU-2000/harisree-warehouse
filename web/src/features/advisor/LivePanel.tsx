@@ -6,8 +6,8 @@ import { PurchaseCard } from '@/features/assistant/PurchaseCard'
 import { ReportBlocks } from '@/features/assistant/ReportBlocks'
 import { friendlyApiError } from '@/lib/friendlyApiError'
 import { Button, formatQty, toast, type Breakpoint } from '@/ui'
-import { Check, ChevronDown, X } from '@/ui/icons'
-import { closePanel, editForm, endTalk, hush, saveCountByTap, savedByTap, undoSaved, useTalk, type CountForm, type TalkPhase } from './liveTalk'
+import { Check, ChevronDown, Mic, Square, X } from '@/ui/icons'
+import { closePanel, editForm, endTalk, hush, press, saveCountByTap, setHold, savedByTap, undoSaved, useTalk, type CountForm, type TalkPhase } from './liveTalk'
 import { Orb, type OrbState } from './Orb'
 
 export const STATE_WORD: Record<TalkPhase, string> = { off: 'Tap to talk', starting: 'Connecting…', listening: 'Listening', thinking: 'Working…', speaking: 'Speaking' }
@@ -82,16 +82,29 @@ export function LivePanel({ bid, bp, onTalk }: { bid: string; bp: Breakpoint; on
         {s.card && <PurchaseCard key={s.card.request_id} bid={bid} initial={s.card} onSaved={savedByTap} onDismiss={closePanel} live={{ card: s.card, needsTap: s.needsTap, onEdit: (d) => editForm(bid, d) }} />}
         {s.count && <CountBox key={s.count.tap_code} bid={bid} c={s.count} />}
         {s.report && !form && <ReportBlocks key={s.report.title + s.report.period} report={s.report} />}
-        {!small && <div className="my-auto grid gap-4 px-3 text-center">
-          {s.heard && <p className="text-lg text-muted" data-testid="live-heard">{s.heard}</p>}
+        {!small && <div className="grid gap-4 px-3 pt-[12vh] text-center">
+          {words && <p className="line-clamp-2 min-h-14 text-lg text-muted" data-testid="live-heard">{s.heard}</p>}
           {s.reply && <p className="text-2xl leading-snug font-medium text-text" data-testid="live-reply">{s.reply}</p>}
           {!words && <p className="text-lg leading-7 text-muted">{on ? <>Ask about stock or purchases.<br />Or say what you bought.</> : ''}</p>}
         </div>}
       </div>
       <footer className="grid shrink-0 justify-items-center gap-2 px-5 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
-        {small && words && <p className="line-clamp-3 text-center text-base leading-6 text-text" data-testid="live-caption">{s.reply || <span className="text-muted">{s.heard}</span>}</p>}
-        <button type="button" onClick={main} disabled={s.phase === 'starting'} aria-label={s.phase === 'speaking' ? 'Stop talking and listen' : on ? 'Stop listening' : 'Talk'} data-testid="live-circle" className="rounded-full p-1"><Orb state={STATE_ORB[s.phase]} level={s.level} size={small ? 64 : phone ? 132 : 96} /></button>
-        <p role="status" aria-live="polite" data-testid="live-state" className="min-h-6 text-center text-base font-semibold text-text">{!on && s.note ? s.note : STATE_WORD[s.phase]}</p>
+        {small && words && <p className="line-clamp-2 min-h-12 text-center text-base leading-6 text-text" data-testid="live-caption">{s.reply || <span className="text-muted">{s.heard}</span>}</p>}
+        {on && s.offerHold && <div role="status" className="flex w-full items-center gap-2 rounded-2xl bg-primary-soft px-3 py-2" data-testid="live-offer-hold"><p className="min-w-0 flex-1 text-[15px] leading-5 text-text">Noisy here? Hold a button while you speak.</p><Button onClick={() => setHold(true)} className="shrink-0">Use it</Button></div>}
+        <div className="grid w-full grid-cols-[1fr_auto_1fr] items-center gap-2">
+          <button type="button" aria-pressed={s.hold} onClick={() => setHold(!s.hold)} data-testid="live-hold-mode" className={clsx('min-h-11 justify-self-start rounded-full px-3 text-[13px] leading-4 font-semibold', s.hold ? 'bg-primary-soft text-primary' : 'text-muted')}>Noisy<br />shop</button>
+          <button type="button" onClick={main} disabled={s.phase === 'starting'} aria-label={s.phase === 'speaking' ? 'Stop talking and listen' : on ? 'Stop listening' : 'Talk'} data-testid="live-circle" className="rounded-full p-1"><Orb state={STATE_ORB[s.phase]} level={s.level} size={76} /></button>
+          <button type="button" onClick={hush} disabled={s.phase !== 'speaking'} data-testid="live-stop" className={clsx('inline-flex min-h-11 items-center gap-1.5 justify-self-end rounded-full bg-surface2 px-3 text-[15px] font-semibold text-text', s.phase !== 'speaking' && 'invisible')}><Square className="size-4" aria-hidden />Stop</button>
+        </div>
+        <p role="status" aria-live="polite" data-testid="live-state" className="line-clamp-2 min-h-6 text-center text-base font-semibold text-text">{!on && s.note ? s.note : s.phase === 'listening' && s.hold && !s.held ? 'Hold the button and speak' : STATE_WORD[s.phase]}</p>
+        {on && s.hold && (
+          <button
+            type="button" data-testid="live-hold" aria-pressed={s.held}
+            onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); press(true) }} onPointerUp={() => press(false)} onPointerCancel={() => press(false)}
+            onKeyDown={(e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); press(true) } }} onKeyUp={() => press(false)} onBlur={() => press(false)} onContextMenu={(e) => e.preventDefault()}
+            className={clsx('flex min-h-14 w-full touch-none items-center justify-center gap-2 rounded-full text-lg font-bold text-white select-none', s.held ? 'bg-primary-pressed' : 'bg-primary')}
+          ><Mic className="size-6" aria-hidden />{s.held ? 'Speak now' : 'Hold to talk'}</button>
+        )}
       </footer>
     </section>
   )

@@ -1,5 +1,5 @@
 /** The assistant itself: one glowing blue circle, used on the assistant page, in a live talk and floating on every page.
- * It moves by state (idle glow, listening swell, thinking turn, speaking wave). `level` (0 to 1) is the real sound level. */
+ * It moves by state (idle glow, listening swell, thinking turn, speaking glow). `level` (0 to 1) is the sound level; it changes the glow, never the size. */
 import { clsx } from 'clsx'
 
 export type OrbState = 'idle' | 'listening' | 'thinking' | 'speaking'

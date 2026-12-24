@@ -25,6 +25,9 @@ class Voice {
     this.send({ serverContent: { modelTurn: { parts: [{ inlineData: { data: Buffer.alloc(Math.round(24000 * seconds) * 2, 1).toString('base64'), mimeType: 'audio/pcm;rate=24000' } }] }, outputTranscription: { text } } })
     this.send({ serverContent: { turnComplete: true } })
   }
+  cut() { this.send({ serverContent: { interrupted: true } }) }
+  resume(newHandle: string) { this.send({ sessionResumptionUpdate: { newHandle, resumable: true } }) }
+  goAway() { this.send({ goAway: { timeLeft: '5s' } }) }
   async tool(name: string, args: Record<string, unknown> = {}) {
     const n = this.got.filter((m) => m.toolResponse).length
     this.send({ toolCall: { functionCalls: [{ id: `c${n}`, name, args }] } })
@@ -191,9 +194,71 @@ test('the talk goes on when the page changes, is told what page it is on, and lo
   expect(v.sockets).toBe(1)
   if (info.project.name === 'phone') await page.getByTestId('advisor-circle').click()
   await expect(panel(page)).toBeVisible()
+  await page.unroute('**/agent/live-token')
+  await page.route('**/agent/live-token', (r) => r.fulfill({ json: { on: false } }))
   await v.ws!.close()
   await expect(page.getByTestId('live-state')).toContainText('connection was lost')
   await expect.poll(() => micOn(page)).toBe(0)
+})
+
+test('a broken line is opened again by itself: the form stays, the old yes does not count, one microphone', async ({ page }) => {
+  const v = await prepare(page)
+  const before = await bills()
+  await page.goto('/home')
+  await talk(page)
+  v.hear('buy')
+  const full = await v.tool('purchase_form', { supplier, lines: [{ item, qty: 6, unit: 'bag', rate: 2000, rate_basis: 'per_bag', no_selling_rate: true }] })
+  expect(full.read_back).toBeTruthy()
+  v.say('Twelve thousand. Shall I save it?')
+  await page.waitForTimeout(700)
+  v.resume('talk-1')
+  const asked = page.waitForRequest('**/agent/live-token')
+  await v.ws!.close()
+  expect((await asked).postDataJSON()).toMatchObject({ session_id: '00000000-0000-4000-8000-000000000001', resume: 'talk-1' })
+  await expect.poll(() => v.sockets).toBe(2)
+  await expect(panel(page)).toHaveAttribute('data-phase', 'listening', { timeout: 10_000 })
+  await expect(page.getByTestId('card-total')).toContainText('₹12,000')
+  expect(await micOn(page)).toBe(1)
+  await expect.poll(() => v.got.some((m) => m.realtimeInput?.text?.includes('read_back'))).toBe(true) // it is told to read the bill again
+  v.hear('yes')
+  expect(await v.tool('save_now')).toMatchObject({ saved: false })
+  expect(await bills()).toBe(before)
+  v.goAway()
+  await expect.poll(() => v.sockets).toBe(3)
+  await expect(panel(page)).toHaveAttribute('data-phase', 'listening', { timeout: 10_000 })
+})
+
+test('noise that stops the voice: it goes on, the hold button is offered, and nothing on the screen moves', async ({ page }) => {
+  const v = await prepare(page)
+  await page.goto('/home')
+  await talk(page)
+  const at = async () => { const b = (await page.getByTestId('live-circle').boundingBox())!, o = (await page.getByTestId('live-circle').getByTestId('orb').boundingBox())!; return [b.x, b.y, o.width, o.height].map(Math.round) }
+  const still = await at()
+  for (const n of [1, 2]) {
+    v.hear('how is the stock')
+    await page.waitForTimeout(1600)
+    v.say('There are four hundred bags in the warehouse, and rice is low.', 6)
+    await expect(panel(page)).toHaveAttribute('data-phase', 'speaking')
+    await expect(page.getByTestId('live-stop')).toBeVisible()
+    expect(await at()).toEqual(still)
+    v.cut()
+    await expect.poll(() => v.got.filter((m) => m.realtimeInput?.text?.includes('only noise')).length, { timeout: 6000 }).toBe(n)
+  }
+  await page.getByTestId('live-offer-hold').getByRole('button', { name: 'Use it' }).click()
+  const hold = page.getByTestId('live-hold')
+  await expect(page.getByTestId('live-state')).toHaveText('Hold the button and speak')
+  const b = (await hold.boundingBox())!
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2)
+  await page.mouse.down()
+  await expect(hold).toHaveText('Speak now')
+  await page.mouse.up()
+  await expect(hold).toHaveText('Hold to talk')
+  v.say('A long answer that is not wanted.', 6)
+  await page.getByTestId('live-stop').click()
+  await expect(panel(page)).toHaveAttribute('data-phase', 'listening')
+  await page.waitForTimeout(2600)
+  expect(v.got.filter((m) => m.realtimeInput?.text?.includes('only noise'))).toHaveLength(2) // stopped by a person, not by noise
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
 })
 
 test('when the daily time is used it says so in plain words and opens no microphone', async ({ page }) => {

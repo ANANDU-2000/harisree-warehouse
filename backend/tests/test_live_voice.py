@@ -201,6 +201,18 @@ def test_the_daily_limit_counts_by_the_server_clock(monkeypatch):
     assert _post(staff, bid, "live-beat", session_id=str(sid)).status_code == 404  # not their talk
     s = _post(staff, bid, "live-token").json()
     assert s["seconds_left"] == 1800  # everyone has their own time
+    locked = seen["locked"]
+    assert locked["realtimeInputConfig"]["automaticActivityDetection"]["startOfSpeechSensitivity"] == "START_SENSITIVITY_LOW" and locked["sessionResumption"] == {}
+    mine = s["session_id"]
+    used = {"text_in": 200_000, "audio_in": 100_000, "text_out": 1_000, "audio_out": 10_000}
+    back_on = _post(staff, bid, "live-token", session_id=mine, resume="h1").json()  # the line broke: the same talk, not a new one
+    assert back_on["session_id"] == mine and seen["locked"]["sessionResumption"] == {"handle": "h1"}
+    other = _post(staff, bid, "live-token", session_id=str(sid), resume="h2").json()  # somebody else's talk
+    assert other["session_id"] not in (str(sid), mine) and seen["locked"]["sessionResumption"] == {}
+    _post(staff, bid, "live-beat", session_id=mine, used=used)
+    assert _post(staff, bid, "live-beat", session_id=mine, used={"audio_in": -5}).status_code == 422
+    assert L.cost_paise(60_000, None) == 500 and L.cost_paise(600_000, used) == 5170  # Rs 13.50 + 27 + 0.41 + 10.80
+    assert L.cost_paise(60_000, {**used, "audio_out": 10**8}) == 1500 and L.cost_paise(60_000, {**used, "text_in": 0, "audio_in": 1, "text_out": 0, "audio_out": 0}) == 45
     names = [f["name"] for f in seen["locked"]["tools"][0]["functionDeclarations"]]
     assert "purchase_form" not in names
     topics = seen["locked"]["tools"][0]["functionDeclarations"][0]["parameters"]["properties"]["topic"]["enum"]

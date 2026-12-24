@@ -27,7 +27,10 @@ SOCKET_URL = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelan
 START_CHARGE_MS = 60_000  # held at the start; the first report of the real time replaces it
 BEAT_GAP_MS = 60_000  # the most one report can add, so a phone that slept for an hour is not charged for it
 MIN_START_S = 20
-PAISE_PER_MINUTE = 125
+PAISE_PER_MINUTE = 500  # used until Google's own counts arrive
+PAISE_RANGE = (45, 1500)  # per minute. The counts come through the phone, so they are kept within what a talk can cost.
+# US dollars for a million tokens, at 90 rupees a dollar: paise for one token.
+_PAISE = {k: v * 9000 / 1_000_000 for k, v in {"text_in": 0.75, "audio_in": 3.0, "text_out": 4.5, "audio_out": 12.0}.items()}
 MAX_NAMES = 220
 
 
@@ -53,7 +56,18 @@ async def open_session(db: Any, business_id: uuid.UUID, user_id: uuid.UUID, mode
     return row.id
 
 
-async def beat(db: Any, user_id: uuid.UUID, session_id: uuid.UUID) -> bool:
+def cost_paise(ms: int, used: dict[str, int] | None) -> int:
+    minutes = ms / 60_000
+    if not used or not any(used.values()):
+        return round(minutes * PAISE_PER_MINUTE)
+    return round(min(max(sum(_PAISE[k] * max(0, int(used.get(k) or 0)) for k in _PAISE), minutes * PAISE_RANGE[0]), minutes * PAISE_RANGE[1]))
+
+
+async def owns(db: Any, user_id: uuid.UUID, session_id: uuid.UUID) -> bool:
+    return (await db.execute(select(AiUsageLog.id).where(AiUsageLog.id == session_id, AiUsageLog.feature == FEATURE, AiUsageLog.endpoint == _who(user_id)))).first() is not None
+
+
+async def beat(db: Any, user_id: uuid.UUID, session_id: uuid.UUID, used: dict[str, int] | None = None) -> bool:
     """The talk is still on, or has just ended: write the time used so far."""
     row = (await db.execute(select(AiUsageLog).where(AiUsageLog.id == session_id, AiUsageLog.feature == FEATURE, AiUsageLog.endpoint == _who(user_id)))).scalar_one_or_none()
     if row is None:
@@ -61,7 +75,9 @@ async def beat(db: Any, user_id: uuid.UUID, session_id: uuid.UUID) -> bool:
     began = row.created_at if row.created_at.tzinfo else row.created_at.replace(tzinfo=timezone.utc)
     elapsed = max(0, int((datetime.now(timezone.utc) - began).total_seconds() * 1000))
     row.latency_ms = min(elapsed, int(row.latency_ms or 0) + BEAT_GAP_MS)
-    row.cost_estimate_paise = round(row.latency_ms / 60_000 * PAISE_PER_MINUTE)
+    if used and any(used.values()):
+        row.tokens_in, row.tokens_out = used["text_in"] + used["audio_in"], used["text_out"] + used["audio_out"]
+    row.cost_estimate_paise = cost_paise(row.latency_ms, used)
     await db.commit()
     return True
 
@@ -158,7 +174,8 @@ def instructions(*, name: str, role: str, items: list[str], suppliers: list[str]
     return "\n".join(parts)
 
 
-def setup(model: str, voice: str, system: str, tools: list[dict[str, Any]]) -> dict[str, Any]:
+def setup(model: str, voice: str, system: str, tools: list[dict[str, Any]], resume: str | None = None) -> dict[str, Any]:
+    """What a talk is locked to. ``resume`` = the handle of a talk whose line broke, to go on with it."""
     return {
         "model": f"models/{model}",
         "generationConfig": {"responseModalities": ["AUDIO"], "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": voice}}}},
@@ -166,7 +183,11 @@ def setup(model: str, voice: str, system: str, tools: list[dict[str, Any]]) -> d
         "tools": [{"functionDeclarations": tools}],
         "inputAudioTranscription": {},
         "outputAudioTranscription": {},
-        "contextWindowCompression": {"slidingWindow": {}},
+        # A shop is loud: only clear speech starts a turn, and a short pause does not end it.
+        "realtimeInputConfig": {"automaticActivityDetection": {"startOfSpeechSensitivity": "START_SENSITIVITY_LOW", "prefixPaddingMs": 200, "silenceDurationMs": 700}},
+        # Every answer is charged for the whole talk so far, so only the recent part is kept.
+        "contextWindowCompression": {"triggerTokens": "20000", "slidingWindow": {"targetTokens": "10000"}},
+        "sessionResumption": {"handle": resume} if resume else {},
     }
 
 

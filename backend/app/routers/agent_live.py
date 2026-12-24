@@ -43,10 +43,20 @@ Db = Annotated[AsyncSession, Depends(get_db)]
 
 class StartIn(BaseModel):
     screen: ScreenIn | None = None
+    session_id: uuid.UUID | None = None  # the line of this talk broke: go on with it
+    resume: str | None = Field(default=None, max_length=4000)  # Google's handle of that talk
+
+
+class UsedIn(BaseModel):
+    text_in: int = Field(default=0, ge=0, le=100_000_000)
+    audio_in: int = Field(default=0, ge=0, le=100_000_000)
+    text_out: int = Field(default=0, ge=0, le=100_000_000)
+    audio_out: int = Field(default=0, ge=0, le=100_000_000)
 
 
 class BeatIn(BaseModel):
     session_id: uuid.UUID
+    used: UsedIn | None = None
 
 
 class FormIn(BaseModel):
@@ -182,6 +192,7 @@ async def live_token(business_id: uuid.UUID, body: StartIn, m: Member, user: Me,
     left = await L.seconds_left(db, m.user_id, (await ai_limits.limits(db, business_id))["minutes_per_day"])
     if left < L.MIN_START_S:
         raise HTTPException(429, {"code": "live_limit", "message": "Your live voice time for today is used. You can still type, and it starts again tomorrow."})
+    going_on = body.session_id is not None and await L.owns(db, m.user_id, body.session_id)
     ctx = _ctx(business_id, m, db, user)
     money = not should_redact_financials(m.role) and bool(m.role == "owner" or ctx.permissions.get("reports_access"))
     buy, count = _may("create_purchase", ctx), _may("record_physical_count", ctx)
@@ -189,16 +200,16 @@ async def live_token(business_id: uuid.UUID, body: StartIn, m: Member, user: Me,
     system = L.instructions(
         name=(user.name or "").split(" ")[0], role=m.role, items=items, suppliers=suppliers, money=money, screen=body.screen.for_ai() if body.screen else None,
     )
-    token = await L.one_time_key(key, L.setup(cfg.live_voice_model, cfg.live_voice_name, system, L.tools_for(buy, count, money)), left)
+    token = await L.one_time_key(key, L.setup(cfg.live_voice_model, cfg.live_voice_name, system, L.tools_for(buy, count, money), body.resume if going_on else None), left)
     if token is None:
         return {"on": False}
-    sid = await L.open_session(db, business_id, m.user_id, cfg.live_voice_model)
+    sid = body.session_id if going_on else await L.open_session(db, business_id, m.user_id, cfg.live_voice_model)
     return {"on": True, "token": token, "url": L.SOCKET_URL, "model": f"models/{cfg.live_voice_model}", "session_id": str(sid), "seconds_left": left}
 
 
 @router.post("/live-beat")
 async def live_beat(business_id: uuid.UUID, body: BeatIn, m: Member, db: Db):
-    if not await L.beat(db, m.user_id, body.session_id):
+    if not await L.beat(db, m.user_id, body.session_id, body.used.model_dump() if body.used else None):
         raise HTTPException(404, "session_not_found")
     left = await L.seconds_left(db, m.user_id, (await ai_limits.limits(db, business_id))["minutes_per_day"])
     return {"seconds_left": left if await ai_limits.month_left(db, business_id) else 0}
