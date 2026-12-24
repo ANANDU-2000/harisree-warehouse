@@ -8,7 +8,7 @@ import { friendlyApiError } from '@/lib/friendlyApiError'
 import { Button, Card, EmptyState, ErrorState, ListCard, PageHeader, RowText, SkeletonList, confirm, formatDateTime, toast } from '@/ui'
 
 interface Tool { id: string; name: string; connected_at: string; last_used_at: string | null; today: number }
-interface Overview { on: boolean; address: string; questions_per_hour: number; tools: Tool[] }
+interface Overview { on: boolean; address: string; questions_per_hour: number; tools: Tool[]; unfinished?: { name: string; at: string } | null }
 
 /** A small picture of the button to press, as it looks there. */
 const Pic = ({ children, wide }: { children: ReactNode; wide?: boolean }) => (
@@ -40,10 +40,11 @@ const CLAUDE: [string, ReactNode][] = [
   ['In a chat press +, then Connectors, and turn Harisree on. Now ask: “What stock is low?”', <Pic><Key>+</Key> › <Key>Connectors</Key> › <Key>Harisree</Key></Pic>],
 ]
 const CHATGPT: [string, ReactNode][] = [
-  ['On chatgpt.com open Plugins and press +, then “Add custom MCP server”.', <Pic><Key>+</Key> › <Key>Add custom MCP server</Key></Pic>],
+  ['In Chrome, on chatgpt.com, open Plugins and press Add, then “Add custom MCP server”.', <Pic><Key>Add</Key> › <Key>Add custom MCP server</Key></Pic>],
   ['Write the name Harisree and paste the address.', <Pic wide><Key>Harisree</Key><span className="min-w-0 flex-1 truncate font-normal text-muted">https://…/mcp</span></Pic>],
   ['Tick “I understand and want to continue”. Press “Create as a plugin”.', <Pic><Key>Create as a plugin</Key></Pic>],
-  ['Harisree opens. Sign in if it asks, then press Allow.', <Pic><Key>Do not allow</Key><span className="rounded-lg bg-primary px-2.5 py-1 text-white">Allow</span></Pic>],
+  ['Harisree opens in a small window. Stay in that window: sign in if it asks, then press Allow.', <Pic><Key>Do not allow</Key><span className="rounded-lg bg-primary px-2.5 py-1 text-white">Allow</span></Pic>],
+  ['If it says “Missing OAuth callback data”, close that window and press Connect again on chatgpt.com, in the same browser.', <Pic><Key>Connect</Key></Pic>],
   ['Start a new chat, type @ and choose Harisree.', <Pic><Key>@Harisree</Key></Pic>],
 ]
 
@@ -67,7 +68,7 @@ export default function ConnectedPage() {
         <>
           <Card className="grid gap-3 p-4" data-testid="connected-switch">
             <label className="flex min-h-12 items-center justify-between gap-4 text-[17px] font-bold text-text">Let Claude and ChatGPT use Harisree
-              <input type="checkbox" role="switch" className="size-7 shrink-0 accent-primary" checked={turn.isPending ? turn.variables : d.on} disabled={turn.isPending} onChange={(e) => turn.mutate(e.target.checked)} />
+              <input type="checkbox" role="switch" className="switch" checked={turn.isPending ? turn.variables : d.on} disabled={turn.isPending} onChange={(e) => turn.mutate(e.target.checked)} />
             </label>
             <p className="text-base leading-6 text-body">Ask about stock and purchases there, or let it prepare a purchase. It can never save: you tap Save here.</p>
             <p className="rounded-xl bg-primary-soft px-3 py-2.5 text-[15px] leading-6 text-text">Every answer goes to the servers of that company. It includes rates and supplier names. Phone numbers go only when you ask for that person.</p>
@@ -77,11 +78,12 @@ export default function ConnectedPage() {
             <div className="flex flex-wrap items-center gap-2"><code className="min-w-0 flex-1 rounded-xl bg-surface2 px-3 py-3 text-[15px] break-all text-text select-all">{d.address}</code><Button onClick={() => void copy()}>Copy</Button></div>
           </Card>
           <Steps title="Claude" note="Every plan. Computer and phone." testid="steps-claude" steps={CLAUDE} />
-          <Steps title="ChatGPT" note="Business plan only. Website, not the phone app." testid="steps-chatgpt" steps={CHATGPT} />
+          <Steps title="ChatGPT" note="In Chrome, at chatgpt.com. Not the ChatGPT app." testid="steps-chatgpt" steps={CHATGPT} />
           <div className="rounded-2xl border border-border bg-card px-4 py-3"><p className="text-[17px] font-bold text-text">Gemini</p><p className="text-[15px] text-body">Not in India yet.</p></div>
           <section>
             <h2 className="mb-1.5 text-[17px] font-bold text-text">Connected now</h2>
-            {d.tools.length === 0 ? <p className="text-base text-body" data-testid="connected-none">Nothing is connected.</p> : (
+            {d.unfinished && <p role="status" data-testid="connected-unfinished" className="mb-2 rounded-2xl bg-warning-bg px-4 py-3 text-[15px] leading-6 text-text"><b>{d.unfinished.name} did not finish.</b> You pressed Allow at {formatDateTime(d.unfinished.at)}, but {d.unfinished.name} never came to collect its key. Start again from {d.unfinished.name}, in one browser, and stay in the window it opens.</p>}
+            {d.tools.length === 0 ? <p className="rounded-2xl border border-border bg-card px-4 py-4 text-base text-body" data-testid="connected-none">Nothing is connected.</p> : (
               <ListCard>
                 {d.tools.map((t) => (
                   <li key={t.id} data-testid="connected-row" className="flex items-center gap-3 px-4 py-3">

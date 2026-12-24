@@ -19,6 +19,7 @@ describe('resolveRedirect (app_router.dart parity)', () => {
   it('owners cannot open staff shell', () => {
     expect(resolveRedirect('/staff/home', owner)).toBe('/home')
   })
+  it('staff can open the assistant', () => { expect(resolveRedirect('/assistant', staff)).toBeNull() })
   it('staff are moved from owner tabs to staff tabs', () => {
     expect(resolveRedirect('/home', staff)).toBe('/staff/home')
     expect(resolveRedirect('/stock', staff)).toBe('/staff/stock')

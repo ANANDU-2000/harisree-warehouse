@@ -5,7 +5,7 @@ import secrets
 import time
 import uuid
 from datetime import timezone
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
@@ -47,6 +47,7 @@ class StartIn(BaseModel):
     screen: ScreenIn | None = None
     session_id: uuid.UUID | None = None  # the line of this talk broke: go on with it
     resume: str | None = Field(default=None, max_length=4000)  # Google's handle of that talk
+    lang: Literal["en", "ml"] | None = None  # the language the person chose
 
 
 class UsedIn(BaseModel):
@@ -208,7 +209,7 @@ async def live_token(business_id: uuid.UUID, body: StartIn, m: Member, user: Me,
     buy, count = _may("create_purchase", ctx), _may("record_physical_count", ctx)
     items, suppliers = await L._names(db, business_id, with_suppliers=buy)
     system = L.instructions(
-        name=(user.name or "").split(" ")[0], role=m.role, items=items, suppliers=suppliers, money=money, screen=body.screen.for_ai() if body.screen else None,
+        name=(user.name or "").split(" ")[0], role=m.role, items=items, suppliers=suppliers, money=money, screen=body.screen.for_ai() if body.screen else None, malayalam=body.lang == "ml",
     )
     token = await L.one_time_key(key, L.setup(cfg.live_voice_model, cfg.live_voice_name, system, L.tools_for(buy, count, money, _may("create_item", ctx), [a for a in RECORDS.ACTIONS if _may(a, ctx)]), body.resume if going_on else None), left)
     if token is None:

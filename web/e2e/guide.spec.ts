@@ -80,18 +80,20 @@ test('offered once on Home; Malayalam, sound, keyboard, skip a page, close', asy
   await expect(page.getByTestId('guide-offer')).toHaveCount(0)
 })
 
-test('user guide: search, Malayalam, voice tour; About page says what the value is', async ({ page }) => {
+test('user guide: search, Malayalam, voice tour; the About part says what the value is', async ({ page }) => {
   await as(page, 'staff')
   await page.goto('/settings/help')
-  await expect(page.getByTestId('help-topic').filter({ hasText: 'Deliveries' })).toBeVisible()
-  await expect(page.getByTestId('help-topic').filter({ hasText: 'AI report' })).toHaveCount(0)
+  await expect(page.locator('#deliveries')).toBeVisible()
+  await expect(page.locator('#ai-report')).toHaveCount(0)
   await page.getByRole('searchbox', { name: 'Search the guide' }).or(page.getByLabel('Search the guide')).first().fill('damaged')
   await expect(page.getByTestId('help-topic')).toHaveCount(1)
   await expect(page.getByText('Say if anything is damaged or missing.')).toBeVisible()
   await page.getByTestId('help-tour').click()
   await expect(page.getByTestId('guide')).toBeVisible()
   await page.getByTestId('guide-close').click()
-  await page.goto('/settings/about')
+  await page.goto('/settings/about') // the old address opens that part of the one guide
+  await expect(page).toHaveURL(/\/settings\/help#about$/)
+  await expect(page.getByTestId('about-page')).toBeVisible()
   await expect(page.getByTestId('about-page')).toContainText('about ₹10 to 25 lakh')
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 })

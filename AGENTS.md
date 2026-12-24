@@ -386,6 +386,10 @@ The assistant is a push-to-talk voice chat. The screen must always show which of
 - **Learned words** (`learned_words`): a word searched without a result, then an item opened, counts once; from two on it finds the item for everyone. Owner and admin can remove it.
 - **AI limits** (`business_settings`, migration 078): 30 min a day each and ₹12,000 a month for the shop at first, changed in `/settings/ai-usage`. Warning at 80%, only live talk pauses at 100%.
 - **Guide** (`features/guide/`): all words, English and Malayalam, live in `steps.ts`; the User guide page shows the same ones. A new page needs a topic there, with steps that point at real parts (`at`); parts not on screen are skipped. It explains only, it never saves. Changed a text: `node scripts/guide-voices.mjs` from `web/` makes the missing voice files (Google key with billing); without a file the phone's own voice reads it.
-- `/settings/about` holds dated prices and values. Check them again before quoting them.
+- **One guide**: `/settings/help`, start to end, by role and in both languages (`guide/chapters.ts`, page steps in `guide/steps.ts`). About is its last part (`/settings/help#about`) and holds dated prices: check them before quoting them.
+- **Language**: the switch in the Assistant and the guide (`hx.guide.lang`). Malayalam holds for every answer, label and live talk; English follows the question. Common Malayalam and Manglish questions need no AI key (`_QUICK_ML`). A Malayalam question never ends in an English sentence (`run_agent`).
+- **ChatGPT sign-in**: the Allow question belongs to the window the AI tool opened (`sessionStorage hx.connect.ask`). Never put it in storage shared by all windows: that caused "Missing OAuth callback data".
+- **Settings pages** use `settings/parts.tsx` only (Group, NavRow, SwitchRow, Fold). The open section is in the address (`?part=`). Staff keep their own tabs on shared pages.
+- `e2e/everyRole.spec.ts` uses all four roles at the same time. A full-page photo in a test makes the window narrow for a moment and rebuilds the page: take it last.
 
 - Rule of the checklist still applies: a row is ticked only with an e2e test passing against the running API.

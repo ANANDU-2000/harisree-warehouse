@@ -6,9 +6,9 @@ import { NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import { useAlertWatcher } from '@/realtime/useAlertWatcher'
 import { useRealtime } from '@/realtime/useRealtime'
 import { roleLabel } from '@/auth/permissions'
-import { useSession } from '@/auth/session'
+import { useIsStaff, useSession } from '@/auth/session'
 import { OfflineBanner, UpdateBanner, Sheet, TopProgress, useBreakpoint } from '@/ui'
-import { OWNER_MAIN, OWNER_MANAGE, OWNER_TABS, STAFF_TABS, type NavItem } from './nav'
+import { OWNER_MAIN, OWNER_MANAGE, OWNER_TABS, STAFF_MORE, STAFF_TABS, type NavItem } from './nav'
 import { isActive, useUnread } from './parts'
 import { AdvisorHost } from '@/features/advisor/AdvisorHost'
 import { useTalk } from '@/features/advisor/liveTalk'
@@ -28,7 +28,7 @@ const TILE_TINT: Record<string, string> = {
 }
 const MORE_GROUPS: [string, string[]][] = [
   ['Business', ['/reports', '/reports/ai', '/sales', '/contacts']],
-  ['Items and tools', ['/catalog', '/barcode/scan', '/assistant', '/search']],
+  ['Items and tools', ['/staff/deliveries', '/staff/tasks', '/catalog', '/barcode/scan', '/assistant', '/search']],
   ['Account', ['/settings', '/settings/help']],
 ]
 /** Phone "More": groups of icon tiles; anything not in a group still shows, under "Other". */
@@ -53,7 +53,8 @@ function MoreTiles({ items }: { items: NavItem[] }) {
 
 const FORMS = /^\/(catalog\/(item\/(create|[^/]+\/edit)|quick-add|new-category)|contacts\/supplier\/new|suppliers\/quick-create|brokers\/quick-create|barcode|operations\/|purchase\/scan-draft|staff\/(receive|deliveries\/)|settings)|\/(edit|receive|verify)$/
 
-export function AppShell({ variant }: { variant: 'owner' | 'staff' }) {
+export function AppShell({ variant: page }: { variant: 'owner' | 'staff' }) {
+  const variant = useIsStaff() ? 'staff' : page // staff keep their own tabs on the shared pages (Settings, guide, assistant)
   useRealtime()
   useAlertWatcher()
   const unread = useUnread()
@@ -93,7 +94,7 @@ export function AppShell({ variant }: { variant: 'owner' | 'staff' }) {
     const pickTab = (to: string) => tabs.find((t) => t.to === to)
     const bottom = variant === 'owner' ? ['/home', '/stock'].map(pickTab).filter(Boolean) as typeof tabs : tabs.slice(0, 4)
     const bottomRight = variant === 'owner' ? ['/purchase'].map(pickTab).filter(Boolean) as typeof tabs : []
-    const overflow = variant === 'owner' ? [...['/reports', '/search'].map(pickTab).filter(Boolean) as typeof tabs, ...OWNER_MANAGE.filter((i) => i.to !== '/notifications')] : tabs.slice(4)
+    const overflow = variant === 'owner' ? [...['/reports', '/search'].map(pickTab).filter(Boolean) as typeof tabs, ...OWNER_MANAGE.filter((i) => i.to !== '/notifications')] : [...tabs.slice(4), ...OWNER_MANAGE.filter((i) => STAFF_MORE.includes(i.to))]
     // Reference pattern: top bar and tab bar only on root screens; pushed screens (details, forms) get the whole viewport and their own back header.
     const roots = new Set<string>([...tabs.map((t) => t.to), ...overflow.map((t) => t.to), '/home', '/staff/home'])
     const chrome = !fullScreen && !chat && roots.has(loc)
@@ -144,10 +145,10 @@ export function AppShell({ variant }: { variant: 'owner' | 'staff' }) {
         )}
         <Sheet open={more} onClose={() => setMore(false)} title="More">
           <div className="pb-[max(1rem,env(safe-area-inset-bottom))]" onClick={() => setMore(false)} data-testid="more-menu">
-            <button type="button" disabled={variant !== 'owner'} onClick={() => void nav('/settings')} className="mb-4 flex w-full items-center gap-3 rounded-2xl border border-border bg-card p-3 text-left">
+            <button type="button" onClick={() => void nav('/settings')} className="mb-4 flex w-full items-center gap-3 rounded-2xl border border-border bg-card p-3 text-left">
               <span aria-hidden className="grid size-11 shrink-0 place-items-center rounded-full bg-primary text-lg font-bold text-white">{(profile?.name || title).trim().charAt(0).toUpperCase()}</span>
               <span className="min-w-0 flex-1"><span className="block truncate text-[15px] font-semibold">{profile?.name || title}</span><span className="block truncate text-sm text-muted">{business ? `${roleLabel(business.role, profile?.is_super_admin)} · ${title}` : title}</span></span>
-              {variant === 'owner' && <ChevronRight className="size-4 shrink-0 text-muted" />}
+              <ChevronRight className="size-4 shrink-0 text-muted" />
             </button>
             <MoreTiles items={overflow} />
             <button type="button" onClick={logout} className="mt-5 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-error-bg text-[15px] font-semibold text-error"><LogOut className="size-5" />Sign out</button>

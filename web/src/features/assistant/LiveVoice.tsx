@@ -2,6 +2,8 @@
  *  Every state is a real one (mic on, request running, voice playing) and is always written in words too. */
 import { Check, Mic, X } from '@/ui/icons'
 import { useEffect } from 'react'
+import { useGuide } from '@/features/guide/guide'
+import { word } from './words'
 import { loudness, Orb, type OrbState } from '@/features/advisor/Orb'
 
 export type LivePhase = 'starting' | 'listening' | 'thinking' | 'speaking' | 'paused'
@@ -12,12 +14,13 @@ export const ORB: Record<LivePhase, OrbState> = { starting: 'thinking', listenin
 
 export function LiveVoice(p: { variant: 'full' | 'bar'; phase: LivePhase; level: number[]; heard: string; reply: string; step: string; onMain: () => void; onEnd: () => void }) {
   const { onEnd, phase } = p
+  const lang = useGuide((s) => s.lang)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onEnd() }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [onEnd])
-  const label = phase === 'thinking' && p.step ? `${p.step}…` : LIVE_LABEL[phase]
+  const label = phase === 'thinking' && p.step ? `${p.step}…` : word(LIVE_LABEL[phase], lang)
   const lv = phase === 'listening' ? loudness(p.level) : 0
   const main = (size: number) => (
     <button type="button" onClick={p.onMain} disabled={phase === 'starting'} aria-label={MAIN[phase]} data-testid="live-main" className="grid shrink-0 place-items-center rounded-full"><Orb state={ORB[phase]} level={lv} size={size} /></button>

@@ -13,6 +13,7 @@ import { readPhotos, withSaved, type PhotoStep } from '@/features/assistant/phot
 import { createGate, crossings } from './noiseGate'
 import { screenNow, type Screen } from './screenFacts'
 import { malayalamNumber, malayalamNumbers } from './malayalamNumber'
+import { useGuide } from '@/features/guide/guide'
 import type { Report } from '@/features/assistant/ReportBlocks'
 import { openMicStream } from '@/features/assistant/useRecorder'
 import { createStreamPlayer, type StreamPlayer } from '@/features/assistant/voicePlayer'
@@ -118,7 +119,7 @@ async function begin(bid: string, screen: Screen): Promise<'live' | 'fallback' |
   const micSoon = liveKnown ? openMic() : null
   let key: Key
   try {
-    key = await post(bid, 'live-token', { screen })
+    key = await post(bid, 'live-token', { screen, lang: useGuide.getState().lang })
   } catch (e) {
     mic = await micSoon ?? undefined
     return detail(e)?.code === 'live_limit' ? fail('no', detail(e)!.message ?? '') : fail('fallback')
@@ -190,7 +191,7 @@ async function again(s: Session) {
     if (pause) await new Promise((r) => setTimeout(r, pause))
     if (now !== s) return
     let key: Key
-    try { key = await post<Key>(s.bid, 'live-token', { session_id: s.id, resume: s.handle || undefined, screen: screenNow() }) } catch (e) {
+    try { key = await post<Key>(s.bid, 'live-token', { session_id: s.id, resume: s.handle || undefined, screen: screenNow(), lang: useGuide.getState().lang }) } catch (e) {
       if (detail(e)?.code === 'live_limit') { if (now === s) endTalk(detail(e)!.message ?? ''); return }
       continue
     }

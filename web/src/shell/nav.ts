@@ -39,6 +39,9 @@ export const STAFF_TABS: NavItem[] = [
   { label: 'Tasks', to: '/staff/tasks', icon: GTasks },
 ]
 
+/** The shared pages staff may open, shown under their own tabs. */
+export const STAFF_MORE = ['/assistant', '/settings', '/settings/help']
+
 /** Desktop sidebar "Main" group order (phone bottom bar keeps OWNER_TABS). */
 const pick = (to: string): NavItem => [...OWNER_TABS, ...OWNER_MANAGE].find((i) => i.to === to) as NavItem
 export const OWNER_MAIN: NavItem[] = ['/home', '/stock', '/purchase', '/reports', '/contacts', '/search'].map(pick)

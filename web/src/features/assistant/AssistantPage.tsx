@@ -1,4 +1,3 @@
-import { useGuide } from '@/features/guide/guide'
 /** Harisree Assistant: chat over the backend agent (POST /agent/chat, NDJSON). Writes are only proposed; the user taps Confirm. */
 import { useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, HelpCircle, History, MoreVertical, Plus, Volume2, X } from '@/ui/icons'
@@ -25,6 +24,10 @@ import { HistoryPanel } from './HistoryPanel'
 import { LiveVoice, type LivePhase } from './LiveVoice'
 import { ItemCard } from './ItemCard'
 import type { ItemCardData } from './itemDraft'
+import { useGuide } from '@/features/guide/guide'
+import { LangSwitch } from '@/features/guide/LangSwitch'
+import { Rich } from './Rich'
+import { hasMalayalam, word } from './words'
 import { ReportBlocks, type Report } from './ReportBlocks'
 import { SuggestedPrompts } from './SuggestedPrompts'
 import { useRecorder, type Capture } from './useRecorder'
@@ -52,8 +55,6 @@ type Msg =
   | { id: number; role: 'data'; tool: string; data: Record<string, unknown>; said?: string }
 
 
-const hasMalayalam = (t: string) => /[\u0D00-\u0D7F]/.test(t)
-
 /** How a turn ended. heard: the server understood the recording. needsTap: a card is waiting for the person. */
 type TurnResult = { state: 'ok' | 'failed' | 'replaced'; heard: string; needsTap: boolean; speech: Promise<SpeakEnd> | null }
 const wait = (ms: number) => new Promise<void>((r) => window.setTimeout(r, ms))
@@ -73,6 +74,8 @@ const TOOL_LABEL: Record<string, string> = {
 }
 
 export default function AssistantPage() {
+  const lang = useGuide((s) => s.lang)
+  const w = (x: string) => word(x, lang)
   const bid = useBusinessId()
   const bp = useBreakpoint()
   const profile = useSession((s) => s.profile) as { full_name?: string | null; name?: string | null } | null
@@ -291,7 +294,7 @@ export default function AssistantPage() {
     cancelRecording()
     setText('')
     push({ role: 'user', text: message })
-    await runTurn(bizPath(bid, '/agent/chat'), { message, history: historyRef.current, screen: screenBefore() }, false, beginTurn('Thinking'))
+    await runTurn(bizPath(bid, '/agent/chat'), { message, history: historyRef.current, screen: screenBefore(), lang }, false, beginTurn('Thinking'))
   }
 
   /** Copy a supplier's last purchase into a fresh card for today. No AI is involved. */
@@ -328,7 +331,7 @@ export default function AssistantPage() {
     const fd = new FormData()
     fd.append('audio', wav, 'speech.wav')
     fd.append('history', JSON.stringify(historyRef.current))
-    return runTurn(`${bizPath(bid, '/agent/voice')}?lang=auto`, fd, true, ctrl, mayTalk)
+    return runTurn(`${bizPath(bid, '/agent/voice')}?lang=auto&reply=${lang}`, fd, true, ctrl, mayTalk)
   }
 
   /** The mic is never locked: opening it silences the reply at once and replaces a turn that is still running. */
@@ -376,7 +379,7 @@ export default function AssistantPage() {
         // A purchase or a change is never saved by voice: go back to the chat, where the card is waiting.
         liveRun.current++
         setLive(null)
-        void speak(hasMalayalam(turn.heard) ? 'കാർഡ് പരിശോധിച്ച ശേഷം സേവ് അമർത്തുക.' : 'Please check the card, then tap to save.')
+        void speak(lang === 'ml' || hasMalayalam(turn.heard) ? 'കാർഡ് പരിശോധിച്ച ശേഷം സേവ് അമർത്തുക.' : 'Please check the card, then tap to save.')
         return
       }
       const end = turn.speech ? await turn.speech : null
@@ -410,7 +413,7 @@ export default function AssistantPage() {
   useEffect(() => {
     if (!said.length) return
     clearLog()
-    for (const e of said) push(e.role === 'report' ? { role: 'data', tool: 'report', data: e.report as unknown as Record<string, unknown>, said: e.report.say.en } : e)
+    for (const e of said) push(e.role === 'report' ? { role: 'data', tool: 'report', data: e.report as unknown as Record<string, unknown>, said: e.report.say[lang === 'ml' || said.some((x) => x.role === 'user' && hasMalayalam(x.text)) ? 'ml' : 'en'] } : e)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [said])
   // Another app or tab is in front: never keep the mic on in the background.
@@ -436,7 +439,7 @@ export default function AssistantPage() {
     try {
       const out = await api<{ result?: { note?: string } }>(bizPath(bid, '/agent/confirm'), { method: 'POST', body: { confirm_token: token } })
       patch({ state: 'done' })
-      push({ role: 'bot', text: out?.result?.note ?? 'Done. Saved.' })
+      push({ role: 'bot', text: out?.result?.note ?? w('Done. Saved.') })
       void qc.invalidateQueries()
     } catch (e) {
       // A failed save returns a fresh token, so Try again works; a duplicate also offers Save anyway.
@@ -466,7 +469,7 @@ export default function AssistantPage() {
       level={level}
       heard={caption.heard}
       reply={caption.reply}
-      step={busy ? status : livePhase === 'thinking' && caption.reply ? 'Preparing the voice' : ''}
+      step={busy ? w(status) : livePhase === 'thinking' && caption.reply ? w('Preparing the voice') : ''}
       onMain={() => (recording ? stopRecording() : void runLive())}
       onEnd={endLive}
     />
@@ -494,19 +497,20 @@ export default function AssistantPage() {
   const column = 'mx-auto w-full max-w-3xl px-4'
   return (
     <div data-testid="assistant-page" className="flex min-h-0 w-full flex-1 flex-col">
-      <header className="flex h-12 shrink-0 items-center px-1 tablet:px-3">
+      <header className="flex h-14 shrink-0 items-center gap-1 px-1 tablet:px-3">
         <h1 className="sr-only">Harisree Assistant</h1>
         {bp === 'phone' && <button type="button" onClick={() => (hasHistory() ? nav(-1) : nav('/', { replace: true }))} aria-label="Back" className="grid size-11 place-items-center rounded-full text-text"><ArrowLeft className="size-5" aria-hidden /></button>}
         <span className="flex-1" />
+        <LangSwitch />
         <div className="relative" onKeyDown={(e) => { if (e.key === 'Escape') setMenuOpen(false) }}>
           <button type="button" onClick={() => setMenuOpen((v) => !v)} aria-label="Chat menu" aria-haspopup="menu" aria-expanded={menuOpen} data-testid="assistant-menu" className="grid size-11 place-items-center rounded-full text-text hover:bg-surface2"><MoreVertical className="size-5" aria-hidden /></button>
           {menuOpen && (
             <>
               <button type="button" aria-label="Close menu" tabIndex={-1} onClick={() => setMenuOpen(false)} className="fixed inset-0 z-20 cursor-default" />
               <div role="menu" className="absolute top-12 right-0 z-30 w-52 rounded-2xl border border-border bg-card p-1.5 shadow-lg" onClick={() => setMenuOpen(false)}>
-                <button type="button" role="menuitem" onClick={newChat} data-testid="assistant-new-chat" className={menuItem}><Plus className="size-5" aria-hidden /> New chat</button>
-                <button type="button" role="menuitem" onClick={() => setHistoryOpen(true)} data-testid="assistant-history" className={menuItem}><History className="size-5" aria-hidden /> Earlier chats</button>
-                <button type="button" role="menuitem" onClick={() => useGuide.getState().open('assistant')} data-testid="assistant-guide" className={menuItem}><HelpCircle className="size-5" aria-hidden /> How to use this</button>
+                <button type="button" role="menuitem" onClick={newChat} data-testid="assistant-new-chat" className={menuItem}><Plus className="size-5" aria-hidden /> {w('New chat')}</button>
+                <button type="button" role="menuitem" onClick={() => setHistoryOpen(true)} data-testid="assistant-history" className={menuItem}><History className="size-5" aria-hidden /> {w('Earlier chats')}</button>
+                <button type="button" role="menuitem" onClick={() => useGuide.getState().open('assistant')} data-testid="assistant-guide" className={menuItem}><HelpCircle className="size-5" aria-hidden /> {w('How to use this')}</button>
               </div>
             </>
           )}
@@ -520,7 +524,7 @@ export default function AssistantPage() {
           <div className="my-auto grid gap-6 py-6">
             <div className="grid justify-items-center gap-6">
               <button type="button" onClick={startLive} disabled={busy || live !== null} aria-label="Talk to Harisree" data-testid="assistant-orb" className="rounded-full"><Orb size={bp === 'phone' ? 116 : 128} state={busy ? 'thinking' : 'idle'} /></button>
-              <h2 className="text-center text-2xl font-semibold text-text tablet:text-3xl" data-testid="assistant-greeting">{firstName ? `How can I help, ${firstName}?` : 'How can I help?'}</h2>
+              <h2 className="text-center text-2xl font-semibold text-text tablet:text-3xl" data-testid="assistant-greeting">{!firstName ? w('How can I help?') : lang === 'ml' ? `${firstName}, എന്താണ് വേണ്ടത്?` : `How can I help, ${firstName}?`}</h2>
             </div>
             {hero && <div className="mx-auto w-full max-w-2xl">{repeatForm}{composer}</div>}
             <SuggestedPrompts busy={busy || live !== null} onAsk={(q) => void send(q)} />
@@ -533,15 +537,15 @@ export default function AssistantPage() {
             <BusinessActionCard key={m.id} tool={m.tool} data={m.data} />
           ) : m.role === 'change' ? (
             m.dismissed
-              ? <p key={m.id} className="px-1 text-sm font-semibold text-muted">Cancelled. Nothing was saved.</p>
+              ? <p key={m.id} className="px-1 text-sm font-semibold text-muted">{w('Cancelled. Nothing was saved.')}</p>
               : <ChangeCard key={m.id} bid={bid} initial={m.card} onSaved={(note) => push({ role: 'bot', text: note })} onDismiss={() => setMsgs((x) => x.map((y) => (y.id === m.id ? { ...y, dismissed: true } as Msg : y)))} />
           ) : m.role === 'items' ? (
             m.dismissed
-              ? <p key={m.id} className="px-1 text-sm font-semibold text-muted">Cancelled. Nothing was saved.</p>
+              ? <p key={m.id} className="px-1 text-sm font-semibold text-muted">{w('Cancelled. Nothing was saved.')}</p>
               : <ItemCard key={m.id} bid={bid} initial={m.card} onSaved={(note) => push({ role: 'bot', text: note })} onDismiss={() => setMsgs((x) => x.map((y) => (y.id === m.id ? { ...y, dismissed: true } as Msg : y)))} />
           ) : m.role === 'card' ? (
             m.dismissed ? (
-              <p key={m.id} className="px-1 text-sm font-semibold text-muted">Cancelled. Nothing was saved.</p>
+              <p key={m.id} className="px-1 text-sm font-semibold text-muted">{w('Cancelled. Nothing was saved.')}</p>
             ) : (
               <PurchaseCard
                 key={m.id}
@@ -554,32 +558,34 @@ export default function AssistantPage() {
           ) : m.role === 'confirm' ? (
             <div key={m.id} className="rounded-xl bg-surface2 p-4" data-testid="assistant-confirm">
               <p className="text-base font-semibold text-text">{m.summary}</p>
-              <p className="pb-3 text-sm text-muted">Nothing changes until you confirm.</p>
+              <p className="pb-3 text-sm text-muted">{w('Nothing changes until you confirm.')}</p>
               {m.error && <p role="alert" className="pb-3 text-sm font-semibold text-error" data-testid="assistant-confirm-error">{m.error}</p>}
-              {m.state === 'done' ? <p className="font-semibold text-success">Confirmed</p> : m.state === 'cancelled' ? <p className="font-semibold text-muted">Cancelled. Nothing was changed.</p> : (
+              {m.state === 'done' ? <p className="font-semibold text-success">{w('Confirmed')}</p> : m.state === 'cancelled' ? <p className="font-semibold text-muted">{w('Cancelled. Nothing was changed.')}</p> : (
                 <div className="flex flex-wrap gap-2">
-                  <Button variant="secondary" onClick={() => setMsgs((x) => x.map((y) => (y.id === m.id ? { ...y, state: 'cancelled' } as Msg : y)))} disabled={m.state === 'busy'} className="min-h-12 flex-1">Cancel</Button>
+                  <Button variant="secondary" onClick={() => setMsgs((x) => x.map((y) => (y.id === m.id ? { ...y, state: 'cancelled' } as Msg : y)))} disabled={m.state === 'busy'} className="min-h-12 flex-1">{w('Cancel')}</Button>
                   {m.anyway && (
-                    <Button variant="secondary" onClick={() => void confirm(m.id, m.anyway as string)} disabled={m.state === 'busy'} className="min-h-12 flex-1">Save anyway</Button>
+                    <Button variant="secondary" onClick={() => void confirm(m.id, m.anyway as string)} disabled={m.state === 'busy'} className="min-h-12 flex-1">{w('Save anyway')}</Button>
                   )}
                   <Button onClick={() => void confirm(m.id, m.token)} disabled={m.state === 'busy'} className="min-h-12 flex-1">
-                    {m.state === 'busy' ? 'Saving…' : m.state === 'failed' ? 'Try again' : 'Confirm'}
+                    {w(m.state === 'busy' ? 'Saving…' : m.state === 'failed' ? 'Try again' : 'Confirm')}
                   </Button>
                 </div>
               )}
             </div>
           ) : (
             <div key={m.id} data-from={m.role} className={m.role === 'user' ? 'flex justify-end pt-2' : 'flex items-start justify-start gap-1'}>
-              <p className={`whitespace-pre-wrap break-words text-base ${m.role === 'user' ? 'max-w-[85%] rounded-2xl bg-primary px-4 py-2.5 text-white' : 'max-w-full py-1.5 text-[17px] leading-7 text-text'}`}>{m.text}</p>
+              {m.role === 'user'
+                ? <p className="max-w-[85%] rounded-2xl bg-primary px-4 py-2.5 text-base break-words whitespace-pre-wrap text-white">{m.text}</p>
+                : <div className="min-w-0 flex-1 py-1.5"><Rich text={m.text} /></div>}
               {m.role === 'bot' && (
                 <button type="button" aria-label="Read aloud" disabled={live !== null} onClick={() => void speak(m.text, m.audio ? { b64: m.audio } : undefined)} className="grid size-11 shrink-0 place-items-center rounded-full text-muted hover:bg-surface2 disabled:opacity-40"><Volume2 className="size-5" aria-hidden /></button>
               )}
             </div>
           ),
         )}
-        <VoiceStatus state={voiceState} error={voiceError ?? undefined} onStop={player.stop} onRetry={() => { if (lastBlob.current) void sendVoice(lastBlob.current) }} onDismiss={() => setVoiceError(null)} />
-        {busy && !recording && live === null && <ThinkingBubble step={status} />}
-        {lastData && !busy && !recording && live === null && <FollowUps tool={lastData.tool} onAsk={(q) => void send(q)} />}
+        <VoiceStatus state={voiceState} error={voiceError ? w(voiceError) : undefined} onStop={player.stop} onRetry={() => { if (lastBlob.current) void sendVoice(lastBlob.current) }} onDismiss={() => setVoiceError(null)} />
+        {busy && !recording && live === null && <ThinkingBubble step={w(status || 'Thinking')} />}
+        {lang === 'en' && lastData && !busy && !recording && live === null && <FollowUps tool={lastData.tool} onAsk={(q) => void send(q)} />}
         <div ref={endRef} />
         </div>
       </div>

@@ -1,8 +1,9 @@
 /** The owner's AI keys and models. A saved key is never shown again, only its last four letters. */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { api, bizPath } from '@/api/client'
 import { friendlyApiError } from '@/lib/friendlyApiError'
+import { Fold } from './parts'
 import { Button, Card, confirm, ErrorState, Input, Select, SkeletonList, toast } from '@/ui'
 
 type Company = 'gemini' | 'groq' | 'openrouter'
@@ -31,30 +32,26 @@ export function AiSetup({ bid }: { bid: string }) {
   return (
     <Card className="grid gap-3 p-4" data-testid="ai-keys">
       <h2 className="text-[17px] font-bold">AI keys</h2>
-      <KeyRow bid={bid} k={google} done={(s, saved) => { changed(s); if (saved) test.mutate() }} />
-      {google.set && (
-        <div className="grid gap-2">
-          <Button variant="secondary" loading={test.isPending} onClick={() => test.mutate()} className="justify-self-start">Test all</Button>
-          {test.data && (
+      <KeyRow bid={bid} k={google} done={(s, saved) => { changed(s); if (saved) test.mutate() }}
+        test={<Button loading={test.isPending} onClick={() => test.mutate()}>Test all</Button>} />
+      {test.data && (
             <ul className="grid gap-1.5 text-[15px]" data-testid="ai-test">
               {test.data.map((t) => <li key={t.part}><b className={t.ok ? 'text-success' : 'text-error'}>{PART[t.part]}: {t.ok ? 'works' : 'does not work'}</b>{t.why && <span className="block text-body">{t.why}</span>}</li>)}
             </ul>
-          )}
-        </div>
       )}
-      <details className="border-t border-border pt-3" data-testid="ai-models">
-        <summary className="min-h-11 cursor-pointer text-[15px] font-semibold text-primary">Models</summary>
+      <div className="-mb-4 divide-y divide-border border-t border-border">
+      <Fold title="Models" testid="ai-models">
         <Models key={JSON.stringify(q.data.models.map((m) => m.now))} bid={bid} models={q.data.models} done={changed} />
-      </details>
-      <details className="border-t border-border pt-3" data-testid="ai-spare">
-        <summary className="min-h-11 cursor-pointer text-[15px] font-semibold text-primary">Spare companies</summary>
+      </Fold>
+      <Fold title="Spare companies" testid="ai-spare">
         <div className="grid gap-4 pt-1">{q.data.keys.filter((k) => k.name !== 'gemini').map((k) => <KeyRow key={k.name} bid={bid} k={k} done={changed} />)}</div>
-      </details>
+      </Fold>
+      </div>
     </Card>
   )
 }
 
-function KeyRow({ bid, k, done }: { bid: string; k: Key; done: (s: Setup, saved?: boolean) => void }) {
+function KeyRow({ bid, k, done, test }: { test?: ReactNode; bid: string; k: Key; done: (s: Setup, saved?: boolean) => void }) {
   const c = COMPANY[k.name]
   const [open, setOpen] = useState(!k.set && k.name === 'gemini')
   const [value, setValue] = useState('')
@@ -66,7 +63,7 @@ function KeyRow({ bid, k, done }: { bid: string; k: Key; done: (s: Setup, saved?
   const remove = useMutation({ mutationFn: () => api<Setup>(path, { method: 'DELETE' }), onSuccess: (s) => { toast.success('Key removed'); done(s) }, onError: (e) => toast.error(friendlyApiError(e)) })
   return (
     <div className="grid gap-2" data-testid={`key-${k.name}`}>
-      <p className="text-[15px]"><b className="text-text">{c.name}</b> <span className="text-body">{c.use}</span></p>
+      <p className="text-[15px] leading-6 text-body"><b className="block text-base text-text">{c.name}</b>{c.use}</p>
       <p className={`text-[15px] font-semibold ${k.set ? 'text-success' : 'text-muted'}`}>{k.set === 'here' ? `Set. Ends with ${k.last4}` : k.set ? 'Set on the server PC' : 'Not set'}</p>
       {open ? (
         <form className="grid gap-2" onSubmit={(e) => { e.preventDefault(); if (value.trim()) save.mutate() }}>
@@ -78,7 +75,8 @@ function KeyRow({ bid, k, done }: { bid: string; k: Key; done: (s: Setup, saved?
           </div>
         </form>
       ) : (
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          {k.set && test}
           <Button variant="secondary" onClick={() => setOpen(true)}>{k.set ? 'Change' : 'Add'}</Button>
           {k.set === 'here' && <Button variant="secondary" loading={remove.isPending} onClick={() => void confirm({ title: `Remove the ${c.name} key?`, message: k.name === 'gemini' ? 'The assistant, live talk and photo reading stop, unless the server PC has a key.' : 'The assistant goes on with the other keys.', confirmLabel: 'Remove' }).then((ok) => { if (ok) remove.mutate() })}>Remove</Button>}
         </div>

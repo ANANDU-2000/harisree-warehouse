@@ -2,6 +2,8 @@
 import { Camera, Plus, Repeat2, ShoppingCart, type LucideIcon } from '@/ui/icons'
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
+import { useGuide } from '@/features/guide/guide'
+import { word } from './words'
 
 interface Entry { label: string; hint: string; icon: LucideIcon; action: () => void; testid?: string }
 
@@ -9,6 +11,7 @@ export function AttachmentMenu({ onStart, onRepeat }: { onStart: () => void; onR
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)
   const nav = useNavigate()
+  const lang = useGuide((s) => s.lang)
   useEffect(() => {
     if (!open) return
     const away = (e: PointerEvent) => { if (!root.current?.contains(e.target as Node)) setOpen(false) }
@@ -49,8 +52,8 @@ export function AttachmentMenu({ onStart, onRepeat }: { onStart: () => void; onR
             >
               <e.icon className="size-5 shrink-0 text-text" aria-hidden />
               <span className="min-w-0">
-                <span className="block truncate text-base font-semibold text-text">{e.label}</span>
-                <span className="block truncate text-sm text-muted">{e.hint}</span>
+                <span className="block text-base leading-6 font-semibold text-text">{word(e.label, lang)}</span>
+                <span className="block text-sm leading-5 text-muted">{word(e.hint, lang)}</span>
               </span>
             </button>
           ))}

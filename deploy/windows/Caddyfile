@@ -5,7 +5,7 @@
 }
 :8080 {
 	encode zstd gzip
-	@api path /v1/* /health* /public/* /mcp /oauth/* /.well-known/oauth-*
+	@api path /v1/* /health* /public/* /mcp /oauth/* /.well-known/*
 	handle @api {
 		reverse_proxy 127.0.0.1:8010
 	}

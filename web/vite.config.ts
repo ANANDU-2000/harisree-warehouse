@@ -29,6 +29,8 @@ export default defineConfig({
         background_color: '#F7F9F6',
         display: 'standalone',
         start_url: '/',
+        // A sign-in that ChatGPT or Claude opened must stay in the browser, not jump into the installed app.
+        handle_links: 'not-preferred',
         icons: [{ src: 'logo.webp', sizes: '512x512', type: 'image/webp', purpose: 'any' }],
       },
     }),

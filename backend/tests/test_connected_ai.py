@@ -211,3 +211,27 @@ def test_a_hundred_and_twenty_questions_an_hour(monkeypatch):
     k = H.ai(h, bid)
     out = [client.post("/mcp", headers=k, json={"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "low_stock", "arguments": {}}}).json()["result"]["isError"] for _ in range(2)]
     assert out == [False, True]
+
+
+@pytest.mark.parametrize("back", ["https://chatgpt.com/connector_platform_oauth_redirect", "https://chatgpt.com/connector/oauth/abc_123-X"])
+def test_chatgpt_signs_in_renews_and_asks(back):
+    h, bid = _owner_and_business()
+    cid, keys = H.connect(h, bid, back)
+    new = H.token(grant_type="refresh_token", refresh_token=keys["refresh_token"], client_id=cid, resource=H.RESOURCE).json()
+    r = client.post("/mcp", headers={"Authorization": f"Bearer {new['access_token']}"}, json={"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "low_stock", "arguments": {}}})
+    assert r.json()["result"]["isError"] is False
+    assert client.get(f"/v1/businesses/{bid}/connected-ai", headers=h).json()["tools"][0]["name"] == "ChatGPT"
+
+
+def test_the_owner_is_told_when_the_ai_tool_never_came_for_its_key():
+    h, bid = _owner_and_business()
+    H.switch(h, bid)
+    cid = H.register()
+    code, _ = H.allow(h, bid, cid)
+    look = lambda: client.get(f"/v1/businesses/{bid}/connected-ai", headers=h).json()["unfinished"]
+    assert look() is None  # it may still be on its way
+    late = C._now() - timedelta(minutes=2)
+    run(lambda db: db.execute(update(ConnectedAI).where(ConnectedAI.business_id == uuid.UUID(bid)).values(created_at=late)))
+    assert look()["name"] == "Claude"
+    assert H.swap(cid, code).status_code == 200
+    assert look() is None

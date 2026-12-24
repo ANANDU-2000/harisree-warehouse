@@ -139,7 +139,7 @@ async def refuse(business_id: uuid.UUID, body: AskIn, request: Request, _m: Owne
 
 @owner_router.get("")
 async def overview(business_id: uuid.UUID, request: Request, _m: Owner, db: Db) -> dict[str, Any]:
-    return {"on": await C.is_on(db, business_id), "address": f"{C.base_url(request)}/mcp", "questions_per_hour": C.QUESTIONS_PER_HOUR, "tools": await C.connected(db, business_id)}
+    return {"on": await C.is_on(db, business_id), "address": f"{C.base_url(request)}/mcp", "questions_per_hour": C.QUESTIONS_PER_HOUR, "tools": await C.connected(db, business_id), "unfinished": await C.unfinished(db, business_id)}
 
 
 class SwitchIn(BaseModel):

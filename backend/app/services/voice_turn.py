@@ -257,21 +257,24 @@ async def run_voice_turn(
     mime: str,
     run_agent_for_text: AgentRunner,
     language: str = LANGUAGE,
+    reply: str | None = None,
 ) -> AsyncIterator[dict[str, Any]]:
+    from app.services.agent_loop import words
+
     if not audio or len(audio) > MAX_AUDIO_BYTES:
-        yield {"type": "text", "text": "The recording is empty or too long. Please try again."}
+        yield {"type": "text", "text": words("recording", reply)}
         yield {"type": "done"}
         return
     t0 = time.monotonic()
     try:
         transcript = (await asyncio.wait_for(stt.transcribe(audio, mime, language), STT_TIMEOUT_S * 2) or "").strip()
     except Exception:
-        yield {"type": "text", "text": "I could not understand the recording. Please try again."}
+        yield {"type": "text", "text": words("unclear", reply)}
         yield {"type": "done"}
         return
     stt_ms = round((time.monotonic() - t0) * 1000)
     if not transcript:
-        yield {"type": "text", "text": "I did not hear anything. Please try again."}
+        yield {"type": "text", "text": words("silence", reply)}
         yield {"type": "done"}
         return
     yield {"type": "transcript", "text": transcript}

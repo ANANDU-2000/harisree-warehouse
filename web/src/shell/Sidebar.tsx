@@ -2,7 +2,7 @@ import { clsx } from 'clsx'
 import { LogOut, PanelLeftClose, PanelLeftOpen } from '@/ui/icons'
 import { useCallback, useEffect, useState } from 'react'
 import { NavLink, useLocation } from 'react-router'
-import { OWNER_MAIN, OWNER_MANAGE, STAFF_TABS, type NavItem } from './nav'
+import { OWNER_MAIN, OWNER_MANAGE, STAFF_MORE, STAFF_TABS, type NavItem } from './nav'
 import { isActive } from './parts'
 
 const KEY = 'hx.sidebar'
@@ -72,7 +72,7 @@ export function Sidebar({ variant, expanded, onToggle, onSignOut }: {
   variant: 'owner' | 'staff'; expanded: boolean; onToggle: () => void; onSignOut: () => void
 }) {
   const main = variant === 'owner' ? OWNER_MAIN : STAFF_TABS
-  const manage = variant === 'owner' ? OWNER_MANAGE.filter((i) => i.to !== '/contacts' && i.to !== '/notifications') : []
+  const manage = variant === 'owner' ? OWNER_MANAGE.filter((i) => i.to !== '/contacts' && i.to !== '/notifications') : OWNER_MANAGE.filter((i) => STAFF_MORE.includes(i.to))
   const head = 'px-2.5 pt-3 pb-1 text-[11px] font-semibold tracking-wide text-muted uppercase'
   return (
     <aside className={clsx('sticky top-0 z-30 flex h-dvh shrink-0 flex-col border-r border-white/60 bg-white/80 py-3 backdrop-blur-xl transition-[width] duration-200 motion-reduce:transition-none', expanded ? 'w-52 px-2' : 'w-[60px] px-2')}

@@ -16,7 +16,7 @@ export function isStaffAllowedRoute(loc: string): boolean {
     loc.startsWith('/purchase/edit/') || loc.startsWith('/purchase/detail/')) return true
   // Staff only get the settings hub, the guide, their AI minutes and what the app learned; users, backup, business, credentials stay owner-side.
   if (['/connect/allow', '/settings', '/settings/help', '/settings/ai-usage', '/settings/learning', '/settings/about'].includes(loc)) return true
-  if (loc === '/notifications') return true
+  if (loc === '/notifications' || loc === '/assistant') return true // the server keeps money out of staff answers
   if (loc.startsWith('/barcode/')) return true
   if (
     loc === '/catalog/missing-codes' ||

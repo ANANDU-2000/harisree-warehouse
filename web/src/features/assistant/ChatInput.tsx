@@ -2,11 +2,14 @@
 import { Send } from '@/ui/icons'
 import { useEffect, useRef } from 'react'
 import { Orb } from '@/features/advisor/Orb'
+import { useGuide } from '@/features/guide/guide'
+import { word } from './words'
 import { AttachmentMenu } from './AttachmentMenu'
 
 const MAX_HEIGHT = 140
 
 export function ChatInput(p: { value: string; onChange: (v: string) => void; onSend: () => void; busy: boolean; onStart: () => void; onRepeat: () => void; onLive: () => void }) {
+  const lang = useGuide((s) => s.lang)
   const ta = useRef<HTMLTextAreaElement>(null)
   useEffect(() => {
     const el = ta.current
@@ -29,7 +32,7 @@ export function ChatInput(p: { value: string; onChange: (v: string) => void; onS
         onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); p.onSend() } }}
         rows={1}
         maxLength={1000}
-        placeholder="Ask or tell me anything"
+        placeholder={word('Ask or tell me anything', lang)}
         aria-label="Message"
         style={{ outline: 'none' }} // the rounded line shows the focus colour; the global square outline would sit inside it
         className="block min-h-11 min-w-0 flex-1 resize-none bg-transparent px-1 py-2.5 text-base leading-6 text-text placeholder:text-muted focus:outline-none"

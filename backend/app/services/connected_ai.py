@@ -217,6 +217,15 @@ async def note_question(db: AsyncSession, conn_id: uuid.UUID) -> None:
         await db.commit()
 
 
+async def unfinished(db: AsyncSession, business_id: uuid.UUID) -> dict[str, Any] | None:
+    """Allow was pressed last, but the AI tool never came for its key: its return page did not work."""
+    c = (await db.execute(select(ConnectedAI).where(ConnectedAI.business_id == business_id).order_by(ConnectedAI.created_at.desc()).limit(1))).scalar_one_or_none()
+    if c is None or not timedelta(seconds=30) < _now() - _utc(c.created_at) < timedelta(days=7):
+        return None
+    used = (await db.execute(select(ConnectedAIKey.id).where(ConnectedAIKey.connected_ai_id == c.id, (ConnectedAIKey.kind != "code") | ConnectedAIKey.used_at.is_not(None)).limit(1))).first()
+    return None if used else {"name": c.name, "at": _utc(c.created_at).isoformat()}
+
+
 async def connected(db: AsyncSession, business_id: uuid.UUID) -> list[dict[str, Any]]:
     rows = (await db.execute(select(ConnectedAI).where(ConnectedAI.business_id == business_id, ConnectedAI.id.in_(select(ConnectedAIKey.connected_ai_id).where(ConnectedAIKey.kind == "refresh", ConnectedAIKey.expires_at > _now()))).order_by(ConnectedAI.created_at.desc()))).scalars().all()
     today = business_today()

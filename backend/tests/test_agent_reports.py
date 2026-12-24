@@ -134,3 +134,41 @@ def test_chat_answers_a_report_with_one_ai_call_and_knows_the_screen(monkeypatch
     r = client.post(f"/v1/businesses/{bid}/agent/chat", headers=h, json={"message": "What is low on stock?"})
     assert [json.loads(x)["type"] for x in r.text.splitlines() if x.strip()] == ["tool", "data", "text", "done"]
     assert len(calls) == 1  # answered without the AI
+
+
+# Every Malayalam question the Assistant offers (web/src/features/assistant/SuggestedPrompts.tsx), and more ways to say them
+@pytest.mark.parametrize("text, topic", [
+    ("എന്താണ് കുറവ്?", "low_stock"), ("ഇന്ന് എന്ത് ഓർഡർ ചെയ്യണം?", "low_stock"), ("kuravulla sadhanam", "low_stock"),
+    ("എണ്ണാനുള്ളത് എന്താണ്?", "not_checked"), ("ഞാൻ ഇന്ന് എന്ത് ചെയ്തു?", "staff"), ("സ്റ്റാഫ് ഇന്ന് എന്ത് ചെയ്തു?", "staff"),
+    ("വരാനുള്ള സാധനം ഏതൊക്കെ?", "deliveries"), ("ഈ മാസം എത്ര വാങ്ങി?", "purchases"), ("ഇന്നത്തെ പർച്ചേസ്", "purchases"), ("ee masam ethra vangi", "purchases"),
+    ("വില മാറിയത് കാണിക്കൂ", "prices"), ("ഇന്ന് കട എങ്ങനെയുണ്ട്?", "status"), ("ഇന്ന് വിറ്റത് എത്ര?", "sold"), ("ആകെ സ്റ്റോക്ക്", "stock"), ("പഞ്ചസാര ആരാണ് തരുന്നത്?", "sellers"),
+])
+def test_malayalam_questions_need_no_ai(text, topic):
+    assert quick_plan(text)["args"]["topic"] == topic
+    assert detect_lang(text) == "ml"
+
+
+def test_malayalam_orders_are_left_to_the_ai():
+    for t in ("പുതിയ പർച്ചേസ് 10 ബാഗ് അരി", "അരി സ്റ്റോക്ക് എത്രയുണ്ട്", "സുരാജിൽ നിന്ന് 10 ബാഗ് വാങ്ങി"):
+        assert quick_plan(t) is None, t
+
+
+def test_chosen_malayalam_holds_for_english_questions_and_for_a_missing_key(monkeypatch):
+    from app.config import get_settings
+
+    for name in ("google_ai_api_key", "groq_api_key", "openai_api_key", "openrouter_api_key"):
+        monkeypatch.setattr(get_settings(), name, None)
+    h, bid = _owner_and_business()
+    url = f"/v1/businesses/{bid}/agent/chat"
+    says = lambda **b: [e["text"] for e in map(json.loads, client.post(url, headers=h, json=b).text.splitlines()) if e["type"] == "text"][-1]
+    assert detect_lang(says(message="What is low on stock?", lang="ml")) == "ml"
+    assert detect_lang(says(message="What is low on stock?", lang="en")) == "en"
+    assert detect_lang(says(message="എന്താണ് കുറവ്?", lang="en")) == "ml"
+    assert "Google AI key" in says(message="tell me a story", lang="ml") and "സെറ്റ് ചെയ്തിട്ടില്ല" in says(message="tell me a story", lang="ml")
+
+
+def test_live_talk_is_told_the_chosen_language():
+    from app.services import live_voice as L
+
+    base = dict(name="A", role="staff", items=[], suppliers=[], money=False, screen=None)
+    assert "CHOSE MALAYALAM" in L.instructions(**base, malayalam=True) and "CHOSE MALAYALAM" not in L.instructions(**base)

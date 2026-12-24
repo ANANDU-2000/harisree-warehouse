@@ -175,10 +175,11 @@ def tools_for(can_buy: bool, can_count: bool, money: bool, can_add: bool = False
     return out
 
 
-def instructions(*, name: str, role: str, items: list[str], suppliers: list[str], money: bool, screen: dict[str, Any] | None) -> str:
+def instructions(*, name: str, role: str, items: list[str], suppliers: list[str], money: bool, screen: dict[str, Any] | None, malayalam: bool = False) -> str:
     today = business_today()
     parts = [
         f"You are Harisree, the warm, sharp advisor of a wholesale grocery warehouse in Kerala. You are talking aloud with {name or 'a colleague'} ({role}). Today is {today:%A, %d %B %Y}.",
+        *(["THIS PERSON CHOSE MALAYALAM. Speak Malayalam from your first word and in every reply, also when a sentence was in English. Change to English only when they ask you to speak English."] if malayalam else []),
         "LANGUAGE: reply in the same language as the person's LAST sentence, and change as soon as they change. English sentence: reply in simple Indian English, even though item names are Indian. Malayalam sentence, or Malayalam mixed with English words: reply in Malayalam. "
         "Malayalam must be everyday spoken Kerala Malayalam, the way a friendly shop manager talks, never bookish. "
         "Keep the usual English words (bag, stock, rate, order, bill, supplier) and say item names as they are. Say every number exactly as the tool gives it, word for word; never round, re-count or re-word a figure.",

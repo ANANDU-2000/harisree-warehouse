@@ -56,6 +56,29 @@ test('sign in, Allow, use, disconnect', async ({ page, baseURL }) => {
   await expect(callTool(base, key, 'low_stock', {})).rejects.toThrow('401')
 })
 
+test('ChatGPT window: another Harisree window signing in never takes the question away', async ({ page, context, baseURL }) => {
+  await context.route('https://claude.ai/**', (r) => r.fulfill({ contentType: 'text/html', body: '<h1>Back in Claude</h1>' }))
+  const { client_id, ask } = await register(baseURL!)
+  const login = async (p: Page) => {
+    await p.locator('input[autocomplete="username"], input[type="email"], input[name="email"]').first().fill(s.owner.email)
+    await p.locator('input[type="password"]').first().fill(s.owner.password)
+    await p.keyboard.press('Enter')
+  }
+  // The AI tool's own window opens the question; before the person signs in there, Harisree is opened and signed in elsewhere.
+  await page.goto('about:blank')
+  const [popup] = await Promise.all([context.waitForEvent('page'), page.evaluate((u) => { window.open(u, 'ai', 'width=500,height=700') }, `${baseURL}/connect/allow?${new URLSearchParams(ask)}`)])
+  await expect(popup.locator('input[type="password"]').first()).toBeVisible()
+  const other = await context.newPage()
+  await other.goto('/login')
+  await login(other)
+  await expect(other).toHaveURL(/\/home$/)
+  if (popup.url().includes('/login')) await login(popup)
+  await expect(popup.getByRole('heading', { name: 'Allow Claude to use Harisree?' })).toBeVisible()
+  await popup.getByTestId('allow-yes').click()
+  await popup.waitForURL(`${BACK}?**`)
+  expect((await swap(baseURL!, client_id, new URL(popup.url()).searchParams.get('code')!)).access_token).toBeTruthy()
+})
+
 test('a wrong request is refused; Do not allow goes back', async ({ page, baseURL }) => {
   await page.route('https://claude.ai/**', (r) => r.fulfill({ contentType: 'text/html', body: 'back' }))
   const { ask } = await register(baseURL!)

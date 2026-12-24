@@ -80,7 +80,8 @@ export default function UsersPage() {
         <SearchField label="Search users" value={q} onChange={setQ} placeholder="Name, email or phone" />
         <Button className="h-12 !min-h-12 shrink-0 px-3 tablet:px-4" icon={<Plus className="size-5" />} onClick={() => setAdding(true)}><span className="max-tablet:sr-only">Add user</span></Button>
       </div>
-      <div className="mb-3 chip-row">{['all', 'owner', 'admin', 'manager', 'staff'].map((r) => <Chip key={r} selected={role === r} onClick={() => setRole(r)}>{r === 'all' ? 'All roles' : r[0]!.toUpperCase() + r.slice(1)}</Chip>)}</div>
+      <p className="mb-3 text-[15px] leading-6 text-body">Tap a person to change the role, block, delete, give a new password or see what they did. <Link to="/home/activity" className="font-semibold text-link">Everyone’s activity</Link></p>
+      <div className="mb-3 flex flex-wrap gap-2">{['all', 'owner', 'admin', 'manager', 'staff'].map((r) => <Chip key={r} selected={role === r} onClick={() => setRole(r)}>{r === 'all' ? 'All roles' : r[0]!.toUpperCase() + r.slice(1)}</Chip>)}</div>
       {select && picked.length > 0 && <div className="mb-3 flex flex-wrap gap-2">{(['activate', 'deactivate', 'block', 'delete'] as const).map((a) => <Button key={a} small variant={a === 'delete' ? 'danger' : 'secondary'} loading={bulk.isPending} onClick={() => void doBulk(a)}>{a[0]!.toUpperCase() + a.slice(1)}</Button>)}</div>}
       {users.isLoading ? <SkeletonList rows={6} /> : users.isError ? <ErrorState message="Could not load users" onRetry={() => void users.refetch()} />
         : list.length === 0 ? <EmptyState title={(users.data ?? []).length ? 'No users match filters' : 'No users yet'} message={(users.data ?? []).length ? 'Clear search or role filters to see more users.' : 'Add a warehouse user to get started.'} />

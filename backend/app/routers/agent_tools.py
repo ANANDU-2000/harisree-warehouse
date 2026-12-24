@@ -487,6 +487,7 @@ class ChatIn(BaseModel):
     message: str = Field(min_length=1, max_length=1000)
     history: list[ChatTurn] = Field(default_factory=list, max_length=12)
     screen: ScreenIn | None = None
+    lang: Literal["en", "ml"] | None = None  # the language the person chose; ml = every answer in Malayalam
 
 
 async def _change_card(action: str, ctx: ToolContext, args: dict[str, Any]) -> dict[str, Any]:
@@ -537,7 +538,9 @@ async def _race(prompt: str, first: tuple[str, Any], second: tuple[str, Any]) ->
                 t.cancel()
 
 
-def not_set_up(what: str, m: Membership) -> str:
+def not_set_up(what: str, m: Membership, lang: str | None = None) -> str:
+    if lang == "ml":
+        return ("വോയ്സ്" if what == "Voice" else "ഈ ചോദ്യത്തിന് എ ഐ വേണം. അത്") + " ഇതുവരെ സെറ്റ് ചെയ്തിട്ടില്ല. " + ("Settings തുറന്ന് “AI usage and keys” എന്നതിൽ Google AI key ചേർക്കുക." if m.role == "owner" else "Settings-ൽ AI key ചേർക്കാൻ ഓണറോട് പറയുക.")
     return f"{what} is not set up yet. " + ("Add your Google AI key in Settings, AI usage and keys." if m.role == "owner" else "Ask the owner to add the AI key in Settings.")
 
 
@@ -745,7 +748,7 @@ async def chat(
 
     from fastapi.responses import StreamingResponse
 
-    from app.services.agent_loop import quick_plan, run_agent
+    from app.services.agent_loop import detect_lang, quick_plan, run_agent
 
     _enforce_cap(_CHAT_LIMITER, user)
     ctx = _ctx(business_id, m, db, user)
@@ -754,10 +757,10 @@ async def chat(
     async def events():
         NL = chr(10)
         if planner is None and quick_plan(body.message) is None:
-            yield json.dumps({"type": "text", "text": not_set_up("The assistant", m)}) + NL
+            yield json.dumps({"type": "text", "text": not_set_up("The assistant", m, body.lang or detect_lang(body.message))}) + NL
             yield json.dumps({"type": "done"}) + NL
             return
-        async for ev in run_agent(REGISTRY, ctx, planner, body.message, history=[t.model_dump() for t in body.history], card_builders=_CARD_BUILDERS, answerers=_ANSWERERS, context=body.screen.for_ai() if body.screen else None):
+        async for ev in run_agent(REGISTRY, ctx, planner, body.message, history=[t.model_dump() for t in body.history], card_builders=_CARD_BUILDERS, answerers=_ANSWERERS, context=body.screen.for_ai() if body.screen else None, reply=body.lang):
             yield json.dumps(ev, ensure_ascii=False) + NL
 
     return StreamingResponse(ai_meter.metered(events(), business_id, user.id), media_type="application/x-ndjson", headers=_STREAM_HEADERS)
@@ -802,6 +805,7 @@ async def voice(
     user: Annotated[User, Depends(get_current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
     lang: str = "ml",
+    reply: Literal["en", "ml"] | None = None,
     history: Annotated[str, Form()] = "",
 ):
     """Push-to-talk: recording in, NDJSON out (transcript, tool, text, confirm, audio, done).
@@ -833,14 +837,14 @@ async def voice(
 
     async def events():
         if clients is None or planner is None:
-            yield json.dumps({"type": "text", "text": not_set_up("Voice", m)}) + NL
+            yield json.dumps({"type": "text", "text": not_set_up("Voice", m, reply)}) + NL
             yield json.dumps({"type": "done"}) + NL
             return
 
         def agent_for(text: str):
-            return run_agent(REGISTRY, ctx, planner, text, history=prior, card_builders=_CARD_BUILDERS, answerers=_ANSWERERS)
+            return run_agent(REGISTRY, ctx, planner, text, history=prior, card_builders=_CARD_BUILDERS, answerers=_ANSWERERS, reply=reply)
 
-        async for ev in run_voice_turn(clients[0], clients[1], data, audio.content_type or "audio/wav", agent_for, normalize_language(lang)):
+        async for ev in run_voice_turn(clients[0], clients[1], data, audio.content_type or "audio/wav", agent_for, normalize_language(lang), reply):
             yield json.dumps(ev, ensure_ascii=False) + NL
 
     return StreamingResponse(ai_meter.metered(events(), business_id, user.id), media_type="application/x-ndjson", headers=_STREAM_HEADERS)

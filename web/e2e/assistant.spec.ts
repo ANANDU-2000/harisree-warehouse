@@ -139,7 +139,7 @@ test('composer: Shift+Enter makes a new line, Enter sends, and the box grows', a
   expect(sent).toContain('line one\\nline two\\nline three')
 })
 
-test('the + menu offers the bill scanner, starting and repeating a purchase; the page has no language tabs, search, bell or alerts', async ({ page }) => {
+test('the + menu offers the bill scanner, starting and repeating a purchase; the page has a language switch and no search, bell or alerts', async ({ page }) => {
   await page.addInitScript((t) => localStorage.setItem('hx.refresh', t), s.owner.refresh)
   await page.goto('/assistant')
   await page.getByTestId('attach-button').click()
@@ -149,7 +149,8 @@ test('the + menu offers the bill scanner, starting and repeating a purchase; the
   await page.getByTestId('attach-button').click()
   await page.getByRole('menuitem', { name: /Start a purchase/ }).click()
   await expect(page.getByRole('textbox', { name: 'Message' })).toHaveValue('I bought ')
-  for (const gone of ['Auto', 'English', 'Malayalam']) await expect(page.getByRole('button', { name: gone, exact: true })).toHaveCount(0)
+  await expect(page.getByTestId('lang-switch').first()).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Auto', exact: true })).toHaveCount(0)
   await expect(page.getByTestId('assistant-page').getByRole('link', { name: /Notifications|Search/ })).toHaveCount(0)
   const line = (await page.getByTestId('chat-composer').boundingBox())!
   expect(line.height).toBeLessThanOrEqual(56) // one slim line

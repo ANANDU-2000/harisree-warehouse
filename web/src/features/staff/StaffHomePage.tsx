@@ -2,7 +2,7 @@ import { GuideOffer } from '@/features/guide/GuideHost'
 /** Port of staff_home_page.dart + staff_home_dashboard_widgets.dart (/staff/home). */
 import { StockTotals } from '@/features/stock/StockTotals'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Boxes, ClipboardList, History, LayoutGrid, Layers, LogOut, PackageOpen, QrCode, Receipt, Search, Settings, Tag, Truck, TriangleAlert, Scale, type LucideIcon } from '@/ui/icons'
+import { Boxes, ClipboardList, History, LayoutGrid, Layers, LogOut, PackageOpen, QrCode, Receipt, Search, Settings, Tag, Truck, TriangleAlert, Scale, Sparkles, type LucideIcon } from '@/ui/icons'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { api, bizPath } from '@/api/client'
@@ -108,6 +108,7 @@ export default function StaffHomePage() {
   const refresh = () => void qc.invalidateQueries()
 
   const tools: { label: string; icon: LucideIcon; to: string; badge?: number; hide?: boolean }[] = [
+    { label: 'Assistant', icon: Sparkles, to: '/assistant' },
     { label: 'Search', icon: Search, to: '/staff/search' },
     { label: 'Gallery', icon: LayoutGrid, to: '/staff/items' },
     { label: 'Categories', icon: Layers, to: '/catalog/taxonomy' },

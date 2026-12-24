@@ -166,3 +166,18 @@ def test_planner_prompt_tells_the_model_today_and_how_to_read_the_rate_basis():
     assert "Today is" in p
     assert "rate_basis" in p and "per_kg" in p and "per_bag" in p
     assert "ask only when" in p
+
+
+def test_a_malayalam_question_never_ends_in_english():
+    reg, _ = _setup()
+    q = "അരി ഉണ്ടോ?"
+    # the AI is asked once more; a second English answer is let through rather than looping
+    assert _collect(reg, OWNER, _scripted([{"text": "Yes, 5 bags"}, {"text": "ഉണ്ട്, 5 ബാഗ്"}]), q)[-2]["text"] == "ഉണ്ട്, 5 ബാഗ്"
+    assert _collect(reg, OWNER, _scripted([{"text": "Yes"}, {"text": "Yes, 5 bags"}]), q)[-2]["text"] == "Yes, 5 bags"
+    assert _collect(reg, OWNER, _scripted([{"text": "Yes"}]), "Is there rice?")[-2]["text"] == "Yes"
+
+    async def go():  # after a report, the server's own sentence is used
+        steps = _scripted([{"tool": "stock_of", "args": {"item": "rice"}, "more": True}, {"text": "Today is Thursday"}])
+        return [e async for e in run_agent(reg, OWNER, steps, q, answerers={"stock_of": lambda r, lang: f"{lang}: {r['qty']} ബാഗ്"})]
+
+    assert asyncio.run(go())[-2]["text"] == "ml: 5 ബാഗ്"

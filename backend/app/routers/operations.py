@@ -78,22 +78,17 @@ async def _ensure_default_templates(db: AsyncSession, business_id: uuid.UUID) ->
     )
     if (r.scalar_one() or 0) > 0:
         return
-    for slot, key, label, order in _DEFAULT_TEMPLATES:
-        db.add(
-            StaffChecklistTemplate(
-                business_id=business_id,
-                slot=slot,
-                task_key=key,
-                label=label,
-                sort_order=order,
-            )
-        )
-    # Persist seed even on GET paths (get_db does not auto-commit).
     # Two parallel first requests can both seed: the unique constraint rejects the loser, which is harmless.
+    # Only the inner step is undone: a full rollback would also expire the signed-in user and break the request.
     try:
-        await db.commit()
+        async with db.begin_nested():
+            db.add_all(
+                StaffChecklistTemplate(business_id=business_id, slot=slot, task_key=key, label=label, sort_order=order)
+                for slot, key, label, order in _DEFAULT_TEMPLATES
+            )
     except IntegrityError:
-        await db.rollback()
+        return
+    await db.commit()  # Persist seed even on GET paths (get_db does not auto-commit).
 
 
 async def _templates_for_business(

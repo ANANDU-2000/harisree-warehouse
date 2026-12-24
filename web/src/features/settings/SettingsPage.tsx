@@ -1,15 +1,16 @@
 /** Port of settings_page.dart (/settings owner, /staff/settings staff): category hub. */
 import { useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, ChevronRight, Bell, Package, Receipt, Settings as Cog, Users, HelpCircle, BarChart3, Sparkles } from '@/ui/icons'
+import { ChevronRight, Bell, Package, Receipt, Settings as Cog, Users, HelpCircle, BarChart3, Sparkles } from '@/ui/icons'
 import { useBreakpoint } from '@/ui/useBreakpoint'
 import { useEffect, useState, type ReactNode } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { useNavigate, useSearchParams } from 'react-router'
 import { useIsStaff, useSession } from '@/auth/session'
 import { feedback, isMuted, setMuted, setSoundLevel, setVibrate, soundLevel, vibrateOn, type SoundLevel } from '@/lib/feedback'
 import { setTipsAloud, tipsAloud } from '@/features/advisor/AdvisorHost'
 import { currentPushEndpoint, disablePush, enablePush, pushSupported } from '@/lib/push'
-import { Button, Card, PageHeader, confirm, toast, play, setSoundOn, soundOn } from '@/ui'
-import { CountBadge, useWaiting } from '@/features/connect/waiting'
+import { Button, PageHeader, confirm, toast, play, setSoundOn, soundOn } from '@/ui'
+import { useWaiting } from '@/features/connect/waiting'
+import { Group, NavRow as Nav, SwitchRow, Words } from './parts'
 import { BackBtn } from '@/features/contacts/BackBtn'
 
 const CATS = ['Account', 'AI and guide', 'Business', 'Notifications', 'Workspace', 'Data', 'System', 'Troubleshooting'] as const
@@ -20,13 +21,6 @@ export function settingsCategoriesFor(isStaff: boolean, isOwnerOrAdmin: boolean)
 export const NOTIF_KINDS: [string, string][] = [['low_stock', 'Low stock alerts'], ['delivery', 'Delivery updates'], ['stock_variance', 'Stock variance'], ['staff_alert', 'Staff requests & reorder'], ['opening_stock', 'Opening stock reminders'], ['physical_reminder', 'Evening physical count']]
 const KEY = 'hx.notifKinds'
 const loadKinds = (): string[] => { try { const v = JSON.parse(localStorage.getItem(KEY) ?? 'null'); return Array.isArray(v) ? v : NOTIF_KINDS.map(([k]) => k) } catch { return NOTIF_KINDS.map(([k]) => k) } }
-
-const Nav = ({ to, title, sub, count = 0 }: { to: string; title: string; sub?: string; count?: number }) => (
-  <Link to={to} className="flex min-h-14 items-center gap-3 border-b border-border px-3.5 last:border-0">
-    <span className="min-w-0 flex-1"><span className="block font-semibold">{title}</span>{sub && <span className="block text-body">{sub}</span>}</span>{count > 0 && <CountBadge n={count} />}<ChevronRight className="size-5 text-muted" />
-  </Link>
-)
-const Group = ({ title, children }: { title: string; children: ReactNode }) => <section className="mb-4"><h2 className="mb-1.5 text-sm font-bold tracking-wide text-muted uppercase">{title}</h2><Card className="p-0">{children}</Card></section>
 
 export default function SettingsPage() {
   const { business, profile, signOut } = useSession()
@@ -39,8 +33,10 @@ export default function SettingsPage() {
   const nav = useNavigate()
   const qc = useQueryClient()
   const cats = settingsCategoriesFor(staffRole, isOwnerOrAdmin)
-  const [picked, setCat] = useState<Cat | null>(null)
   const wide = useBreakpoint() !== 'phone'
+  const [part, setPart] = useSearchParams() // the open section is in the address, so the one Back button (and the phone's own) closes it
+  const picked = cats.find((c) => c === part.get('part')) ?? null
+  const setCat = (c: Cat) => setPart({ part: c }, { replace: wide })
   const cat: Cat | null = picked ?? (wide ? 'Account' : null)
   const [kinds, setKinds] = useState<string[]>(loadKinds)
   const [pushOn, setPushOn] = useState(false)
@@ -60,10 +56,9 @@ export default function SettingsPage() {
   switch (cat) {
     case 'Account':
       body = (
-        <Group title="Session">
-          <label className="flex min-h-12 items-center gap-3 border-b border-border px-3.5"><input type="checkbox" className="size-5 shrink-0" data-testid="ui-sound-toggle" defaultChecked={soundOn()} onChange={(e) => { setSoundOn(e.target.checked); if (e.target.checked) play('success') }} /><span className="font-semibold">Sound</span></label>
-          <div className="p-3.5"><div className="font-semibold">Signed in</div><div className="text-body">{business?.name ?? 'No business selected'}{profile?.email ? ` · ${profile.email}` : ''}</div></div>
-          <div className="p-3.5 pt-0"><Button variant="secondary" className="!text-error" onClick={async () => { if (await confirm({ title: 'Sign out?', message: 'You will need to sign in again.', confirmLabel: 'Sign out', danger: true })) { await signOut(); nav('/login') } }}>Sign out</Button></div>
+        <Group title="Account">
+          <SwitchRow title="Button sounds" sub="A soft sound when something is saved" data-testid="ui-sound-toggle" defaultChecked={soundOn()} onChange={(e) => { setSoundOn(e.target.checked); if (e.target.checked) play('success') }} />
+          <div className="flex min-h-16 flex-wrap items-center gap-3 px-4 py-3"><Words title="Signed in" sub={<span className="break-all">{profile?.email ?? business?.name}</span>} /><Button variant="secondary" className="!text-error" onClick={async () => { if (await confirm({ title: 'Sign out?', message: 'You will need to sign in again.', confirmLabel: 'Sign out', danger: true })) { await signOut(); nav('/login') } }}>Sign out</Button></div>
         </Group>)
       break
     case 'AI and guide':
@@ -73,27 +68,27 @@ export default function SettingsPage() {
           {isOwner && <Nav to="/waiting" title="Waiting for you" sub="What Claude or ChatGPT prepared" count={waiting} />}
           <Nav to="/settings/ai-usage" title={isOwner ? 'AI usage and keys' : 'AI usage'} sub={isOwner ? 'Keys, models, cost and limits' : isOwnerOrAdmin ? 'Minutes, cost and limits' : 'My minutes of live talk'} />
           <Nav to="/settings/learning" title="What the app learned" sub="Suppliers, prices, words, and how often it was right" />
-          <Nav to="/settings/help" title="User guide" sub="Every page, to read or to hear" />
-          <Nav to="/settings/about" title="About this software" sub="How it is built, AI cost and value" />
+          <Nav to="/settings/help" title="User guide" sub="Everything on one page, to read or to hear" />
         </Group>)
       break
     case 'Business':
       body = (
         <Group title="Business">
-          <div className="border-b border-border p-3.5"><div className="font-semibold">{business?.name ?? 'No business selected'}</div><div className="text-body">Role: {role}</div></div>
+          <div className="flex min-h-16 items-center px-4 py-3"><Words title={business?.name ?? 'No business selected'} sub={`You are the ${role || 'user'} here`} /></div>
           <Nav to={staffRole ? '/settings/business?readonly=1' : '/settings/business'} title="Purchase order / business profile" sub={staffRole ? 'View GSTIN, address, phone (read-only)' : 'GSTIN, address, phone for purchase order PDFs'} />
-          {canUsers && <Nav to="/settings/users" title="Users & roles" sub="Staff and manager logins for this workspace" />}
+          {canUsers && <Nav to="/settings/users" title="Users & roles" sub="Add, change the role, block, delete, new password" />}
+          {canUsers && <Nav to="/home/activity" title="Everyone’s activity" sub="Who did what, and when" />}
         </Group>)
       break
     case 'Notifications':
       body = (
         <Group title="Notifications">
-          <label className="flex min-h-14 items-center gap-3 border-b border-border px-3.5"><input type="checkbox" className="size-5 shrink-0" checked={optIn} onChange={(e) => { setOptIn(e.target.checked); localStorage.setItem('hx.notifOptIn', e.target.checked ? '1' : '0') }} /><span><span className="block font-semibold">Local notifications</span><span className="block text-body">Alert on this device for the kinds below</span></span></label>
-          {optIn && NOTIF_KINDS.map(([k, l]) => <label key={k} className="flex min-h-12 items-center gap-3 border-b border-border px-3.5 last:border-0"><input type="checkbox" className="size-5 shrink-0" checked={kinds.includes(k)} onChange={() => toggleKind(k)} /><span>{l}</span></label>)}
-          <label className="flex min-h-14 items-center gap-3 border-b border-border px-3.5"><input type="checkbox" className="size-5 shrink-0" data-testid="sound-toggle" defaultChecked={!isMuted()} onChange={(e) => setMuted(!e.target.checked)} /><span><span className="block font-semibold">Sounds</span><span className="block text-body">Beep on scan, save and new alerts</span></span></label>
+          <SwitchRow title="Local notifications" sub="Alert on this device for the kinds below" checked={optIn} onChange={(e) => { setOptIn(e.target.checked); localStorage.setItem('hx.notifOptIn', e.target.checked ? '1' : '0') }} />
+          {optIn && NOTIF_KINDS.map(([k, l]) => <SwitchRow key={k} title={l} checked={kinds.includes(k)} onChange={() => toggleKind(k)} />)}
+          <SwitchRow title="Sounds" sub="Beep on scan, save and new alerts" data-testid="sound-toggle" defaultChecked={!isMuted()} onChange={(e) => setMuted(!e.target.checked)} />
           <SoundExtras />
-          <label className="flex min-h-14 items-center gap-3 border-b border-border px-3.5"><input type="checkbox" className="size-5 shrink-0" data-testid="tips-aloud" defaultChecked={tipsAloud()} onChange={(e) => setTipsAloud(e.target.checked)} /><span><span className="block font-semibold">Speak tips aloud</span><span className="block text-body">Reads one short tip on a page, after your first touch</span></span></label>
-          {pushSupported() && <label className="flex min-h-14 items-center gap-3 border-b border-border px-3.5"><input type="checkbox" className="size-5 shrink-0" data-testid="push-toggle" checked={pushOn} disabled={pushBusy} onChange={(e) => void togglePush(e.target.checked)} /><span><span className="block font-semibold">Phone alerts (push)</span><span className="block text-body">Low stock and delivery alerts even when the app is closed</span></span></label>}
+          <SwitchRow title="Speak tips aloud" sub="Reads one short tip on a page, after your first touch" data-testid="tips-aloud" defaultChecked={tipsAloud()} onChange={(e) => setTipsAloud(e.target.checked)} />
+          {pushSupported() && <SwitchRow title="Phone alerts (push)" sub="Low stock and delivery alerts even when the app is closed" data-testid="push-toggle" checked={pushOn} disabled={pushBusy} onChange={(e) => void togglePush(e.target.checked)} />}
           <Nav to="/notifications" title="Open notifications" />
         </Group>)
       break
@@ -126,7 +121,8 @@ export default function SettingsPage() {
     default:
       body = (
         <Group title="Troubleshooting">
-          <button className="flex min-h-14 w-full items-center px-3.5 text-left" onClick={() => { void qc.invalidateQueries(); toast.info('Refreshing numbers...') }}><span><span className="block font-semibold">Refresh all stats</span><span className="block text-body">Reloads home, reports, contacts KPIs, and purchases from the server.</span></span></button>
+          <button type="button" className="flex min-h-16 w-full items-center px-4 py-3 text-left active:bg-surface2" onClick={() => { void qc.invalidateQueries(); toast.info('Refreshing numbers...') }}><Words title="Refresh all stats" sub="Loads every number again from the server" /></button>
+          <Nav to="/settings/help#fix" title="Something not working?" sub="Short answers in the user guide" />
         </Group>)
   }
   const META: Record<Cat, [typeof Users, string]> = {
@@ -134,14 +130,14 @@ export default function SettingsPage() {
     Workspace: [Package, 'Purchases, stock and contacts'], Data: [BarChart3, 'Reorder levels, codes and backup'], System: [Cog, 'Owner centre and staff tasks'], Troubleshooting: [HelpCircle, 'Refresh and fix numbers'],
   }
   const list = (
-    <div role="tablist" aria-label="Settings sections" aria-orientation="vertical" className="overflow-hidden rounded-xl border border-border bg-card">
+    <div role="tablist" aria-label="Settings sections" aria-orientation="vertical" className="overflow-hidden rounded-2xl border border-border bg-card">
       {cats.map((c) => {
         const [Ico, sub] = META[c]
         return (
           <button key={c} role="tab" type="button" aria-selected={cat === c} data-testid={c === 'AI and guide' ? 'settings-learn' : undefined} onClick={() => setCat(c)}
-            className={`flex min-h-16 w-full items-center gap-3 border-b border-border px-3.5 text-left last:border-0 active:bg-surface2 ${cat === c && wide ? 'bg-surface2' : ''}`}>
+            className={`flex min-h-[72px] w-full items-center gap-3 border-b border-border px-4 py-3 text-left last:border-0 active:bg-surface2 ${cat === c && wide ? 'bg-primary-soft' : ''}`}>
             <span className="grid size-10 shrink-0 place-items-center rounded-full bg-surface2 text-text"><Ico className="size-5" /></span>
-            <span className="min-w-0 flex-1"><span className="block font-semibold text-text">{c}</span><span className="block text-sm leading-5 text-muted">{sub}</span></span>
+            <span className="min-w-0 flex-1"><span className="block text-base leading-6 font-semibold text-text">{c}</span><span className="block text-[15px] leading-5 text-muted">{sub}</span></span>
             <ChevronRight className="size-5 shrink-0 text-muted" />
           </button>
         )
@@ -152,19 +148,19 @@ export default function SettingsPage() {
   const profileCard = (
     <div className="mb-4 flex items-center gap-3">
       <span className="story-ring"><span className="grid size-16 place-items-center rounded-full border-[3px] border-card bg-surface2 text-2xl font-bold text-text">{initial}</span></span>
-      <div className="min-w-0"><p className="truncate text-lg font-bold text-text">{business?.name ?? 'No business selected'}</p><p className="truncate text-sm text-muted">{[role, profile?.email].filter(Boolean).join(' · ')}</p></div>
+      <div className="min-w-0"><p className="truncate text-lg font-bold text-text">{business?.name ?? 'No business selected'}</p><p className="truncate text-[15px] leading-6 text-muted"><b className="font-semibold text-text capitalize">{role}</b>{profile?.email && <span className="block truncate">{profile.email}</span>}</p></div>
     </div>
   )
   const inDetail = !!picked || (wide && !!cat)
   return (
     <div data-testid="settings-page" className="pb-24">
-      <PageHeader title={picked && !wide ? picked : 'Settings'} back={picked && !wide ? <button type="button" aria-label="Back to settings" onClick={() => setCat(null)} className="grid size-11 place-items-center rounded-full active:bg-surface2"><ArrowLeft className="size-6" /></button> : <BackBtn to={`${home}/home`.replace('//', '/')} />} />
+      <PageHeader title={picked && !wide ? picked : 'Settings'} back={picked && !wide ? null : <BackBtn to={`${home}/home`.replace('//', '/')} />} />
       {wide ? (
-        <div className="grid grid-cols-[300px_1fr] items-start gap-6">
+        <div className="mx-auto grid max-w-5xl grid-cols-[300px_minmax(0,1fr)] items-start gap-6 desktop:grid-cols-[340px_minmax(0,1fr)]">
           <div>{profileCard}{list}</div>
           <div>{body}</div>
         </div>
-      ) : inDetail ? body : <>{profileCard}{list}</>}
+      ) : inDetail ? <div className="[&_section:first-child>h2]:hidden">{body}</div> : <>{profileCard}{list}</>}
     </div>
   )
 }
@@ -175,12 +171,12 @@ function SoundExtras() {
   const [lvl, setLvl] = useState<SoundLevel>(soundLevel())
   return (
     <>
-      <label className="flex min-h-14 items-center gap-3 border-b border-border px-3.5"><input type="checkbox" className="size-5 shrink-0" data-testid="vibrate-toggle" checked={vib} onChange={(e) => { setVib(e.target.checked); setVibrate(e.target.checked); if (e.target.checked) feedback('success') }} /><span><span className="block font-semibold">Vibration</span><span className="block text-body">Short buzz on scan, save and alerts (phones)</span></span></label>
-      <div className="flex min-h-14 items-center gap-2 border-b border-border px-3.5" role="group" aria-label="Sound volume">
-        <span className="flex-1 font-semibold whitespace-nowrap">Volume</span>
+      <SwitchRow title="Vibration" sub="Short buzz on scan, save and alerts (phones)" data-testid="vibrate-toggle" checked={vib} onChange={(e) => { setVib(e.target.checked); setVibrate(e.target.checked); if (e.target.checked) feedback('success') }} />
+      <div className="flex min-h-16 flex-wrap items-center gap-2 px-4 py-2.5" role="group" aria-label="Sound volume">
+        <span className="flex-1 text-base font-semibold whitespace-nowrap">Volume</span>
         {(['low', 'medium', 'high'] as const).map((l) => (
           <button key={l} type="button" aria-pressed={lvl === l} onClick={() => { setLvl(l); setSoundLevel(l); feedback('success') }}
-            className={`min-h-11 shrink-0 rounded-full border px-3 text-sm font-semibold capitalize ${lvl === l ? 'border-primary bg-primary-soft text-primary' : 'border-border text-body'}`}>{l}</button>
+            className={`min-h-11 shrink-0 rounded-full border px-3.5 text-[15px] font-semibold capitalize ${lvl === l ? 'border-primary bg-primary-soft text-primary' : 'border-border text-body'}`}>{l}</button>
         ))}
       </div>
     </>

@@ -1,9 +1,7 @@
-/** /settings/about: what this software is, how it is built and learns, what the AI costs and what the software is worth. Open to everyone who signs in. */
+/** The last part of the user guide: what this software is, how it is built and learns, what the AI costs and what the software is worth. Open to everyone who signs in. */
 import type { ReactNode } from 'react'
-import { BackBtn } from '@/features/contacts/BackBtn'
-import { Card, PageHeader } from '@/ui'
 
-const Part = ({ title, children }: { title: string; children: ReactNode }) => <Card className="grid gap-2.5 p-4"><h2 className="text-lg font-bold text-text">{title}</h2>{children}</Card>
+const Part = ({ title, children }: { title: string; children: ReactNode }) => <section className="grid gap-2.5"><h3 className="text-[17px] font-bold text-text">{title}</h3>{children}</section>
 const P = ({ children }: { children: ReactNode }) => <p className="text-base leading-7 text-body">{children}</p>
 const Rows = ({ head, rows }: { head?: [string, string]; rows: [string, ReactNode][] }) => (
   <table className="w-full text-left text-[15px] leading-6">
@@ -12,10 +10,9 @@ const Rows = ({ head, rows }: { head?: [string, string]; rows: [string, ReactNod
   </table>
 )
 
-export default function AboutPage() {
+export function About() {
   return (
-    <div data-testid="about-page" className="mx-auto grid max-w-3xl gap-4 pb-10">
-      <PageHeader title="About this software" back={<BackBtn to="/settings" />} />
+    <div data-testid="about-page" lang="en" className="grid gap-6">
       <Part title="What it does">
         <P>It runs the buying and stock of the Harisree warehouse: purchases, goods received, daily counts, suppliers and brokers, labels, reports, and an assistant you can talk to.</P>
         <P>Stock by bills goes up only when goods are received. Staff count what is on the shelf. The difference is what was sold or is missing.</P>
