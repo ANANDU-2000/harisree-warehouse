@@ -28,7 +28,7 @@ def _kg_item(h, bid, sid, cat, name, price):
 
 
 def _buy(h, bid, sup, item, **line):
-    return client.post(f"/v1/businesses/{bid}/agent/live/purchase", headers=h, json={"draft": {}, "said": {"supplier": sup, "lines": [{"item": item, "qty": 100, "unit": "bag", **line}]}}).json()
+    return client.post(f"/v1/businesses/{bid}/agent/live/purchase", headers=h, json={"draft": {}, "said": {"supplier": sup, "no_extras": True, "lines": [{"item": item, "qty": 100, "unit": "bag", **line}]}}).json()
 
 
 def test_a_saved_price_that_may_be_for_a_bag_is_never_multiplied_or_called_last():
