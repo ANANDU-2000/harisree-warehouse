@@ -353,8 +353,8 @@ def test_prices_do_not_follow_to_another_item_or_unit():
     other = m(item="OIL")
     assert "rate" not in other and "selling_rate" not in other
     kilos = m(unit="kg", qty=250)
-    assert kilos["qty"] == 250 and "rate" not in kilos and "selling_rate" not in kilos
+    assert (kilos["qty"], kilos["rate"], kilos["rate_basis"], kilos["selling_rate_basis"]) == (250, 900, "per_bag", "per_bag")  # still the price of a bag: the form works out the kg price
     per_kg = L.merge_draft({"lines": [{**line, "rate": 18, "rate_basis": "per kg"}]}, {"lines": [{"line": 1, "unit": "kg"}]})["lines"][0]
-    assert per_kg["rate"] == 18 and "selling_rate" not in per_kg
+    assert per_kg["rate"] == 18 and per_kg["selling_rate_basis"] == "per_bag"
     assert "selling_rate" not in m(no_selling_rate=True) and m(no_selling_rate=True)["no_selling_rate"] is True
     assert m(selling_rate=960)["selling_rate"] == 960 and "same_selling_rate" not in m(selling_rate=960, same_selling_rate=True)

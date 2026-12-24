@@ -101,3 +101,34 @@ def test_kept_in_kg_is_said_before_a_price_is_asked_for():
     loose = f"RICE{uuid.uuid4().hex[:5].upper()} 50 KG LOOSE"
     _kg_item(h, bid, sid, cat, loose, 40)
     assert _buy(h, bid, sup, loose)["card"]["lines"][0]["unit_help"]["can_fix"] is False  # loose is right in kg
+
+
+def test_a_price_for_a_bag_is_never_read_as_a_price_for_a_kg():
+    h, bid, sup, sid, cat = _setup()
+    name = f"SUGAR{uuid.uuid4().hex[:5].upper()} 50 KG"
+    iid = _kg_item(h, bid, sid, cat, name, 1857.5)
+    url = f"/v1/businesses/{bid}/agent/live/purchase"
+    # said again in kg, with the price of a bag: 5,000 kg at 38 a kg, not 95 lakh
+    said = {"supplier": sup, "lines": [{"item": name, "qty": 5000, "unit": "kg", "rate": 1900, "rate_basis": "per_bag", "selling_rate": 2000, "selling_rate_basis": "per_bag"}]}
+    c = client.post(url, headers=h, json={"draft": {}, "said": said}).json()["card"]
+    assert (c["lines"][0]["rate"], c["lines"][0]["selling_rate"], c["total"]) == (38, 40, 190000)
+    # bags on the form with their price, then "write it in kg"
+    draft = {"supplier_id": sid, "supplier": sup, "lines": [{"catalog_item_id": iid, "item": name, "qty": 100, "unit": "bag", "rate": 1900, "rate_basis": "per_bag", "no_selling_rate": True}]}
+    c = client.post(url, headers=h, json={"draft": draft, "said": {"lines": [{"line": 1, "qty": 5000, "unit": "kg"}]}}).json()["card"]
+    assert (c["lines"][0]["rate"], c["total"]) == (38, 190000)
+    # no size known: it asks
+    plain = f"KISMIS{uuid.uuid4().hex[:5].upper()}"
+    _kg_item(h, bid, sid, cat, plain, 300)
+    out = _buy(h, bid, sup, plain, unit="kg", rate=1900, rate_basis="per_bag")
+    assert out["card"]["total"] is None and "for one kg" in out["card"]["lines"][0]["issues"][0]["message"]
+
+
+def test_per_bag_or_per_kg_is_not_asked_when_the_known_price_tells():
+    h, bid, sup, sid, cat = _setup()
+    name = f"URAD{uuid.uuid4().hex[:5].upper()} 30 KG"
+    iid = _kg_item(h, bid, sid, cat, name, 100)
+    client.post(f"/v1/businesses/{bid}/learning/units/fix", headers=h, json={"items": [{"id": iid}]})
+    for rate, key, total in ((3200, "per_bag", 320000), (105, "per_kg", 315000)):
+        c = _buy(h, bid, sup, name, rate=rate, no_selling_rate=True)["card"]
+        assert (c["lines"][0]["rate_basis_key"], c["total"]) == (key, total)
+    assert _buy(h, bid, sup, name, rate=700, no_selling_rate=True)["card"]["total"] is None  # near neither: it asks

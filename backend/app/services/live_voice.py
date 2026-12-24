@@ -370,7 +370,8 @@ def merge_draft(draft: dict[str, Any] | None, said: dict[str, Any]) -> dict[str,
 
 
 def _new_unit(cur: dict[str, Any], unit: str) -> None:
-    """Bags became kg, or the other way. A price per kg stays a price per kg; a price per bag means nothing per kg, so it is asked again."""
+    """Bags became kg, or the other way. A price per kg stays a price per kg; a price per bag is kept as "per bag": the form
+    turns it into a price per kg when the bag size is known, and asks again when it is not."""
     old, cur["unit"] = cur.get("unit"), unit
     for price, basis in (("rate", "rate_basis"), ("selling_rate", "selling_rate_basis")):
         per_kg = old == "kg" or "kg" in str(cur.get(basis) or "")
@@ -379,6 +380,8 @@ def _new_unit(cur: dict[str, Any], unit: str) -> None:
             if per_kg and unit in ("bag", "kg"):
                 if unit == "bag":
                     cur[basis] = "per_kg"
+            elif old == "bag" and unit == "kg":
+                cur[basis] = "per_bag"
             else:
                 cur.pop(price)
 

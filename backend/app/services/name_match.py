@@ -262,6 +262,8 @@ def find(query: Any, rows: list[Row], limit: int = 5) -> Found:
             full.append((extra, len(n.numbers - want.numbers), len(r[1]), r[1], r))
         elif s >= 0.5:
             near.append((-round(s, 2), extra, len(r[1]), r[1], r))
+    if not full and not near:  # one letter wrong in a short or odd name
+        near = [(-fuzz.ratio(q, flat(r[1])), 0, len(r[1]), r[1], r) for r in rows if fuzz.ratio(q, flat(r[1])) >= 80]
     full.sort(key=lambda x: x[:4])
     near.sort(key=lambda x: x[:4])
     if len(full) > 1 and full[0][:2] == (0, 0) and full[1][:2] != (0, 0):

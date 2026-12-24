@@ -212,6 +212,31 @@ def _to_learn(what: str, r: dict[str, Any], heard: str | None) -> list[dict[str,
     return [{"what": what, "word": heard, "id": r["id"]}] if heard and r["id"] else []
 
 
+async def _likely_basis(ctx: ToolContext, item_id: str, rate: float, hint: dict[str, Any]) -> str | None:
+    """Per bag or per kg, when only one of them is near the last or saved price. Otherwise None, and it is asked."""
+    size, known = await _bag_kg(ctx, item_id), hint.get("rate")
+    if not size or not known or hint["basis"] == "per_unit":
+        return None
+    a_bag = known * size if hint["basis"] == "per_kg" else known
+    bag, kg = 0.5 <= rate / a_bag <= 2, 0.5 <= rate * size / a_bag <= 2
+    return "per_bag" if bag and not kg else "per_kg" if kg and not bag else None
+
+
+def _bagged(price: float | None, basis: Any) -> bool:
+    return price is not None and "bag" in str(basis or "").lower()
+
+
+def _per_kilo(price: float, size: float | None) -> float | None:
+    return round(price / size, 4) if size else None
+
+
+async def _bag_kg(ctx: ToolContext, item_id: str) -> float | None:
+    from app.services.item_checks import bag_size
+
+    item = await ctx.db.get(CatalogItem, uuid.UUID(item_id))
+    return float(item.default_kg_per_bag or 0) or bag_size(item.name)
+
+
 async def _unit_help(ctx: ToolContext, item_id: str, qty: float) -> dict[str, Any] | None:
     """Bags of an item that is kept in kg: the same amount in kg, and the bag size its name gives."""
     from app.services.item_checks import bag_size, unit_in_doubt
@@ -314,9 +339,20 @@ async def build_card(ctx: ToolContext, draft: dict[str, Any]) -> tuple[dict[str,
         if qty is None or qty <= 0:
             line_issues.append(_issue(i, "qty", "How many?"))
         rate_basis = ln.get("rate_basis")
+        if item["state"] == "ok" and unit == "kg" and (_bagged(rate, rate_basis) or _bagged(sell, sell_basis)):
+            # "1,900 a bag" on a line written in kg is 38 a kg for a 50 kg bag, never 1,900 a kg.
+            size = await _bag_kg(ctx, item["id"])
+            rate, basis = (_per_kilo(rate, size), None) if _bagged(rate, rate_basis) else (rate, basis)
+            sell = _per_kilo(sell, size) if _bagged(sell, sell_basis) else sell
+            rate_basis = sell_basis = None
+            c.update(rate=rate, rate_basis_key=basis, selling_rate=sell, selling_basis_key=None)
+            if not size:
+                line_issues.append(_issue(i, "rate", f"What is the rate of {item['name']} for one kg?"))
         if item["state"] == "ok":
             last, hint, as_unit = await _last_prices(ctx, item["id"], sup["id"], unit or None, basis)
             c["last_rate"], c["hint"] = last if sup["id"] else None, hint
+            if rate and not rate_basis and unit == "bag":
+                rate_basis = c["rate_basis_key"] = await _likely_basis(ctx, item["id"], rate, hint)
             if same_rate:
                 rate, rate_basis = (hint["rate"] if hint["rate_from"] == "bill" else None), hint["basis"]
             if same_sell:
@@ -326,7 +362,7 @@ async def build_card(ctx: ToolContext, draft: dict[str, Any]) -> tuple[dict[str,
             c["unit_help"] = await _unit_help(ctx, item["id"], qty) if unit == "bag" and qty and qty > 0 else None
             if c["unit_help"]:
                 line_issues.append(_issue(i, "qty", f"The app keeps {item['name']} in kg, not in bags."))
-            elif rate is None and (ask_rates or same_rate):
+            elif rate is None and (ask_rates or same_rate) and not any(x["field"] == "rate" for x in line_issues):
                 line_issues.append(_issue(i, "rate", f"{item['name']} was never bought here, so there is no last rate. What is the purchase rate?" if same_rate else f"What is the purchase rate per {as_unit}?"))
         if item["state"] == "ok" and not line_issues:
             payload: dict[str, Any] = {"item": item["id"], "qty": qty, "unit": unit or None, "rate_basis": rate_basis, "selling_rate": sell, "selling_rate_basis": sell_basis}
