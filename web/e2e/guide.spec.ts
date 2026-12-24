@@ -34,8 +34,8 @@ async function walk(page: Page) {
 }
 
 for (const [who, paths] of [
-  ['owner', ['/home', '/stock', '/purchase', '/purchase/new', '/reports', '/contacts', '/barcode/scan', '/settings', 'item', 'receive']],
-  ['staff', ['/staff/home', '/staff/stock', '/staff/search', '/staff/scan', '/staff/deliveries', '/notifications']],
+  ['owner', ['/home', '/stock', '/purchase', '/purchase/new', '/reports', '/contacts', '/barcode/scan', '/settings', '/settings/ai-usage', '/purchase/scan-draft', 'item', 'receive']],
+  ['staff', ['/staff/home', '/staff/stock', '/staff/search', '/staff/scan', '/staff/deliveries', '/notifications', '/purchase/scan-draft']],
 ] as const) {
   test(`${who}: every page has one guide button and its steps point at real parts`, async ({ page }) => {
     test.setTimeout(120_000)

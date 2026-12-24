@@ -125,13 +125,31 @@ export const TOPICS: Topic[] = [
     key: 'assistant', title: { en: 'Assistant', ml: 'അസിസ്റ്റന്റ്' }, match: /^\/assistant$/, go: { owner: '/assistant', staff: '/assistant' }, steps: [
       { at: '[data-testid=chat-composer]', en: 'Type a question here. For example: what is low? Or: who sells sugar?', ml: 'ചോദ്യം ഇവിടെ ടൈപ്പ് ചെയ്യാം. എന്താണ് കുറവ്, പഞ്ചസാര ആരാണ് തരുന്നത്, എന്നൊക്കെ ചോദിക്കാം.' },
       { at: '[data-testid=assistant-live]', en: 'Or tap here and talk, in Malayalam or English. You can stop it any time by speaking.', ml: 'അല്ലെങ്കിൽ ഇവിടെ തൊട്ട് സംസാരിക്കാം. മലയാളമോ ഇംഗ്ലീഷോ ആകാം. ഇടയ്ക്ക് കയറി പറയുകയും ചെയ്യാം.' },
-      { at: '[data-testid=attach-button]', en: 'Take a photo of a bill to turn it into a purchase.', ml: 'ബില്ലിന്റെ ഫോട്ടോ എടുത്താൽ അത് പർച്ചേസ് ആക്കാം.' },
+      { at: '[data-testid=attach-button]', en: 'Take a photo of a bill or a notebook page to turn it into a purchase or new items.', ml: 'ബില്ലിന്റെയോ നോട്ട്ബുക്കിന്റെയോ ഫോട്ടോ എടുത്താൽ അത് പർച്ചേസോ പുതിയ ഐറ്റമോ ആക്കാം.' },
       { en: 'It reads a purchase back to you first. It is saved only when you say yes, and you can undo it for ten seconds.', ml: 'പർച്ചേസ് ആദ്യം വായിച്ചു കേൾപ്പിക്കും. നിങ്ങൾ യെസ് പറഞ്ഞാൽ മാത്രമേ സേവ് ആകൂ. പത്ത് സെക്കൻഡിനുള്ളിൽ അൺഡു ചെയ്യാം.' },
+      { en: 'It knows the page you are on. Ask: what is this? Or: why is this red?', ml: 'നിങ്ങൾ ഏത് പേജിലാണെന്ന് അതിന് അറിയാം. ഇത് എന്താണ്, ഇത് എന്താ ചുവപ്പ്, എന്നൊക്കെ ചോദിക്കാം.' },
+      { en: 'Say: new item, Kolam rice, 25 kilo bag. It asks only what is missing, then reads it back.', ml: 'പുതിയ ഐറ്റം, കോലം അരി, 25 കിലോ ബാഗ്, എന്ന് പറഞ്ഞാൽ മതി. ബാക്കി വേണ്ടത് മാത്രം ചോദിക്കും. എന്നിട്ട് വായിച്ചു കേൾപ്പിക്കും.' },
+      { en: 'If the shop is noisy, press Hold to talk. It hears you only while you press.', ml: 'കടയിൽ ശബ്ദം കൂടുതലാണെങ്കിൽ ഹോൾഡ് ടു ടോക്ക് അമർത്തുക. അമർത്തിപ്പിടിക്കുമ്പോൾ മാത്രമേ കേൾക്കൂ.' },
+    ],
+  },
+  {
+    key: 'photo', title: { en: 'Photo of notebook or bill', ml: 'നോട്ട്ബുക്കിന്റെ ഫോട്ടോ' }, match: /^\/purchase\/scan-draft$/, go: { owner: '/purchase/scan-draft', staff: '/purchase/scan-draft' }, steps: [
+      { at: '[data-testid=scan-take]', en: 'Take up to 4 pages. Hold the phone close, flat and in good light.', ml: 'നാല് പേജ് വരെ എടുക്കാം. ഫോൺ അടുത്ത്, നേരെ, നല്ല വെളിച്ചത്തിൽ പിടിക്കുക.' },
+      { en: 'Malayalam and English writing are both read. New items come first, then the purchase, one for each supplier.', ml: 'മലയാളവും ഇംഗ്ലീഷും വായിക്കും. ആദ്യം പുതിയ ഐറ്റം, പിന്നെ പർച്ചേസ്. ഓരോ സപ്ലയർക്കും വേറെ വേറെ വരും.' },
+      { en: 'A number that is not clear is left empty. Fill it from the page. Nothing is saved until you press Save.', ml: 'വ്യക്തമല്ലാത്ത നമ്പർ ഒഴിച്ചിടും. പേജ് നോക്കി പൂരിപ്പിക്കുക. സേവ് അമർത്തുന്നതു വരെ ഒന്നും സേവ് ആകില്ല.' },
+    ],
+  },
+  {
+    key: 'ai-usage', title: { en: 'AI usage', ml: 'എ ഐ ഉപയോഗം' }, match: /^\/settings\/ai-usage$/, go: { owner: '/settings/ai-usage' }, steps: [
+      { at: '[data-testid=ai-mine]', en: 'This is how long you have talked today, and how much is left.', ml: 'ഇന്ന് എത്ര നേരം സംസാരിച്ചു, എത്ര ബാക്കിയുണ്ട്, എന്ന് ഇവിടെ കാണാം.' },
+      { at: '[data-testid=ai-days]', en: 'The cost of each day: voice, questions and photos. Use the arrows to see another day and who used it.', ml: 'ഓരോ ദിവസത്തെയും ചെലവ്. വോയ്സ്, ചോദ്യം, ഫോട്ടോ, എന്നിങ്ങനെ. അമ്പടയാളം തൊട്ടാൽ വേറെ ദിവസവും ആരാണ് ഉപയോഗിച്ചത് എന്നും കാണാം.' },
+      { at: '[data-testid=ai-limits]', en: 'Set the minutes for each person and the most rupees for a month. At the limit only live talk stops.', ml: 'ഒരാൾക്ക് എത്ര മിനിറ്റ്, മാസം പരമാവധി എത്ര രൂപ, എന്ന് ഇവിടെ വെക്കാം. പരിധി എത്തിയാൽ ലൈവ് സംസാരം മാത്രം നിൽക്കും.' },
     ],
   },
   {
     key: 'alerts', title: { en: 'Alerts', ml: 'അറിയിപ്പുകൾ' }, match: /^\/notifications$/, go: { owner: '/notifications', staff: '/notifications' }, steps: [
-      { at: '[data-testid=notification-row]', en: 'New alerts are on top: low stock, goods received, a count that does not match. Tap one to open it.', ml: 'പുതിയ അറിയിപ്പുകൾ മുകളിൽ കാണാം. സ്റ്റോക്ക് കുറവ്, സാധനം വന്നത്, എണ്ണം ഒക്കാത്തത്. തൊട്ടാൽ തുറക്കും.' },
+      { at: '[data-testid=notification-row]', en: 'New alerts are on top. Each one says who, what, how much and when. Tap one to open it.', ml: 'പുതിയ അറിയിപ്പുകൾ മുകളിൽ കാണാം. ആര്, എന്ത്, എത്ര, എപ്പോൾ, എന്ന് ഓരോന്നിലും ഉണ്ടാകും. തൊട്ടാൽ തുറക്കും.' },
+      { en: 'Serious ones come at once. The rest come together in one summary in the evening.', ml: 'ഗൗരവമുള്ളവ ഉടനെ വരും. ബാക്കിയെല്ലാം വൈകുന്നേരം ഒരുമിച്ച് വരും.' },
       { en: 'To get alerts when the app is closed, turn on phone alerts in Settings, Notifications.', ml: 'ആപ്പ് തുറക്കാതെയും അറിയിപ്പ് കിട്ടാൻ സെറ്റിങ്സിൽ നോട്ടിഫിക്കേഷൻസ് എടുത്ത് ഫോൺ അലർട്ട് ഓൺ ചെയ്യുക.' },
     ],
   },
@@ -153,7 +171,7 @@ export const TOPICS: Topic[] = [
 
 export const topicFor = (path: string) => TOPICS.find((t) => t.match?.test(path))
 export const topicOf = (key: string) => TOPICS.find((t) => t.key === key)
-const ORDER = ['home', 'staff-home', 'stock', 'purchases', 'purchase-new', 'deliveries', 'scan', 'search', 'contacts', 'reports', 'ai-report', 'alerts', 'settings', 'learning', 'assistant']
+const ORDER = ['home', 'staff-home', 'stock', 'purchases', 'purchase-new', 'deliveries', 'scan', 'search', 'contacts', 'reports', 'ai-report', 'alerts', 'settings', 'learning', 'ai-usage', 'photo', 'assistant']
 /** The whole app, page after page, for this person's menu. */
 export const tour = (staff: boolean) => ORDER.map((k) => topicOf(k)!).filter((t) => (staff ? t.go?.staff : t.go?.owner))
 

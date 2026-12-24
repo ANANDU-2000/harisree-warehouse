@@ -10,7 +10,7 @@ import { Button, Card, Chip, EmptyState, ErrorState, formatDateTime, PageHeader,
 
 type Obj = Record<string, unknown>
 const s = (v: unknown) => (v == null ? '' : String(v))
-export const NOTIF_FILTERS = [['all', 'All'], ['critical', 'Critical'], ['warehouse', 'Warehouse'], ['purchases', 'Purchases'], ['staff', 'Staff'], ['system', 'System']] as const
+export const NOTIF_FILTERS = [['all', 'All'], ['critical', 'Critical'], ['warehouse', 'Warehouse'], ['purchase', 'Purchases'], ['staff', 'Staff'], ['system', 'System']] as const
 export function filterNotifications(rows: Obj[], filter: string, q: string): Obj[] {
   const t = q.trim().toLowerCase()
   return rows.filter((n) => {

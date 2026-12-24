@@ -90,7 +90,7 @@ export default function ScanDraftPage() {
               {pages.length > 0 && <Button block onClick={() => { setMessage(''); read.mutate() }} data-testid="scan-read">Read {count}</Button>}
               {pages.length < MAX_PAGES && (
                 <div className="grid grid-cols-2 gap-3">
-                  <Button variant={pages.length ? 'secondary' : 'primary'} onClick={() => cam.current?.click()} icon={<Camera className="size-5" />} className="px-2 whitespace-nowrap">{pages.length ? 'Next page' : 'Camera'}</Button>
+                  <Button variant={pages.length ? 'secondary' : 'primary'} onClick={() => cam.current?.click()} data-testid="scan-take" icon={<Camera className="size-5" />} className="px-2 whitespace-nowrap">{pages.length ? 'Next page' : 'Camera'}</Button>
                   <Button variant="secondary" onClick={() => pick.current?.click()} icon={<ImagePlus className="size-5" />} className="px-2 whitespace-nowrap">Gallery</Button>
                 </div>
               )}

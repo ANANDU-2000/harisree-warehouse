@@ -15,7 +15,7 @@ const MORE: Topic[] = [
     { en: 'A button is missing: some actions need permission. Ask the owner.', ml: 'ഒരു ബട്ടൺ കാണുന്നില്ലെങ്കിൽ അതിന് അനുമതി വേണം. ഓണറോട് ചോദിക്കുക.' },
   ] },
 ]
-const OWNER_ONLY = new Set(['home', 'purchases', 'reports', 'ai-report', 'contacts', 'settings'])
+const OWNER_ONLY = new Set(['home', 'purchases', 'reports', 'ai-report', 'contacts', 'settings', 'ai-usage'])
 const STAFF_ONLY = new Set(['staff-home', 'deliveries'])
 
 export default function HelpPage() {
