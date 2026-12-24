@@ -215,7 +215,9 @@ export function buildWarehouseActivity(
   for (const p of purchases) {
     const id = String(p.id ?? '')
     if (id) { if (seen.has(id)) continue; seen.add(id) }
-    const at = parseAt(p.purchase_date ?? p.created_at)
+    // A bill has only a day. Entered on that same day, its real time puts it in the right place among the other things done.
+    const day = parseAt(p.purchase_date ?? p.created_at), made = parseAt(p.created_at)
+    const at = day && made && day.toDateString() === made.toDateString() ? made : day
     if (!at || !inRange(at)) continue
     const delivered = p.is_delivered === true || String(p.delivery_status ?? '').toLowerCase() === 'stock_committed'
     const by = purchaseCreatedBy(p)
