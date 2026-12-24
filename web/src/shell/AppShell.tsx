@@ -51,7 +51,7 @@ function MoreTiles({ items }: { items: NavItem[] }) {
     </section>))}</>
 }
 
-const FORMS = /^\/(catalog\/(item\/(create|[^/]+\/edit)|quick-add|new-category)|contacts\/supplier\/new|suppliers\/quick-create|brokers\/quick-create|barcode|operations\/|staff\/(receive|deliveries\/)|settings)|\/(edit|receive|verify)$/
+const FORMS = /^\/(catalog\/(item\/(create|[^/]+\/edit)|quick-add|new-category)|contacts\/supplier\/new|suppliers\/quick-create|brokers\/quick-create|barcode|operations\/|purchase\/scan-draft|staff\/(receive|deliveries\/)|settings)|\/(edit|receive|verify)$/
 
 export function AppShell({ variant }: { variant: 'owner' | 'staff' }) {
   useRealtime()

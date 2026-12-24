@@ -22,7 +22,7 @@ from app.routers.agent_tools import REGISTRY, ScreenIn, _ctx, _enforce_cap, _htt
 from app.services import agent_actions as A
 from app.services import live_voice as L
 from app.services.agent_reports import amount, num
-from app.services import ai_limits, buying_memory
+from app.services import ai_limits, ai_meter, buying_memory
 from app.services.business_time import business_today, business_tz
 from app.services.staff_view import should_redact_financials
 from app.services.tool_registry import ToolContext, ToolError, _Pending
@@ -30,6 +30,7 @@ from app.services.tool_registry import ToolContext, ToolError, _Pending
 router = APIRouter(prefix="/v1/businesses/{business_id}/agent", tags=["agent"])
 
 _START_LIMITER = SlidingWindowLimiter(max_requests=60, window_seconds=3600.0)
+_PHOTO_LIMITER = SlidingWindowLimiter(max_requests=40, window_seconds=3600.0)
 ODD_PRICE = 5.0  # this many times more or less than last time needs a tap
 MIN_READ_S = 1.0  # a yes sooner than this after the form was ready cannot be an answer to the read-back
 UNDO_S = 20  # the button shows for 10 seconds; the rest is for a slow connection
@@ -62,6 +63,10 @@ class BeatIn(BaseModel):
 class FormIn(BaseModel):
     draft: dict[str, Any] = Field(default_factory=dict)  # what is on the screen
     said: dict[str, Any] = Field(default_factory=dict)  # what the person just said
+
+
+class PhotoIn(BaseModel):
+    images: list[str] = Field(min_length=1, max_length=4)  # base64 JPEG, PNG or WebP
 
 
 class CountIn(BaseModel):
@@ -340,6 +345,9 @@ async def live_purchase(business_id: uuid.UUID, body: FormIn, m: Member, user: M
     if _no_sell(card):
         return out
     out["tell"]["read_back"] = _read_back(card)
+    paper = (card.get("photo") or {}).get("total")
+    if paper and abs(paper - card["total"]) > 1:
+        out["tell"]["read_back"] = {"en": f"The paper says total {_rs(paper)}, but this adds up to {_rs(card['total'])}. " + out["tell"]["read_back"]["en"], "ml": f"പേപ്പറിൽ ആകെ {num(paper)} രൂപ, ഇവിടെ {num(card['total'])} രൂപ. " + out["tell"]["read_back"]["ml"]}
     out["code"] = await _hold(ctx, "voice:create_purchase", args)
     return out
 
@@ -385,6 +393,37 @@ async def live_items(business_id: uuid.UUID, body: FormIn, m: Member, user: Me, 
     out: dict[str, Any] = {"card": card, "tell": I.tell(card)}
     if rows and "read_back" in out["tell"]:
         out["code"] = await _hold(ctx, "voice:create_items", {"rows": rows})
+    return out
+
+
+@router.post("/photo")
+async def photo(business_id: uuid.UUID, body: PhotoIn, m: Member, user: Me, db: Db):
+    """Read a notebook or bill, up to four pages, into forms to check. Saves nothing, and the photo is not kept."""
+    from app.services import notebook_photo as N
+    from app.services.bill_vision import decode_image
+    from app.services.llm_failover import resolve_provider_keys
+
+    ctx = _ctx(business_id, m, db, user)
+    can_buy, can_add = _may("create_purchase", ctx), _may("create_item", ctx)
+    if not can_buy and not can_add:
+        raise HTTPException(403, "forbidden")
+    pages = [decode_image(x) for x in body.images]
+    if None in pages:
+        raise HTTPException(422, {"code": "not_a_photo", "message": "This file is not a photo that can be read. Use a JPG or PNG."})
+    _enforce_cap(_PHOTO_LIMITER, user)
+    cfg = get_settings()
+    key = (await resolve_provider_keys(cfg, db, business_id)).get("gemini") if cfg.enable_ai and cfg.enable_vision else None
+    if not key:
+        raise HTTPException(422, {"code": "photo_off", "message": "Photo reading is not set up. Ask the owner to add the Google AI key."})
+    items, people = await L._names(db, business_id, True)
+    data, used = await N.read(pages, [cfg.photo_model, cfg.gemini_model], key, N.prompt(business_today(), items, people))
+    if data is None:
+        raise HTTPException(422, {"code": "photo_failed", "message": "The photo could not be read now. Try again in a minute."})
+    await ai_meter.note(business_id, user.id, N.FEATURE, [(used["model"], used["tokens_in"], used["tokens_out"])])
+    bills = N.clean(data)
+    out = await N.forms(ctx, bills, can_buy=can_buy, can_add=can_add)
+    if not out["steps"]:
+        out["message"] = ("All items on this page are already in the list." if out["known"] else "No new items were found on this page.") if bills else "No items could be read. Take the photo closer, flat and in good light."
     return out
 
 

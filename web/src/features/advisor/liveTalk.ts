@@ -7,7 +7,8 @@ import { queryClient } from '@/app/queryClient'
 import { holdSounds } from '@/lib/feedback'
 import { friendlyApiError } from '@/lib/friendlyApiError'
 import { draftOf, type Card, type Draft } from '@/features/assistant/purchaseDraft'
-import { itemDraftOf, type ItemCardData, type ItemDraft } from '@/features/assistant/itemDraft'
+import { itemDraftOf, type ItemCardData, type ItemDraft, type SavedItem } from '@/features/assistant/itemDraft'
+import { readPhotos, withSaved, type PhotoStep } from '@/features/assistant/photo'
 import { createGate, crossings } from './noiseGate'
 import { screenNow, type Screen } from './screenFacts'
 import { malayalamNumber, malayalamNumbers } from './malayalamNumber'
@@ -30,6 +31,9 @@ interface State {
   card: Card | null
   /** new items for the catalog */
   items: ItemCardData | null
+  /** forms from a photo that wait for their turn */
+  queue: PhotoStep[]
+  reading: boolean
   needsTap: string
   count: CountForm | null
   report: Report | null
@@ -44,7 +48,7 @@ interface State {
   /** What was said, for the chat page to keep. */
   log: LogEntry[]
 }
-const IDLE: State = { phase: 'off', open: false, level: 0, heard: '', reply: '', card: null, items: null, needsTap: '', count: null, report: null, saved: null, secondsLeft: null, note: '', hold: false, held: false, offerHold: false, log: [] }
+const IDLE: State = { phase: 'off', open: false, level: 0, heard: '', reply: '', card: null, items: null, queue: [], reading: false, needsTap: '', count: null, report: null, saved: null, secondsLeft: null, note: '', hold: false, held: false, offerHold: false, log: [] }
 export const useTalk = create<State>(() => IDLE)
 const set = useTalk.setState
 const get = useTalk.getState
@@ -91,12 +95,12 @@ async function begin(bid: string, screen: Screen): Promise<'live' | 'fallback' |
   const mine = ++attempt
   const early: ArrayBuffer[] = [] // said while still connecting: sent as soon as the line is open
   const player = createStreamPlayer((on) => { if (now?.player === player) onVoice(now, on) }) // made in the tap, or phones keep it silent
-  set((s) => ({ ...IDLE, log: s.log, card: s.card, needsTap: s.needsTap, count: s.count, hold: holdWanted(), phase: 'starting', open: liveKnown }))
+  set((s) => ({ ...IDLE, log: s.log, card: s.card, items: s.items, queue: s.queue, needsTap: s.needsTap, count: s.count, hold: holdWanted(), phase: 'starting', open: liveKnown }))
   let mic: Awaited<ReturnType<typeof openMicStream>> | undefined
   const fail = (r: 'fallback' | 'no', note = '') => {
     if (mic && 'off' in mic) mic.off()
     player.close()
-    if (mine === attempt) { set({ phase: 'off', open: r === 'no' && !!(get().card || get().count), note }); holdSounds(false) }
+    if (mine === attempt) { set({ phase: 'off', open: r === 'no' && !!(get().card || get().count || get().items), note }); holdSounds(false) }
     return r
   }
   holdSounds(true)
@@ -130,7 +134,7 @@ async function begin(bid: string, screen: Screen): Promise<'live' | 'fallback' |
   liveKnown = true
   try { localStorage.setItem(KNOWN, '1') } catch { /* private mode */ }
   it.active = it.heardAt = Date.now()
-  if (get().card) await refill(it) // a form was waiting: give the voice what is on it, and a fresh code
+  if (get().card || get().items) await refill(it) // a form was waiting: give the voice what is on it, and a fresh code
   it.ready = true
   if (!get().hold) for (const pcm of early.splice(0)) sendAudio(it, pcm)
   if (get().phase === 'starting') set({ phase: 'listening' })
@@ -456,10 +460,11 @@ async function saveBySpokenYes(s: Session): Promise<Record<string, unknown>> {
   }
 }
 
-interface SaveReply { say: { en: string; ml: string }; undo_code?: string }
+interface SaveReply { say: { en: string; ml: string }; undo_code?: string; items?: SavedItem[] }
 function onSaved(r: SaveReply) {
   set({ card: null, items: null, count: null, needsTap: '', saved: { text: r.say.en, undo: r.undo_code, until: Date.now() + 10_000 } })
   void queryClient.invalidateQueries()
+  nextFromPhoto(r.items)
 }
 
 // ------------------------------------------------------------------ the screen's own buttons
@@ -475,9 +480,35 @@ export async function editItems(bid: string, draft: ItemDraft): Promise<void> {
   set({ items: await post<ItemCardData>(bid, 'item-card', { draft }) })
 }
 /** Saved with the button: nothing is left for a spoken yes. */
-export function savedByTap(text: string, undo?: string) {
+/** A photo taken in the talk panel. The forms open one after the other; the voice asks for what is missing and a yes can save them. */
+export async function photoInTalk(bid: string, files: File[]): Promise<void> {
+  photoBid = bid
+  set({ reading: true, open: true, note: '' })
+  try {
+    const r = await readPhotos(bid, files)
+    if (!get().open) return // closed while reading
+    set({ queue: r.steps, ...(r.steps.length ? { card: null, items: null, count: null, saved: null } : { note: r.message ?? '' }) })
+    nextFromPhoto()
+  } finally { set({ reading: false }) }
+}
+let photoBid = ''
+function nextFromPhoto(saved?: SavedItem[]) {
+  const [step, ...rest] = withSaved(get().queue, saved)
+  if (!step) return
+  set({ queue: rest })
+  const undo = get().saved // stays beside the next form
+  const open = step.kind === 'items' ? editItems(photoBid, itemDraftOf(step.card)) : editForm(photoBid, step.draft)
+  void open.then(() => set({ saved: undo, open: true })).catch(() => set(step.kind === 'items' ? { items: step.card } : { card: step.card }))
+}
+export function skipForm() {
+  if (now) { now.code = null; send(now, { realtimeInput: { text: '[The person skipped this form. It is not saved.]' } }) }
+  set({ card: null, items: null, needsTap: '' })
+  nextFromPhoto()
+}
+export function savedByTap(text: string, undo?: string, items?: SavedItem[]) {
   if (now) { now.code = null; send(now, { realtimeInput: { text: '[The person pressed Save on the screen. It is saved.]' } }) }
   set({ card: null, items: null, needsTap: '', saved: { text, undo, until: Date.now() + 10_000 } })
+  nextFromPhoto(items)
 }
 export async function saveCountByTap(bid: string, c: CountForm) {
   if (now) now.code = null

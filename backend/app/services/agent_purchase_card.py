@@ -317,6 +317,8 @@ async def build_card(ctx: ToolContext, draft: dict[str, Any]) -> tuple[dict[str,
                     c["selling_rate"] = row["selling_shown"]
                     c["selling_basis_key"] = {"per kg": "per_kg", "per bag": "per_bag"}[row["selling_basis"]] if bag else "per_unit"
                     c["selling_note"] = _selling_note(row, hint, float(row.get("kg_per_unit") or 0))
+        if ln.get("ref"):  # read from a photo: which line of it, and what could not be read there
+            c["ref"], c["check"] = str(ln["ref"])[:80], [str(f)[:12] for f in (ln.get("check") or [])[:6]]
         c["issues"] = line_issues
         issues.extend(line_issues)
         cards.append(c)
@@ -359,7 +361,10 @@ async def build_card(ctx: ToolContext, draft: dict[str, Any]) -> tuple[dict[str,
         "total": total,
         "issues": issues,
         "ready": not issues and total is not None,
+        "ask_rates": ask_rates,
     }
+    if isinstance(draft.get("photo"), dict):
+        card["photo"] = {"total": _f(draft["photo"].get("total")), "no_date": bool(draft["photo"].get("no_date"))}
     if args is not None:
         args["request_id"] = card["request_id"]
     return card, args

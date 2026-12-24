@@ -143,7 +143,7 @@ test('the + menu offers the bill scanner, starting and repeating a purchase; the
   await page.addInitScript((t) => localStorage.setItem('hx.refresh', t), s.owner.refresh)
   await page.goto('/assistant')
   await page.getByTestId('attach-button').click()
-  await expect(page.getByRole('menuitem', { name: /Scan a bill with the camera/ })).toBeEnabled()
+  await expect(page.getByRole('menuitem', { name: /Photo of notebook or bill/ })).toBeEnabled()
   await page.keyboard.press('Escape')
   await expect(page.getByTestId('attach-menu')).toHaveCount(0)
   await page.getByTestId('attach-button').click()

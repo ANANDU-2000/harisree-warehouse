@@ -5,7 +5,7 @@ import { Sheet } from '@/ui'
 /** shell_screen.dart _openQuickActions — the Dart five actions plus the AI bill scan, same order. */
 const ACTIONS = [
   { label: 'Add purchase', to: '/purchase/new', icon: ReceiptText },
-  { label: 'Scan a bill (AI)', to: '/purchase/scan-draft', icon: Camera },
+  { label: 'Photo of notebook or bill', to: '/purchase/scan-draft', icon: Camera },
   { label: 'Stock adjustment', to: '/stock', icon: SlidersHorizontal },
   { label: 'Scan barcode', to: '/barcode/scan', icon: ScanBarcode },
   { label: 'Add item', to: '/catalog/quick-add', icon: PackagePlus },

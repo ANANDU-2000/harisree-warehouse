@@ -1,5 +1,5 @@
 /** The "+" menu of the message line. */
-import { Camera, ImageUp, Plus, Repeat2, ShoppingCart, type LucideIcon } from '@/ui/icons'
+import { Camera, Plus, Repeat2, ShoppingCart, type LucideIcon } from '@/ui/icons'
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 
@@ -18,10 +18,8 @@ export function AttachmentMenu({ onStart, onRepeat }: { onStart: () => void; onR
     return () => { document.removeEventListener('pointerdown', away); document.removeEventListener('keydown', esc) }
   }, [open])
 
-  // The bill reader (/purchase/scan-draft) is the app's existing bill upload; it reads a photo and opens a purchase draft.
   const entries: Entry[] = [
-    { label: 'Scan a bill with the camera', hint: 'Reads the bill into a purchase draft', icon: Camera, action: () => nav('/purchase/scan-draft') },
-    { label: 'Upload a bill photo', hint: 'JPG or PNG from your phone or computer', icon: ImageUp, action: () => nav('/purchase/scan-draft') },
+    { label: 'Photo of notebook or bill', hint: 'Fills in the purchase and new items', icon: Camera, action: () => nav('/purchase/scan-draft') },
     { label: 'Start a purchase', hint: 'Say or type what you bought', icon: ShoppingCart, action: onStart },
     { label: 'Repeat last purchase', hint: "Copy a supplier's last order", icon: Repeat2, action: onRepeat, testid: 'assistant-repeat-toggle' },
   ]

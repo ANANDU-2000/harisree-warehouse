@@ -58,7 +58,9 @@ async def ocr_image(
     settings: Annotated[Settings, Depends(get_settings)],
     body: OcrRequest,
 ):
-    del _m
+    from app.services.staff_view import should_redact_financials
+
+    hide = should_redact_financials(_m.role)
     paste = (body.paste_text or "").strip()
     raw_text = paste
 
@@ -70,7 +72,7 @@ async def ocr_image(
     if img and settings.enable_ai and settings.enable_vision:
         keys = await resolve_provider_keys(settings, db, business_id)
         bill, vmeta = await read_bill_image(img[0], img[1], settings=settings, keys=keys)
-        lines = [OcrLineOut(**ln) for ln in bill["lines"]]
+        lines = [OcrLineOut(**{**ln, "landing_cost": 0.0} if hide else ln) for ln in bill["lines"]]
         if lines:
             note = f"Read from the photo by AI ({vmeta['provider_used']}). Check every line before saving."
         elif vmeta.get("provider_used") is None and not (keys.get("gemini") or keys.get("openrouter")):

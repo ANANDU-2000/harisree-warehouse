@@ -3,7 +3,6 @@
  * Phone: stepped Party & terms → Items → Review. Tablet/desktop: one scroll page.
  * Totals: POST /trade-purchases/preview-lines (server SSOT).
  */
-import { bestMatch, takeScanHandoff } from './scanDraft'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft } from '@/ui/icons'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -250,22 +249,6 @@ function Wizard({ purchaseId }: { purchaseId: string | null }) {
     if (!plan.lines.length) { toast.error('That item is no longer in the catalog.'); return }
     plan.supplierId = params.get('supplierId') || plan.supplierId
     setNotice(null)
-    // Bill photo hand-off (ScanDraftPage): the scanned qty/unit/rate win over catalog defaults; the supplier is matched by name.
-    const scan = params.get('scan') === '1' ? takeScanHandoff() : null
-    if (scan) {
-      plan.lines = plan.lines.map((l) => {
-        const s = scan.lines.find((x) => x.catalogItemId === l.catalogItemId)
-        if (!s) return l
-        const unit = s.unit || l.unit
-        const rate = s.rate > 0 ? s.rate : l.landingCost
-        const out: LineDraft = { ...l, qty: s.qty, unit, landingCost: rate }
-        // A new rate makes the catalog's per-kg price stale: derive it again from the bag weight, or drop it.
-        if (s.rate > 0) out.landingCostPerKg = unit === 'bag' && (l.kgPerUnit ?? 0) > 0 ? rate / (l.kgPerUnit as number) : null
-        return out
-      })
-      if (!plan.supplierId && scan.supplierName) plan.supplierId = bestMatch(scan.supplierName, suppliers.data.map((x) => ({ id: String(x.id), name: String(x.name ?? '') })))?.id ?? null
-      toast.info('Lines were read from your bill photo. Check each one before saving.')
-    }
     const bro = plan.brokerId ? brokers.data.find((x) => String(x.id) === plan.brokerId) : null
     void (async () => {
       // No supplier given: start with the one who usually sells the first item. It can be changed as before.

@@ -1,14 +1,14 @@
 /** What a live talk shows: the form filling in, a report, or the words. Whole screen on a phone; on wider screens a panel on the right, so the page stays usable. */
 import { clsx } from 'clsx'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { ItemCard } from '@/features/assistant/ItemCard'
 import { PurchaseCard } from '@/features/assistant/PurchaseCard'
 import { ReportBlocks } from '@/features/assistant/ReportBlocks'
 import { friendlyApiError } from '@/lib/friendlyApiError'
 import { Button, formatQty, toast, type Breakpoint } from '@/ui'
-import { Check, ChevronDown, Mic, Square, X } from '@/ui/icons'
-import { closePanel, editForm, editItems, endTalk, hush, press, saveCountByTap, setHold, savedByTap, undoSaved, useTalk, type CountForm, type TalkPhase } from './liveTalk'
+import { Camera, Check, ChevronDown, Mic, Square, X } from '@/ui/icons'
+import { closePanel, editForm, editItems, endTalk, hush, photoInTalk, press, saveCountByTap, setHold, skipForm, savedByTap, undoSaved, useTalk, type CountForm, type TalkPhase } from './liveTalk'
 import { Orb, type OrbState } from './Orb'
 
 export const STATE_WORD: Record<TalkPhase, string> = { off: 'Tap to talk', starting: 'Connecting…', listening: 'Listening', thinking: 'Working…', speaking: 'Speaking' }
@@ -56,6 +56,9 @@ export function LivePanel({ bid, bp, onTalk }: { bid: string; bp: Breakpoint; on
   const nav = useNavigate()
   const s = useTalk()
   const phone = bp === 'phone'
+  const file = useRef<HTMLInputElement>(null)
+  const last = s.queue.length === 0
+  const drop = last ? closePanel : skipForm
   const on = s.phase !== 'off'
   useEffect(() => {
     const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && !(e.target as HTMLElement | null)?.closest?.('dialog')) closePanel() }
@@ -75,13 +78,16 @@ export function LivePanel({ bid, bp, onTalk }: { bid: string; bp: Breakpoint; on
       <header className="flex h-14 shrink-0 items-center gap-1 px-2 pt-[env(safe-area-inset-top)]">
         {phone && on && !form && <button type="button" onClick={() => useTalk.setState({ open: false })} aria-label="Make small, keep talking" className="grid size-11 place-items-center rounded-full text-text"><ChevronDown className="size-6" aria-hidden /></button>}
         <span className="min-w-0 flex-1 px-2 text-[15px] font-semibold text-muted" data-testid="live-left">{mins}</span>
+        <input ref={file} type="file" accept="image/*" multiple hidden data-testid="live-photo" onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ''; if (f.length) void photoInTalk(bid, f).catch((err) => toast.error(friendlyApiError(err))) }} />
+        <button type="button" onClick={() => file.current?.click()} disabled={s.reading} aria-label="Photo of a notebook or bill" className="grid size-11 place-items-center rounded-full text-text disabled:opacity-40"><Camera className="size-6" aria-hidden /></button>
         <button type="button" onClick={() => { closePanel(); void nav('/assistant') }} className="min-h-11 rounded-full px-3 text-[15px] font-semibold text-link">Type instead</button>
         <button type="button" autoFocus onClick={closePanel} aria-label="End live talk" data-testid="live-close" className="grid size-11 place-items-center rounded-full bg-surface2 text-text"><X className="size-5" aria-hidden /></button>
       </header>
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-3 py-2">
+        {s.reading && <p role="status" className="rounded-2xl bg-primary-soft px-4 py-3 text-[17px] font-semibold text-text">Reading the photo…</p>}
         {s.saved && <SavedBox bid={bid} />}
-        {s.card && <PurchaseCard key={s.card.request_id} bid={bid} initial={s.card} onSaved={savedByTap} onDismiss={closePanel} live={{ card: s.card, needsTap: s.needsTap, onEdit: (d) => editForm(bid, d) }} />}
-        {s.items && <ItemCard key={s.items.request_id} bid={bid} initial={s.items} onSaved={savedByTap} onDismiss={closePanel} live={{ card: s.items, needsTap: s.needsTap, onEdit: (d) => editItems(bid, d) }} />}
+        {s.card && <PurchaseCard key={s.card.request_id} bid={bid} initial={s.card} onSaved={savedByTap} onDismiss={drop} cancel={last ? undefined : 'Skip'} live={{ card: s.card, needsTap: s.needsTap, onEdit: (d) => editForm(bid, d) }} />}
+        {s.items && <ItemCard key={s.items.request_id} bid={bid} initial={s.items} onSaved={savedByTap} onDismiss={drop} cancel={last ? undefined : 'Skip'} live={{ card: s.items, needsTap: s.needsTap, onEdit: (d) => editItems(bid, d) }} />}
         {s.count && <CountBox key={s.count.tap_code} bid={bid} c={s.count} />}
         {s.report && !form && <ReportBlocks key={s.report.title + s.report.period} report={s.report} />}
         {!small && <div className="grid gap-4 px-3 pt-[12vh] text-center">

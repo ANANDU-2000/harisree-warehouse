@@ -189,6 +189,7 @@ class Settings(BaseSettings):
     ai_provider: str = "stub"
     groq_model: str = "openai/gpt-oss-120b"
     gemini_model: str = "gemini-3.5-flash-lite"
+    photo_model: str = "gemini-3.6-flash"  # reads notebook and bill photos; gemini_model is used when it cannot be reached
     groq_api_key: str | None = None
     google_ai_api_key: str | None = None
     live_voice_model: str = "gemini-4-live"  # empty = live voice off; the app then records and sends

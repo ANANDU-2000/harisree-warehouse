@@ -12,7 +12,8 @@ export function isOwnerShellTab(loc: string): boolean {
 
 export function isStaffAllowedRoute(loc: string): boolean {
   if (loc.startsWith('/staff')) return true
-  if (loc === '/purchase/new' || loc.startsWith('/purchase/edit/') || loc.startsWith('/purchase/detail/')) return true
+  if (loc === '/purchase/new' || loc === '/purchase/scan-draft' || // staff get only the new items of a photo, never a price
+    loc.startsWith('/purchase/edit/') || loc.startsWith('/purchase/detail/')) return true
   // Staff only get the settings hub, the guide, their AI minutes and what the app learned; users, backup, business, credentials stay owner-side.
   if (['/settings', '/settings/help', '/settings/ai-usage', '/settings/learning', '/settings/about'].includes(loc)) return true
   if (loc === '/notifications') return true

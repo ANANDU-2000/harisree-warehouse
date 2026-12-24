@@ -71,6 +71,11 @@ def _full_name(name: str, unit: str | None, size: float | None, size_unit: str) 
     return name, size
 
 
+def with_size(name: str, unit: str | None, size: float | None) -> str:
+    """The name as it would be saved, to look for it."""
+    return _full_name(_english(name), unit, size, "kg")[0]
+
+
 async def _types(ctx: ToolContext) -> list[tuple[str, str, str, uuid.UUID, uuid.UUID | None]]:
     """(id, subcategory, category, category id, type id). A category without subcategories can be used by itself."""
     rows = (await ctx.db.execute(
@@ -252,7 +257,7 @@ async def build(ctx: ToolContext, draft: dict[str, Any]) -> tuple[dict[str, Any]
         lines.append({
             "name": name, "unit": unit, "size": size, "size_unit": size_unit, "no_size": no_size, "type": t, "same": same, "is_new": bool(x.get("is_new")),
             **({"buy": buy, "sell": sell, "basis": basis, "sell_basis": sell_basis if sell else None, "note": note} if money else {}),
-            "reorder": reorder, "hsn": (str(x.get("hsn") or "").strip()[:32] or None), "tax": tax,
+            "reorder": reorder, "hsn": (str(x.get("hsn") or "").strip()[:32] or None), "tax": tax, "ref": str(x.get("ref") or "")[:80] or None,
         })
         issues += bad
         if not bad:
@@ -261,7 +266,7 @@ async def build(ctx: ToolContext, draft: dict[str, Any]) -> tuple[dict[str, Any]
                 "category_id": str(ty[3]), "type_id": str(ty[4]) if ty[4] else None, "name": name, "default_unit": unit,
                 "default_kg_per_bag": size if unit == "bag" else None, "default_items_per_box": size if unit == "box" else None, "default_weight_per_tin": size if unit == "tin" else None,
                 "default_landing_cost": round(per_buy, 2) if per_buy else None, "default_selling_cost": round(per_sell, 2) if per_sell else None,
-                "hsn_code": lines[-1]["hsn"], "tax_percent": tax, "reorder_level": reorder,
+                "hsn_code": lines[-1]["hsn"], "tax_percent": tax, "reorder_level": reorder, "ref": lines[-1]["ref"],
                 "default_supplier_ids": [sup["id"]] if sup["id"] else [], "default_broker_ids": [bro["id"]] if bro["id"] else [],
             })
     if not raw:
@@ -397,12 +402,12 @@ async def save(ctx: ToolContext, rows: list[dict[str, Any]]) -> list[dict[str, s
                 dup = (await ctx.db.execute(select(CatalogItem.name).where(CatalogItem.business_id == bid, CatalogItem.deleted_at.is_(None), func.lower(CatalogItem.name) == r["name"].lower()).limit(1))).scalar_one_or_none()
                 if dup:
                     raise ToolError("already_exists", f"{dup} was already added. Nothing was saved.")
-                body = CatalogItemCreate(**{k: v for k, v in r.items() if k != "reorder_level" and v is not None})
+                body = CatalogItemCreate(**{k: v for k, v in r.items() if k not in ("reorder_level", "ref") and v is not None})
                 item, _, _ = await _insert_catalog_item(bid, ctx.db, body, created_by=uuid.UUID(ctx.user_id))
                 if r.get("reorder_level") is not None:
                     item.reorder_level = Decimal(str(r["reorder_level"]))
                 await ctx.db.flush()
-                out.append({"id": str(item.id), "name": item.name})
+                out.append({"id": str(item.id), "name": item.name, **({"ref": r["ref"]} if r.get("ref") else {})})
             await ctx.db.commit()
         except HTTPException as e:
             await ctx.db.rollback()

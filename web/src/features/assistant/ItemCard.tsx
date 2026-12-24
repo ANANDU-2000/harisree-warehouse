@@ -7,7 +7,7 @@ import { ApiError, api, bizPath } from '@/api/client'
 import { friendlyApiError } from '@/lib/friendlyApiError'
 import { Button, Chip, Input, Select, formatMoney, formatQty } from '@/ui'
 import { ChevronDown, ChevronUp, Pencil, Plus } from '@/ui/icons'
-import { itemDraftOf, newLine, type Basis, type ItemCardData, type ItemDraft, type NewItem } from './itemDraft'
+import { itemDraftOf, newLine, type Basis, type ItemCardData, type ItemDraft, type NewItem, type SavedItem } from './itemDraft'
 import type { Candidate, Resolved } from './purchaseDraft'
 
 const UNITS = ['bag', 'kg', 'box', 'tin', 'piece']
@@ -25,7 +25,7 @@ function Num({ label, value, onChange, autoFocus }: { label: string; value: numb
 
 export interface LiveItems { card: ItemCardData; needsTap: string; onEdit: (d: ItemDraft) => Promise<void> }
 
-export function ItemCard({ bid, initial, onSaved, onDismiss, live }: { bid: string; initial: ItemCardData; onSaved: (note: string, undo?: string) => void; onDismiss: () => void; live?: LiveItems }) {
+export function ItemCard({ bid, initial, onSaved, onDismiss, live, cancel = 'Cancel' }: { cancel?: string; bid: string; initial: ItemCardData; onSaved: (note: string, undo?: string, items?: SavedItem[]) => void; onDismiss: () => void; live?: LiveItems }) {
   const qc = useQueryClient()
   const [card, setCard] = useState(initial)
   const [state, setState] = useState<'open' | 'checking' | 'saving' | 'saved'>('open')
@@ -71,10 +71,10 @@ export function ItemCard({ bid, initial, onSaved, onDismiss, live }: { bid: stri
     setState('saving')
     setError('')
     try {
-      const out = await api<{ say: { en: string }; undo_code?: string }>(bizPath(bid, '/agent/item-card/save'), { method: 'POST', body: { draft: itemDraftOf(card) } })
+      const out = await api<{ say: { en: string }; undo_code?: string; items?: SavedItem[] }>(bizPath(bid, '/agent/item-card/save'), { method: 'POST', body: { draft: itemDraftOf(card) } })
       setState('saved')
       void qc.invalidateQueries()
-      onSaved(out.say.en, out.undo_code)
+      onSaved(out.say.en, out.undo_code, out.items)
     } catch (e) {
       setState('open')
       const d = e instanceof ApiError && e.detail && typeof e.detail === 'object' ? (e.detail as { card?: ItemCardData }) : null
@@ -178,7 +178,7 @@ export function ItemCard({ bid, initial, onSaved, onDismiss, live }: { bid: stri
       {error && <p role="alert" className="px-2 text-sm font-semibold text-error" data-testid="item-card-error">{error}</p>}
       <div className="flex items-center gap-2 border-t border-border px-2 pt-2.5">
         <p className="min-w-0 flex-1 text-[13px] text-muted" aria-live="polite">{state === 'checking' ? 'Checking…' : ''}</p>
-        <Button variant="secondary" onClick={onDismiss} disabled={busy} className="min-h-12 px-4">Cancel</Button>
+        <Button variant="secondary" onClick={onDismiss} disabled={busy} className="min-h-12 px-4">{cancel}</Button>
         <Button onClick={() => void save()} disabled={busy || state === 'checking' || !card.ready} data-testid="item-card-save" className="min-h-12 px-6">{busy ? 'Saving…' : many ? `Save ${card.lines.length}` : 'Save'}</Button>
       </div>
     </div>

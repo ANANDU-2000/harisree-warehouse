@@ -21,6 +21,9 @@ export interface CardLine {
   no_selling_rate?: boolean
   last_rate: { rate: number | null; unit: string | null; per_kg: number | null; date: string | null } | null
   issues: Issue[]
+  /** read from a photo: which line of it, and what could not be read there */
+  ref?: string
+  check?: string[]
 }
 export interface Issue { line: number | null; field: string; message: string }
 export interface Terms {
@@ -48,6 +51,10 @@ export interface Card {
   total: number | null
   issues: Issue[]
   ready: boolean
+  /** a price nobody gave is asked for, not filled in from last time */
+  ask_rates?: boolean
+  /** read from a photo: the total written there, and whether it had a date */
+  photo?: { total: number | null; no_date: boolean }
 }
 
 /** The screen's state as the draft the server understands. A picked name keeps its id; an unpicked one is sent as the words.
@@ -64,12 +71,14 @@ export function draftOf(c: Card, freshTerms = false) {
       qty: l.qty,
       unit: l.unit,
       rate: l.rate,
-      rate_basis: l.unit === 'bag' ? (l.rate_basis_key === 'per_kg' ? 'per kg' : 'per bag') : undefined,
+      rate_basis: l.unit === 'bag' ? (l.rate_basis_key === 'per_kg' ? 'per kg' : l.rate_basis_key || l.rate == null ? 'per bag' : undefined) : undefined, // not known: the server asks
       selling_rate: l.selling_rate ?? undefined,
       selling_rate_basis: l.selling_basis_key ?? undefined,
       same_rate: l.same_rate || undefined,
       same_selling_rate: l.same_selling_rate || undefined,
       no_selling_rate: l.no_selling_rate || undefined,
+      ref: l.ref,
+      check: l.check,
     })),
     purchase_date: c.purchase_date,
     invoice_number: c.invoice_number ?? undefined,
@@ -78,6 +87,8 @@ export function draftOf(c: Card, freshTerms = false) {
     broker: c.broker && !c.broker.id && c.broker.name ? c.broker.name : undefined,
     terms: freshTerms ? undefined : terms,
     request_id: c.request_id,
+    ask_rates: c.ask_rates || undefined,
+    photo: c.photo,
   }
 }
 

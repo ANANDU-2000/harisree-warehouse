@@ -22,7 +22,10 @@ export interface NewItem {
   reorder: number | null
   hsn: string | null
   tax: number | null
+  /** the line of a photo it came from */
+  ref?: string | null
 }
+export interface SavedItem { id: string; name: string; ref?: string }
 export interface ItemCardData {
   supplier: Resolved
   broker: Resolved

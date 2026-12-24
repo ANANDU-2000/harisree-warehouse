@@ -99,6 +99,29 @@ test('new items by voice: a group fills in, one yes saves all, Undo takes them b
   expect(await saved()).toBe(0)
 })
 
+test('a photo in the talk: the forms open one by one, a spoken yes saves the first and Undo stays', async ({ page }) => {
+  const v = await prepare(page)
+  const tag = Math.random().toString(36).slice(2, 6).toUpperCase()
+  const post = <T,>(path: string, body: unknown) => call<T>(`/v1/businesses/${s.businessId}${path}`, { method: 'POST', token: s.owner.access, body: JSON.stringify(body) })
+  const card = (n: string) => post('/agent/item-card', { said: {}, draft: { lines: [{ name: `${n} ${tag}`, unit: 'bag', size: 25, type: 'General' }] } })
+  const steps = [{ kind: 'items', card: await card('PHOTO ONE') }, { kind: 'items', card: await card('PHOTO TWO') }]
+  await page.route('**/agent/photo', (r) => r.fulfill({ json: { steps, known: [] } }))
+  await page.goto('/home')
+  await talk(page)
+  await page.getByTestId('live-photo').setInputFiles({ name: 'p.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64') })
+  const form = page.getByTestId('item-card')
+  await expect(form).toContainText(`PHOTO ONE ${tag} 25KG`)
+  v.say('New item. Shall I save it?')
+  await page.waitForTimeout(1300)
+  v.hear('yes save')
+  const r = await v.tool('save_now')
+  expect(r.saved, JSON.stringify(r)).toBe(true)
+  await expect(form).toContainText(`PHOTO TWO ${tag} 25KG`)
+  await expect(page.getByTestId('live-undo')).toBeVisible()
+  await form.getByRole('button', { name: 'Cancel' }).click()
+  await expect(page.getByTestId('live-panel')).toHaveCount(0)
+})
+
 test('the form fills while I talk; only a yes after the read-back saves, once, and Undo takes it back', async ({ page }) => {
   const v = await prepare(page)
   const before = await bills()

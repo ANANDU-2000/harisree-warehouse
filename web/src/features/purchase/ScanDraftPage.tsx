@@ -1,133 +1,120 @@
-/** /purchase/scan-draft: bill photo -> AI draft lines -> user matches to catalog and edits -> opens the purchase wizard.
- *  AI never saves a purchase: the wizard review step and its Save button are still the user's. */
-import { useMutation, useQuery } from '@tanstack/react-query'
-import { Camera, ImagePlus, Trash2 } from '@/ui/icons'
-import { useRef, useState } from 'react'
+/** /purchase/scan-draft: photos of a notebook or bill, up to 4 pages. New items are checked first, then one purchase for each supplier.
+ *  Nothing is saved until Save on each form, and the photos are not kept. Staff get only the new items. */
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { api, bizPath } from '@/api/client'
 import { useBusinessId } from '@/auth/session'
+import { ItemCard } from '@/features/assistant/ItemCard'
+import type { SavedItem } from '@/features/assistant/itemDraft'
+import { MAX_PAGES, readPhotos, withSaved, type PhotoStep } from '@/features/assistant/photo'
+import { PurchaseCard } from '@/features/assistant/PurchaseCard'
+import type { Card } from '@/features/assistant/purchaseDraft'
 import { friendlyApiError } from '@/lib/friendlyApiError'
-import { Button, Card, ErrorState, Input, PageHeader, Select, toast } from '@/ui'
-import { bestMatch, saveScanHandoff } from './scanDraft'
-import { listCatalogItems } from './wizardApi'
+import { Button, PageHeader, toast } from '@/ui'
+import { Camera, Check, ImagePlus, X } from '@/ui/icons'
 
-interface OcrOut {
-  items: { item_name: string; qty: number; unit: string; landing_cost: number }[]
-  supplier_name: string | null
-  bill_no: string | null
-  confidence: number
-  note: string
-}
-interface Row { key: number; name: string; catalogId: string; qty: string; unit: string; rate: string }
-
-/** Downscale to <=1600px JPEG: phone photos are 5-10 MB and the API caps images at 8 MB. */
-async function toJpegBase64(file: File): Promise<string> {
-  const bmp = await createImageBitmap(file)
-  const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height))
-  const c = document.createElement('canvas')
-  c.width = Math.round(bmp.width * k)
-  c.height = Math.round(bmp.height * k)
-  c.getContext('2d')!.drawImage(bmp, 0, 0, c.width, c.height)
-  const blob = await new Promise<Blob | null>((r) => c.toBlob(r, 'image/jpeg', 0.85))
-  if (!blob) throw new Error('image')
-  const buf = new Uint8Array(await blob.arrayBuffer())
-  let bin = ''
-  for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000))
-  return btoa(bin)
-}
+interface Page { url: string; file: File }
 
 export default function ScanDraftPage() {
   const bid = useBusinessId()
   const nav = useNavigate()
+  const qc = useQueryClient()
   const cam = useRef<HTMLInputElement>(null)
   const pick = useRef<HTMLInputElement>(null)
-  const [preview, setPreview] = useState('')
-  const [rows, setRows] = useState<Row[] | null>(null)
-  const [meta, setMeta] = useState<{ supplier: string | null; bill: string | null; note: string }>({ supplier: null, bill: null, note: '' })
-  const catalog = useQuery({ queryKey: ['wizard', bid, 'catalog'], queryFn: () => listCatalogItems(bid), enabled: !!bid })
-  const cat = (catalog.data ?? []).map((r) => ({ id: String(r.id), name: String(r.name ?? '') }))
+  const [pages, setPages] = useState<Page[]>([])
+  const [steps, setSteps] = useState<PhotoStep[]>([])
+  const [at, setAt] = useState(0)
+  const [saved, setSaved] = useState<string[]>([])
+  const [message, setMessage] = useState('')
+  const urls = useRef<string[]>([])
+  useEffect(() => { const u = urls.current; return () => u.forEach((x) => URL.revokeObjectURL(x)) }, [])
 
+  const add = (list: FileList | null) => {
+    const files = [...(list ?? [])]
+    if (!files.length) return
+    if (pages.length + files.length > MAX_PAGES) toast.info(`${MAX_PAGES} photos at a time.`)
+    setMessage('')
+    setPages((p) => [...p, ...files.map((file) => { const url = URL.createObjectURL(file); urls.current.push(url); return { url, file } })].slice(0, MAX_PAGES))
+  }
   const read = useMutation({
-    mutationFn: async (file: File) => {
-      const image_base64 = await toJpegBase64(file)
-      return api<OcrOut>(bizPath(bid, '/media/ocr'), { method: 'POST', body: { image_base64, use_ai: true }, timeoutMs: 120_000 })
-    },
-    onSuccess: (out) => {
-      setMeta({ supplier: out.supplier_name, bill: out.bill_no, note: out.note })
-      setRows(out.items.map((l, i) => ({
-        key: i, name: l.item_name, catalogId: bestMatch(l.item_name, cat)?.id ?? '',
-        qty: String(l.qty), unit: l.unit, rate: l.landing_cost ? String(l.landing_cost) : '',
-      })))
-    },
-    onError: (e) => toast.error(friendlyApiError(e)),
+    mutationFn: () => readPhotos(bid, pages.map((p) => p.file)),
+    onSuccess: (r) => { setSteps(r.steps); setAt(0); setSaved([]); setMessage(r.message ?? '') },
+    onError: (e) => setMessage(friendlyApiError(e)),
   })
-
-  const onFile = (f: File | undefined) => {
-    if (!f) return
-    setRows(null)
-    setPreview(URL.createObjectURL(f))
-    read.mutate(f)
-  }
-  const patch = (key: number, p: Partial<Row>) => setRows((r) => r && r.map((x) => (x.key === key ? { ...x, ...p } : x)))
-  const usable = (rows ?? []).filter((r) => r.catalogId && Number(r.qty) > 0)
-  const skipped = (rows?.length ?? 0) - usable.length
-
-  const next = () => {
-    saveScanHandoff({
-      supplierName: meta.supplier, billNo: meta.bill,
-      lines: usable.map((r) => ({ catalogItemId: r.catalogId, qty: Number(r.qty), unit: r.unit, rate: Number(r.rate) || 0 })),
-    })
-    nav('/purchase/new?scan=1&items=' + [...new Set(usable.map((r) => r.catalogId))].join(','))
-  }
+  // A purchase that waited is checked again: items may have been added since the photo was read.
+  const next = useMutation({
+    mutationFn: async (items: SavedItem[] | undefined) => {
+      const all = withSaved(steps, items)
+      const s = all[at + 1]
+      if (s?.kind === 'purchase') all[at + 1] = { ...s, card: await api<Card>(bizPath(bid, '/agent/purchase-card'), { method: 'POST', body: s.draft }) }
+      return [...all]
+    },
+    onSuccess: (all) => { setSteps(all); setAt((n) => n + 1); window.scrollTo({ top: 0 }) },
+    onError: (e) => { toast.error(friendlyApiError(e)); setAt((n) => n + 1) },
+  })
+  const done = (note: string, items?: SavedItem[]) => { setSaved((x) => [...x, note]); void qc.invalidateQueries(); next.mutate(items) }
+  const again = () => { setPages([]); setSteps([]); setSaved([]); setMessage(''); read.reset() }
+  const step = steps[at]
+  const count = `${pages.length} page${pages.length === 1 ? '' : 's'}`
 
   return (
-    <div data-testid="scan-draft-page" className="mx-auto max-w-3xl pb-28">
-      <PageHeader title="Scan a bill" />
-      <input ref={cam} type="file" accept="image/*" capture="environment" hidden onChange={(e) => onFile(e.target.files?.[0])} data-testid="scan-camera" />
-      <input ref={pick} type="file" accept="image/*" hidden onChange={(e) => onFile(e.target.files?.[0])} data-testid="scan-file" />
-      <section className="rounded-2xl border-2 border-dashed border-border bg-card p-4 text-center">
-        {!preview && <><span className="mx-auto mt-3 grid size-16 place-items-center rounded-full bg-primary-soft text-primary"><Camera className="size-8" /></span>
-          <p className="mt-3 text-lg font-bold text-text">Take a photo of the bill</p>
-          <p className="mx-auto mt-1 mb-4 max-w-sm text-sm text-muted">We read the items, you check them, then the purchase form opens filled in. Nothing is saved until you save the purchase.</p></>}
-        <div className="grid grid-cols-2 gap-2">
-          <Button className="px-2 text-[15px] whitespace-nowrap" onClick={() => cam.current?.click()} icon={<Camera className="size-5" />} block loading={read.isPending}>Take photo</Button>
-          <Button className="px-2 text-[15px] whitespace-nowrap" variant="secondary" onClick={() => pick.current?.click()} icon={<ImagePlus className="size-5" />} block disabled={read.isPending}>Choose photo</Button>
-        </div>
-      </section>
-      {!preview && <ul className="mt-4 list-disc space-y-1 pl-6 text-sm text-body"><li>Lay the bill flat in good light</li><li>Fit all four corners in the photo</li><li>One bill per photo</li></ul>}
-      {preview && <img src={preview} alt="Bill" className="mt-4 max-h-56 w-full rounded-lg border border-border object-contain" />}
-      {read.isPending && <p className="pt-4 text-base text-muted" data-testid="scan-reading">Reading the bill…</p>}
-      {catalog.isError && <ErrorState message={friendlyApiError(catalog.error)} onRetry={() => void catalog.refetch()} />}
+    <div data-testid="scan-draft-page" className="mx-auto grid max-w-2xl gap-4 pb-28">
+      <PageHeader title="Photo of notebook or bill" />
+      <input ref={cam} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { add(e.target.files); e.target.value = '' }} data-testid="scan-camera" />
+      <input ref={pick} type="file" accept="image/*" multiple hidden onChange={(e) => { add(e.target.files); e.target.value = '' }} data-testid="scan-file" />
 
-      {rows && (
-        <div className="space-y-3 pt-4" data-testid="scan-lines">
-          <p className="text-sm text-muted">{meta.note}</p>
-          {(meta.supplier || meta.bill) && <p className="text-base text-text">{[meta.supplier, meta.bill && `Bill ${meta.bill}`].filter(Boolean).join(' · ')}</p>}
-          {rows.length === 0 && <p className="text-base text-text">No lines found. Retake the photo closer, flat and well lit.</p>}
-          {rows.map((r) => (
-            <Card key={r.key} className="space-y-3 p-4">
-              <div className="flex items-start gap-2">
-                <p className="min-w-0 flex-1 text-base font-semibold text-text">{r.name}</p>
-                <button type="button" aria-label={`Remove ${r.name}`} onClick={() => setRows((x) => x && x.filter((y) => y.key !== r.key))} className="grid size-12 shrink-0 place-items-center rounded-full hover:bg-surface2"><Trash2 className="size-5 text-muted" /></button>
-              </div>
-              <Select label="Catalog item" value={r.catalogId} onChange={(e) => patch(r.key, { catalogId: e.target.value })} placeholder="Not matched: pick an item"
-                options={cat.map((c) => ({ value: c.id, label: c.name }))} error={r.catalogId ? undefined : 'Pick the catalog item, or this line is skipped'} />
-              <div className="grid grid-cols-2 gap-3">
-                <Input label={`Qty (${r.unit})`} inputMode="decimal" value={r.qty} onChange={(e) => patch(r.key, { qty: e.target.value })} />
-                <Input label="Rate ₹" inputMode="decimal" value={r.rate} onChange={(e) => patch(r.key, { rate: e.target.value })} />
-              </div>
-            </Card>
-          ))}
-        </div>
-      )}
-
-      {rows && rows.length > 0 && (
-        <div className="fixed inset-x-0 bottom-[var(--nav-h,0px)] z-10 border-t border-border bg-card px-4 py-3 md:static md:border-0 md:bg-transparent md:px-0">
-          <Button block disabled={usable.length === 0} onClick={next}>
-            {usable.length ? `Continue with ${usable.length} item${usable.length === 1 ? '' : 's'}` : 'Match at least one item'}
-          </Button>
-          {skipped > 0 && usable.length > 0 && <p className="pt-1 text-center text-sm text-muted">{skipped} unmatched line{skipped === 1 ? '' : 's'} will be skipped</p>}
-        </div>
+      {steps.length === 0 ? (
+        <>
+          {pages.length === 0 ? (
+            <section className="grid justify-items-center gap-3 rounded-2xl border border-border bg-card px-4 py-6 text-center">
+              <span className="grid size-16 place-items-center rounded-full bg-primary-soft text-primary"><Camera className="size-8" aria-hidden /></span>
+              <p className="text-lg font-bold text-text">Take a photo of the page</p>
+              <p className="max-w-sm text-[15px] leading-6 text-body">English or Malayalam. Up to {MAX_PAGES} pages. Lay it flat in good light. You check everything before it is saved.</p>
+            </section>
+          ) : (
+            <ul className="grid grid-cols-2 gap-3 tablet:grid-cols-4" aria-label="Pages">
+              {pages.map((p, i) => (
+                <li key={p.url} className="relative">
+                  <img src={p.url} alt={`Page ${i + 1}`} className="aspect-[3/4] w-full rounded-xl border border-border bg-surface2 object-cover" />
+                  {!read.isPending && <button type="button" aria-label={`Remove page ${i + 1}`} onClick={() => setPages((x) => x.filter((y) => y !== p))} className="absolute top-1.5 right-1.5 grid size-11 place-items-center rounded-full bg-white text-text shadow"><X className="size-5" aria-hidden /></button>}
+                </li>
+              ))}
+            </ul>
+          )}
+          {message && <p role="alert" data-testid="scan-message" className="rounded-xl bg-surface2 px-4 py-3 text-base font-semibold text-text">{message}</p>}
+          {read.isPending ? (
+            <p role="status" data-testid="scan-reading" className="py-3 text-center text-lg font-semibold text-text">Reading {count}…</p>
+          ) : (
+            <div className="grid gap-3">
+              {pages.length > 0 && <Button block onClick={() => { setMessage(''); read.mutate() }} data-testid="scan-read">Read {count}</Button>}
+              {pages.length < MAX_PAGES && (
+                <div className="grid grid-cols-2 gap-3">
+                  <Button variant={pages.length ? 'secondary' : 'primary'} onClick={() => cam.current?.click()} icon={<Camera className="size-5" />} className="px-2 whitespace-nowrap">{pages.length ? 'Next page' : 'Camera'}</Button>
+                  <Button variant="secondary" onClick={() => pick.current?.click()} icon={<ImagePlus className="size-5" />} className="px-2 whitespace-nowrap">Gallery</Button>
+                </div>
+              )}
+              <p className="text-center text-sm text-muted">The photo goes to Google to be read. It is not kept.</p>
+            </div>
+          )}
+        </>
+      ) : (
+        <>
+          {saved.length > 0 && <ul className="grid gap-1" data-testid="scan-saved">{saved.map((t, i) => <li key={i} className="flex items-start gap-2 text-[15px] font-semibold text-success"><Check className="mt-0.5 size-5 shrink-0" aria-hidden />{t}</li>)}</ul>}
+          {!step ? (
+            <section className="grid justify-items-center gap-4 rounded-2xl border border-border bg-card px-4 py-6 text-center" data-testid="scan-done">
+              <p className="text-lg font-bold text-text">{saved.length ? 'All done' : 'Nothing was saved'}</p>
+              <div className="flex flex-wrap justify-center gap-3"><Button variant="secondary" onClick={again}>Another photo</Button><Button onClick={() => nav('/home')}>Home</Button></div>
+            </section>
+          ) : next.isPending ? <p role="status" className="py-6 text-center text-lg font-semibold text-text">Opening the next one…</p> : (
+            <>
+              {steps.length > 1 && <p className="px-1 text-[15px] font-semibold text-body" data-testid="scan-step">{at + 1} of {steps.length}: {step.kind === 'items' ? 'new items first' : 'purchase'}</p>}
+              {step.kind === 'items'
+                ? <ItemCard key={step.card.request_id} bid={bid} initial={step.card} cancel="Skip" onSaved={(t, _undo, items) => done(t, items)} onDismiss={() => next.mutate(undefined)} />
+                : <PurchaseCard key={step.card.request_id} bid={bid} initial={step.card} cancel="Skip" onSaved={(t) => done(t)} onDismiss={() => next.mutate(undefined)} />}
+            </>
+          )}
+        </>
       )}
     </div>
   )
