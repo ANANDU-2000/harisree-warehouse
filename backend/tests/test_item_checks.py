@@ -116,6 +116,12 @@ def test_a_price_for_a_bag_is_never_read_as_a_price_for_a_kg():
     draft = {"supplier_id": sid, "supplier": sup, "lines": [{"catalog_item_id": iid, "item": name, "qty": 100, "unit": "bag", "rate": 1900, "rate_basis": "per_bag", "no_selling_rate": True}]}
     c = client.post(url, headers=h, json={"draft": draft, "said": {"lines": [{"line": 1, "qty": 5000, "unit": "kg"}]}}).json()["card"]
     assert (c["lines"][0]["rate"], c["total"]) == (38, 190000)
+    # the voice repeats the number and wrongly calls it "per kg"
+    c = client.post(url, headers=h, json={"draft": draft, "said": {"lines": [{"line": 1, "qty": 5000, "unit": "kg", "rate": 1900, "rate_basis": "per_kg"}]}}).json()["card"]
+    assert (c["lines"][0]["rate"], c["total"]) == (38, 190000)
+    # a new number said per kg is per kg
+    c = client.post(url, headers=h, json={"draft": draft, "said": {"lines": [{"line": 1, "qty": 5000, "unit": "kg", "rate": 39, "rate_basis": "per_kg"}]}}).json()["card"]
+    assert (c["lines"][0]["rate"], c["total"]) == (39, 195000)
     # no size known: it asks
     plain = f"KISMIS{uuid.uuid4().hex[:5].upper()}"
     _kg_item(h, bid, sid, cat, plain, 300)

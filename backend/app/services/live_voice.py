@@ -347,6 +347,12 @@ def merge_draft(draft: dict[str, Any] | None, said: dict[str, Any]) -> dict[str,
                 for k in ("selling_rate", "selling_rate_basis", "same_rate", "same_selling_rate", "no_selling_rate"):
                     cur.pop(k, None)
         if new.get("unit") and new["unit"] != cur.get("unit"):
+            if cur.get("unit") == "bag" and new["unit"] == "kg":
+                # The voice sends the same number again and calls it "per kg" now that the line is in kg. It was said for a bag.
+                for price, basis in (("rate", "rate_basis"), ("selling_rate", "selling_rate_basis")):
+                    was = str(cur.get(basis) or "").lower()
+                    if new.get(price) and _same_number(new[price], cur.get(price)) and was and "kg" not in was:
+                        new = {**new, basis: "per_bag"}
             _new_unit(cur, str(new["unit"]))
         for price, basis, same in (("rate", "rate_basis", "same_rate"), ("selling_rate", "selling_rate_basis", "same_selling_rate")):
             if new.get(price) not in (None, ""):
@@ -367,6 +373,13 @@ def merge_draft(draft: dict[str, Any] | None, said: dict[str, Any]) -> dict[str,
                 cur[k] = new[k]
     out["lines"] = [x for j, x in enumerate(lines) if j not in gone]
     return out
+
+
+def _same_number(a: Any, b: Any) -> bool:
+    try:
+        return abs(float(a) - float(b)) < 0.005
+    except (TypeError, ValueError):
+        return False
 
 
 def _new_unit(cur: dict[str, Any], unit: str) -> None:
