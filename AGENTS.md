@@ -365,7 +365,7 @@ The assistant is a push-to-talk voice chat. The screen must always show which of
 - **Forms:** short number boxes share a row (bags, kg/bag, buy, sell); a box is as wide as its value needs. Unit colours: `--color-unit-bag/box/tin/kg`, always with the word.
 
 - **Before a push** run what GitHub runs: `npm run typecheck`, `lint`, `test`, `build` in `web/`, and `python -m pytest -q` in `backend/` in one process. Groups or `tsconfig.app.json` alone miss faults.
-- **Public address down:** `gh workflow run ci.yml -f task=tailscale` prints why.
+- **Public address down:** `gh workflow run ci.yml -f task=tailscale` prints why; `-f task=tailscale-connect` connects it with the one-time key in the GitHub secret `TAILSCALE_AUTH_KEY` (the account owner makes it). Never print a login page or key in a log.
 
 ### Outside AI: Claude, ChatGPT (2026-12-24)
 - **It can never save.** A change waits 24 h in `/waiting` (`routers/agent_waiting.py`, `features/connect/`) and only the owner's Save makes it real. Never add an action to `/mcp` that saves.

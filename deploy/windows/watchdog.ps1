@@ -21,4 +21,7 @@ if (-not $ok) {
   if (-not $ok) { Log 'health failed twice - restarting backend and web'; & nssm restart HarisreeBackend | Out-Null; Start-Sleep 10; & nssm restart HarisreeWeb | Out-Null }
 }
 $ts = 'C:\Program Files\Tailscale\tailscale.exe'
-if (Test-Path $ts) { if (-not ((& $ts funnel status 2>&1) -match 'Funnel on')) { Log 'funnel was off - enabling'; & $ts funnel --bg 8080 | Out-Null } }
+$tsState = if (Test-Path $ts) { try { ((& $ts status --json 2>$null | Out-String) | ConvertFrom-Json).BackendState } catch { '' } }
+if ($tsState -eq 'NeedsLogin') { if ((Get-Date).Minute -lt 2) { Log 'Tailscale is logged out - the public address is down. Run the GitHub task tailscale-connect' } }
+elseif ($tsState -eq 'Stopped') { Log 'Tailscale was off - connecting'; & $ts up --unattended --timeout=30s 2>&1 | Out-Null }
+elseif (Test-Path $ts) { if (-not ((& $ts funnel status 2>&1) -match 'Funnel on')) { Log 'funnel was off - enabling'; & $ts funnel --bg 8080 | Out-Null } }

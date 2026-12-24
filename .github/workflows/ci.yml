@@ -8,10 +8,11 @@ on:
         description: 'setup = server housekeeping; import-dry / import-apply = client master data'
         type: choice
         default: setup
-        options: [setup, tailscale, import-dry, import-apply]
+        options: [setup, tailscale, tailscale-connect, import-dry, import-apply]
 
 jobs:
   web:
+    if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: web } }
     steps:
@@ -25,6 +26,7 @@ jobs:
       - run: npm run build
 
   backend:
+    if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: backend } }
     steps:
@@ -51,13 +53,15 @@ jobs:
       - shell: powershell
         run: powershell -NoProfile -ExecutionPolicy Bypass -File C:\Warehouse\deploy\windows\finish-setup.ps1
 
-  # Manual only: why is the public address down. Changes nothing.
+  # Manual only: tailscale = why is the public address down (changes nothing); tailscale-connect = connect the server again.
   server-tailscale:
-    if: github.event_name == 'workflow_dispatch' && inputs.task == 'tailscale'
+    if: github.event_name == 'workflow_dispatch' && startsWith(inputs.task, 'tailscale')
     runs-on: [self-hosted, windows, harisree]
     steps:
       - shell: powershell
-        run: powershell -NoProfile -ExecutionPolicy Bypass -File C:\Warehouse\deploy\windows\tailscale-state.ps1
+        env:
+          TS_KEY: ${{ inputs.task == 'tailscale-connect' && secrets.TAILSCALE_AUTH_KEY || '' }}
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File C:\Warehouse\deploy\windows\${{ inputs.task == 'tailscale-connect' && 'tailscale-connect' || 'tailscale-state' }}.ps1
 
   # Manual only: import the client's Tally exports (files come from the temporary `import-data` branch). import-dry writes nothing.
   server-import:
