@@ -31,6 +31,7 @@ from app.schemas.trade_purchases import (
     TradePurchaseDispatchIn,
     TradePurchaseArriveIn,
     TradePurchaseDeliveryPipelineOut,
+    TradePurchasePaymentAdd,
     TradePurchasePaymentPatch,
     ReceiveCheckOut,
     TradePurchaseReceiveIn,
@@ -559,6 +560,31 @@ async def patch_trade_purchase_payment(
     return out
 
 
+@router.post("/{purchase_id}/payments", response_model=TradePurchaseOut)
+async def add_trade_purchase_payment(
+    business_id: uuid.UUID,
+    purchase_id: uuid.UUID,
+    body: TradePurchasePaymentAdd,
+    user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _m: Annotated[Membership, Depends(require_permission("purchase_edit"))],
+):
+    """One more payment: added to what was paid before, never more than the balance."""
+    del user
+    try:
+        out = await tps.add_trade_purchase_payment(db, business_id, purchase_id, body.amount, body.paid_before, body.paid_at)
+    except tps.TradePurchaseStateConflictError as e:
+        await db.rollback()
+        raise HTTPException(status.HTTP_409_CONFLICT, detail={"code": "PAYMENT_CHANGED", "message": str(e)}) from e
+    except ValueError as e:
+        await db.rollback()
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=str(e)) from e
+    if not out:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Purchase not found")
+    _publish_purchase_changed(business_id, out)
+    return out
+
+
 @router.get("/delivery-pipeline", response_model=TradePurchaseDeliveryPipelineOut)
 async def get_trade_purchase_delivery_pipeline(
     business_id: uuid.UUID,
@@ -782,9 +808,10 @@ async def cancel_trade_purchase(
     user: Annotated[User, Depends(get_current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
     _m: Annotated[Membership, Depends(require_permission("purchase_edit"))],
+    reason: Annotated[str | None, Query(max_length=200)] = None,
 ):
     try:
-        out = await tps.cancel_trade_purchase(db, business_id, purchase_id)
+        out = await tps.cancel_trade_purchase(db, business_id, purchase_id, reason)
     except ValueError as e:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=str(e)) from e
     if not out:

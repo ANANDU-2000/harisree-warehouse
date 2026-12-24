@@ -9,6 +9,7 @@ import hashlib
 import secrets
 import time
 import uuid
+from functools import partial
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Form, HTTPException, UploadFile
@@ -23,6 +24,7 @@ from app.routers import search as search_router
 from app.services.permissions import effective_permissions
 from app.middleware.rate_limit import SlidingWindowLimiter
 from app.services import agent_actions as A
+from app.services import agent_records as RECORDS
 from app.services import agent_reports as R
 from app.services import ai_meter
 from app.services.agent_item_card import card_for_chat as item_card_for_chat
@@ -338,6 +340,8 @@ def build_registry() -> ToolRegistry:
             prepare=A.prepare_purchase,
         )
     )
+    for t in RECORDS.tools():
+        reg.register(t)
     return reg
 
 
@@ -490,8 +494,12 @@ class ChatIn(BaseModel):
     screen: ScreenIn | None = None
 
 
+async def _change_card(action: str, ctx: ToolContext, args: dict[str, Any]) -> dict[str, Any]:
+    return await RECORDS.build(ctx, action, args)
+
+
 # Tools the chat shows as an editable card instead of a confirm line (see services/agent_purchase_card.py).
-_CARD_BUILDERS = {"create_purchase": card_for_chat, "create_item": item_card_for_chat}
+_CARD_BUILDERS = {"create_purchase": card_for_chat, "create_item": item_card_for_chat, **{a: partial(_change_card, a) for a in RECORDS.ACTIONS}}
 # Tools whose answer the server words itself, so one AI call is enough.
 _ANSWERERS = {"report": R.say}
 

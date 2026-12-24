@@ -1,5 +1,5 @@
 import { expect, test } from './fixtures'
-import { call, createSupplierAndItem, seed, type Seeded } from './seed'
+import { call, createPurchase, createSupplierAndItem, getPurchase, seed, type Seeded } from './seed'
 
 let s: Seeded
 let supplier: string
@@ -359,4 +359,57 @@ test('the chat fills the width beside the menu, and only the chat scrolls', asyn
   if (!desktop) return
   expect(m.extra).toBe(0)
   await expect(page.getByRole('button', { name: 'Sign out' })).toBeInViewport({ ratio: 1 })
+})
+
+test('the change form: old and new, a wrong amount is told, a pick by hand, one save', async ({ page }) => {
+  const post = <T,>(path: string, body: unknown) => call<T>(`/v1/businesses/${s.businessId}${path}`, { method: 'POST', token: s.owner.access, body: JSON.stringify(body) })
+  const ref = await createSupplierAndItem(s, `CHG ${Date.now()}`, `CHGITEM ${Date.now()} 50KG`)
+  const bill = await createPurchase(s, ref, { qty: 10 })
+  let next: unknown
+  await page.route('**/agent/chat', (r) => r.fulfill({ status: 200, contentType: 'application/x-ndjson', body: [{ type: 'card', tool: 'x', card: next, say: 'Please check.' }, { type: 'done' }].map((e) => JSON.stringify(e)).join('\n') + '\n' }))
+  await page.addInitScript((t) => localStorage.setItem('hx.refresh', t), s.owner.refresh)
+  await page.goto('/assistant')
+  const form = page.getByTestId('change-card').last()
+  const ask = async (action: string, said: Record<string, unknown>) => {
+    next = await post('/agent/change-card', { action, said })
+    await page.getByRole('textbox', { name: 'Message' }).fill('do it')
+    await page.getByRole('button', { name: /send/i }).click()
+    await expect(form).toBeVisible()
+  }
+  const look = async (name: string) => {
+    expect(await form.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0)
+    await form.screenshot({ path: `test-results/change-${name}-${test.info().project.name}.png` })
+  }
+  await ask('supplier_payment', { bill: bill.human_id, amount: 99999999 })
+  await expect(form).toContainText('More than the balance')
+  await expect(page.getByTestId('change-card-save')).toBeDisabled()
+  await page.getByTestId('change-amount').fill('500')
+  await expect(page.getByTestId('change-card-save')).toBeEnabled()
+  await look('pay')
+  await page.getByTestId('change-card-save').dblclick()
+  await expect(page.getByText(/₹500 is written for/)).toBeVisible()
+  expect(Number((await getPurchase(s, bill.id)).paid_amount)).toBe(500)
+
+  await ask('edit_purchase', { bill: bill.human_id, qty: 12 })
+  await expect(form).toContainText('Now 10')
+  await look('edit')
+  await page.getByTestId('change-card-save').click()
+  await expect(page.getByText(/is changed\. Total/)).toBeVisible()
+
+  await ask('create_supplier', { name: `New House ${Date.now()}` })
+  await expect(form).toContainText('Which place?')
+  await page.getByTestId('change-place').fill('Kochi')
+  await expect(form.getByText('Checking…')).toHaveCount(0)
+  await expect(page.getByTestId('change-card-save')).toBeEnabled()
+  await look('supplier')
+
+  await ask('receive_goods', { bill: bill.human_id, lines: [{ received: 11 }] })
+  await expect(form).toContainText('short')
+  await look('receive')
+
+  await ask('cancel_purchase', { bill: bill.human_id, reason: 'Wrong bill' })
+  await look('cancel')
+  await form.getByRole('button', { name: 'Keep the bill' }).click()
+  await expect(page.getByText('Cancelled. Nothing was saved.')).toBeVisible()
+  expect((await getPurchase(s, bill.id)).status).not.toBe('cancelled')
 })

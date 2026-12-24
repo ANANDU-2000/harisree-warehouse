@@ -13,7 +13,7 @@ import { friendlyApiError } from '@/lib/friendlyApiError'
 import { Button, confirm, SkeletonList, StatStrip, StatusBadge, useBreakpoint } from '@/ui'
 import { toast } from '@/ui/Toast'
 import {
-  deleteTradePurchase, dispatchPurchase, getTradePurchase, listPurchaseDamageReports, patchDamageReportStatus, patchPurchasePayment, revertPurchaseDelivery,
+  addPurchasePayment, deleteTradePurchase, dispatchPurchase, getTradePurchase, listPurchaseDamageReports, patchDamageReportStatus, patchPurchasePayment, revertPurchaseDelivery,
   type Row,
 } from './api'
 import { DamageReportSheet, DispatchSheet, MarkPaidSheet } from './components/DetailSheets'
@@ -302,8 +302,8 @@ function LoadedPurchase({ p, showRefreshBanner, embedded, hideFinancials, onBack
           onSave={(v) => { setSheet(null); void run(() => dispatchPurchase(bid, p.id, v), 'Marked on the way', 'Could not save. Try again.') }} />
       )}
       {sheet === 'paid' && (
-        <MarkPaidSheet open remaining={p.remaining} onClose={() => setSheet(null)}
-          onSave={(v) => { setSheet(null); void run(() => patchPurchasePayment(bid, p.id, v), 'Payment saved', 'Could not save the payment. Try again.') }} />
+        <MarkPaidSheet open paid={p.paidAmount} remaining={p.remaining} onClose={() => setSheet(null)}
+          onSave={(v, total) => { setSheet(null); void run(() => (total ? patchPurchasePayment(bid, p.id, v) : addPurchasePayment(bid, p.id, v, p.paidAmount)), 'Payment saved', 'Could not save the payment. Try again.') }} />
       )}
       {sheet === 'damage' && (
         <DamageReportSheet open purchaseId={p.id} initialItemName={p.lines[0]?.itemName} onClose={() => setSheet(null)}

@@ -76,6 +76,7 @@ class Tool:
     summarize: Summarizer | None = None
     optional: dict[str, type] = field(default_factory=dict)  # accepted but not required
     prepare: Preparer | None = None
+    roles: frozenset[str] | None = None  # only these roles, as on the matching page
 
 
 @dataclass
@@ -129,6 +130,8 @@ class ToolRegistry:
 
     @staticmethod
     def _allowed(tool: Tool, ctx: ToolContext) -> bool:
+        if tool.roles is not None and ctx.role not in tool.roles:
+            return False
         if tool.permission is None or ctx.role == "owner":
             return True
         return bool(ctx.permissions.get(tool.permission))

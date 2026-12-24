@@ -477,6 +477,19 @@ class TradePurchasePaymentPatch(DecimalModel):
         return self
 
 
+class TradePurchasePaymentAdd(DecimalModel):
+    """One more payment, added to the earlier ones."""
+
+    amount: Decimal = Field(..., gt=0)
+    paid_before: Decimal | None = Field(None, ge=0)  # what the person saw as already paid
+    paid_at: datetime | None = None
+
+    @model_validator(mode="after")
+    def _normalize_decimal_precision(self) -> "TradePurchasePaymentAdd":
+        self.amount = dp.money(self.amount)
+        return self
+
+
 class TradeMarkPaidRequest(DecimalModel):
     """Optional partial payment; default pays remaining balance."""
 

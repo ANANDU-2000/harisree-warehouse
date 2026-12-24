@@ -92,6 +92,10 @@ export const receivePurchase = (bid: string, id: string, b: { lines: VerifyLineI
 export const revertPurchaseDelivery = (bid: string, id: string) =>
   api<Row>(tp(bid, id, '/delivery'), { method: 'PATCH', body: { is_delivered: false } })
 
+/** One more payment. `paidBefore` is what the screen showed: when it is not true any more, nothing is saved. */
+export const addPurchasePayment = (bid: string, id: string, amount: number, paidBefore: number) =>
+  api<Row>(tp(bid, id, '/payments'), { method: 'POST', body: { amount: amount.toFixed(2), paid_before: paidBefore.toFixed(2) } })
+/** Puts the total paid right. */
 export const patchPurchasePayment = (bid: string, id: string, paidAmount: number) =>
   api<Row>(tp(bid, id, '/payment'), { method: 'PATCH', body: { paid_amount: paidAmount.toFixed(2) } })
 

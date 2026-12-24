@@ -86,6 +86,10 @@ _ASK = {
 
 def card_question(card: dict[str, Any], lang: str) -> str:
     """One short question for everything the form still needs, or the next step when it is complete."""
+    if "action" in card:  # supplier, bill, payment and the like
+        from app.services.agent_records import ask
+
+        return ask(card, lang)
     if "types" in card:  # new items
         from app.services.agent_item_card import tell
 
@@ -199,7 +203,8 @@ def build_json_planner(call_json: Callable[[str], Awaitable[dict[str, Any] | Non
             "lang and the language of text follow the user's latest message: English message -> English reply; Malayalam message, also when typed in English letters -> Malayalam reply (Malayalam script), the simple spoken Malayalam of Kerala shops, not bookish. Tool names and item names stay as they are. "
             f"The latest message is in {'Malayalam' if detect_lang(asked) == 'ml' else 'English (unless its words are Malayalam in English letters)'}. "
             "Earlier turns are in the conversation: when the user answers your question (for example picks one of the items you listed), combine it with what they asked before (quantity, action) and call the tool; do not forget the original request. "
-            "A message with role screen says which page the user is looking at, what is on it, and the purchase form that is open. 'this', 'here' or 'why' means that page. When a form is open and the user adds or changes something, call create_purchase again with ALL its values plus the change. "
+            "A message with role screen says which page the user is looking at, what is on it, and the purchase form that is open. 'this', 'here' or 'why' means that page. When a form is open and the user adds or changes something, call the same tool again with ALL its values plus the change. "
+            "For any other change (supplier, broker, category, item, goods received, damage, payment, bill) call its tool AT ONCE with what they said; the app shows the form and asks for the rest. "
             "For purchases: when the user says they bought, ordered or want to add goods, call create_purchase AT ONCE with what they said, even when the supplier, rate or quantity is missing: the app shows a form and asks for the rest. Leave out what they did not say; never guess it. "
             "Units: chakku, ചാക്ക്, sack and bag are all unit bag; petti, പെട്ടി and carton are box; tin and ടിൻ are tin. "
             "If the user's words say the rate is per kg (per kg, a kg, kilo, /kg) send rate_basis \"per_kg\"; if per bag (per bag, a bag, /bag, sack) send \"per_bag\". Read this from their message and earlier turns; leave it out when they did not say, the form will ask only when it is needed. Pass the user's rate number as rate, unchanged. "

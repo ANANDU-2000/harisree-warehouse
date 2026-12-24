@@ -73,13 +73,20 @@ test('record payment updates the balance on the server', async ({ page }) => {
   const p = await createPurchase(s, await createSupplierAndItem(s, uniq('Pay Traders')), { qty: 10 })
   await open(page, 'owner', p.id)
   await menu(page, 'Record payment')
-  await expect(page.getByLabel('Amount paid (total on purchase)')).toHaveValue('27500.00')
-  await page.getByLabel('Amount paid (total on purchase)').fill('10000')
+  await expect(page.getByLabel('Paid now ₹')).toHaveValue('27500.00')
+  await page.getByLabel('Paid now ₹').fill('30000')
+  await expect(page.getByRole('button', { name: 'Save' })).toBeDisabled()
+  await page.getByLabel('Paid now ₹').fill('10000')
   await page.getByRole('button', { name: 'Save' }).click()
   await expect(page.getByText('Payment saved')).toBeVisible()
   const after = await getPurchase(s, p.id)
   expect(Number(after.paid_amount)).toBe(10000)
   expect(Number(after.remaining)).toBe(17500)
+  // a second payment adds to the first one
+  await menu(page, 'Record payment')
+  await page.getByLabel('Paid now ₹').fill('2500')
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect.poll(async () => Number((await getPurchase(s, p.id)).paid_amount)).toBe(12500)
 })
 
 test('damage report: report, list, approve', async ({ page }) => {

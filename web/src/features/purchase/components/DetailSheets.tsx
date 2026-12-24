@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import { useBusinessId } from '@/auth/session'
 import { friendlyApiError } from '@/lib/friendlyApiError'
-import { Button, Input, Sheet, Textarea } from '@/ui'
+import { Button, Input, Sheet, Textarea, formatMoney } from '@/ui'
 import { createPurchaseDamageReport } from '../api'
 
 export interface DispatchValues { truckNumber: string; driverContact: string; dispatchNote: string; markInTransit: boolean }
@@ -34,16 +34,23 @@ export function DispatchSheet({ open, onClose, onSave }: { open: boolean; onClos
   )
 }
 
-export function MarkPaidSheet({ open, remaining, onClose, onSave }: { open: boolean; remaining: number; onClose: () => void; onSave: (v: number) => void }) {
+/** One more payment, added to the earlier ones. A wrong earlier payment is put right with "Correct the total paid". */
+export function MarkPaidSheet({ open, paid, remaining, onClose, onSave }: { open: boolean; paid: number; remaining: number; onClose: () => void; onSave: (v: number, isTotal: boolean) => void }) {
   const [text, setText] = useState(remaining.toFixed(2))
-  const save = () => {
-    const v = Number(text.trim())
-    if (!text.trim() || !Number.isFinite(v) || v < 0) return onClose()
-    onSave(v)
-  }
+  const [fix, setFix] = useState(false)
+  const v = Number(text.trim())
+  const most = fix ? paid + remaining : remaining
+  const bad = !text.trim() || !Number.isFinite(v) || v < 0 || (!fix && v === 0) ? 'Enter the amount' : v > most + 0.001 ? `Not more than ${formatMoney(most)}` : ''
   return (
-    <Sheet open={open} onClose={onClose} title="Record payment" size="full" footer={<Button block onClick={save}>Save</Button>}>
-      <Input label="Amount paid (total on purchase)" inputMode="decimal" value={text} onChange={(e) => setText(e.target.value)} />
+    <Sheet open={open} onClose={onClose} title={fix ? 'Correct the total paid' : 'Record payment'} size="full" footer={<Button block disabled={!!bad} onClick={() => onSave(v, fix)}>Save</Button>}>
+      <div className="grid gap-4">
+        <dl className="flex gap-8">
+          <div><dt className="text-[13px] text-muted">Paid before</dt><dd className="text-lg font-bold text-text">{formatMoney(paid)}</dd></div>
+          <div><dt className="text-[13px] text-muted">Balance</dt><dd className="text-lg font-bold text-text">{formatMoney(remaining)}</dd></div>
+        </dl>
+        <div className="max-w-60"><Input label={fix ? 'Total paid on this bill ₹' : 'Paid now ₹'} inputMode="decimal" value={text} error={text.trim() ? bad || undefined : undefined} onChange={(e) => setText(e.target.value)} /></div>
+        {paid > 0 && <button type="button" onClick={() => { setFix(!fix); setText((fix ? remaining : paid).toFixed(2)) }} className="min-h-11 justify-self-start text-[15px] font-semibold text-link">{fix ? 'Add a payment instead' : 'Correct the total paid'}</button>}
+      </div>
     </Sheet>
   )
 }

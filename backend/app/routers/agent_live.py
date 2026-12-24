@@ -20,6 +20,7 @@ from app.models import AgentPendingAction, CatalogItem, Membership, User
 from app.models.stock_physical_count import StockPhysicalCount
 from app.routers.agent_tools import REGISTRY, ScreenIn, _ctx, _enforce_cap, _http
 from app.services import agent_actions as A
+from app.services import agent_records as RECORDS
 from app.services import live_voice as L
 from app.services.agent_reports import amount, num
 from app.services import ai_limits, ai_meter, buying_memory
@@ -34,7 +35,7 @@ _PHOTO_LIMITER = SlidingWindowLimiter(max_requests=40, window_seconds=3600.0)
 ODD_PRICE = 5.0  # this many times more or less than last time needs a tap
 MIN_READ_S = 1.0  # a yes sooner than this after the form was ready cannot be an answer to the read-back
 UNDO_S = 20  # the button shows for 10 seconds; the rest is for a slow connection
-VOICE_TOOLS = {"voice:create_purchase": "create_purchase", "voice:record_physical_count": "record_physical_count", "voice:create_items": "create_item"}
+VOICE_TOOLS = {"voice:create_purchase": "create_purchase", "voice:record_physical_count": "record_physical_count", "voice:create_items": "create_item", "voice:change": "change"}
 UNDO_TOOL = "voice:undo_purchase"
 
 Member = Annotated[Membership, Depends(require_membership)]
@@ -63,6 +64,10 @@ class BeatIn(BaseModel):
 class FormIn(BaseModel):
     draft: dict[str, Any] = Field(default_factory=dict)  # what is on the screen
     said: dict[str, Any] = Field(default_factory=dict)  # what the person just said
+
+
+class ChangeIn(FormIn):
+    action: str = Field(max_length=40)
 
 
 class PhotoIn(BaseModel):
@@ -205,7 +210,7 @@ async def live_token(business_id: uuid.UUID, body: StartIn, m: Member, user: Me,
     system = L.instructions(
         name=(user.name or "").split(" ")[0], role=m.role, items=items, suppliers=suppliers, money=money, screen=body.screen.for_ai() if body.screen else None,
     )
-    token = await L.one_time_key(key, L.setup(cfg.live_voice_model, cfg.live_voice_name, system, L.tools_for(buy, count, money, _may("create_item", ctx)), body.resume if going_on else None), left)
+    token = await L.one_time_key(key, L.setup(cfg.live_voice_model, cfg.live_voice_name, system, L.tools_for(buy, count, money, _may("create_item", ctx), [a for a in RECORDS.ACTIONS if _may(a, ctx)]), body.resume if going_on else None), left)
     if token is None:
         return {"on": False}
     sid = body.session_id if going_on else await L.open_session(db, business_id, m.user_id, cfg.live_voice_model)
@@ -396,6 +401,56 @@ async def live_items(business_id: uuid.UUID, body: FormIn, m: Member, user: Me, 
     return out
 
 
+async def _change(ctx: ToolContext, body: ChangeIn) -> dict[str, Any]:
+    from app.services import agent_records as C
+
+    if body.action not in C.ACTIONS:
+        raise HTTPException(404, "unknown_action")
+    if not _may(body.action, ctx):
+        raise HTTPException(403, {"code": "forbidden", "message": "The owner or a manager does this."})
+    return await C.build(ctx, body.action, C.merge(body.draft, body.said))
+
+
+@router.post("/change-card")
+async def change_card(business_id: uuid.UUID, body: ChangeIn, m: Member, user: Me, db: Db):
+    """The form for a supplier, broker, category, item edit, receiving, damage, payment or bill change. Saves nothing."""
+    return await _change(_ctx(business_id, m, db, user), body)
+
+
+@router.post("/change-card/save")
+async def change_card_save(business_id: uuid.UUID, body: ChangeIn, m: Member, user: Me, db: Db):
+    """The Save button of that form: checked once more, then saved once."""
+    ctx = _ctx(business_id, m, db, user)
+    card = await _change(ctx, body)
+    if not card["ready"]:
+        raise HTTPException(422, {"code": "not_ready", "message": card["issues"][0]["message"] if card["issues"] else card["open"]["why"], "card": card})
+    return await _save_change(ctx, body.action, body.draft)
+
+
+async def _save_change(ctx: ToolContext, action: str, values: dict[str, Any]) -> dict[str, Any]:
+    from app.services import agent_records as C
+
+    try:
+        out = await REGISTRY.execute_pending(_Pending(tool=action, args=values, business_id=ctx.business_id, user_id=ctx.user_id, expires_at=float("inf")), ctx)
+    except ToolError as e:
+        card = await C.build(ctx, action, values) if e.code == "not_ready" else None
+        raise HTTPException(409, {"code": e.code, "message": str(e), "needs_tap": True, "card": card}) from e
+    return {"saved": True, "tool": action, "id": out["id"], "to": out.get("to"), "say": {"en": out["note"], "ml": f"Save ചെയ്തു. {out['note']}"}}
+
+
+@router.post("/live/change")
+async def live_change(business_id: uuid.UUID, body: ChangeIn, m: Member, user: Me, db: Db):
+    """The same form, filled by voice. Bills and payments get no code: they need a tap."""
+    from app.services import agent_records as C
+
+    ctx = _ctx(business_id, m, db, user)
+    card = await _change(ctx, body)
+    out: dict[str, Any] = {"card": card, "tell": C.tell(card)}
+    if "read_back" in out["tell"]:
+        out["code"] = await _hold(ctx, "voice:change", {"action": body.action, "values": card["values"]})
+    return out
+
+
 @router.post("/photo")
 async def photo(business_id: uuid.UUID, body: PhotoIn, m: Member, user: Me, db: Db):
     """Read a notebook or bill, up to four pages, into forms to check. Saves nothing, and the photo is not kept."""
@@ -467,6 +522,15 @@ async def live_yes(business_id: uuid.UUID, body: YesIn, m: Member, user: Me, db:
     if time.time() - float(args.pop("held_at", 0)) < MIN_READ_S:
         raise HTTPException(409, {"code": "read_again", "message": "The yes came before the details were read. Read them again."})
     tool = VOICE_TOOLS[pending.tool]
+    if tool == "change":
+        from app.services import agent_records as C
+
+        if args["action"] not in C.BY_VOICE or not _may(args["action"], ctx):
+            raise HTTPException(403, "forbidden")
+        now_card = await C.build(ctx, args["action"], body.draft or {})
+        if now_card["values"] != args["values"] or not now_card["ready"]:
+            raise HTTPException(409, {"code": "read_again", "message": "The form changed after it was read. Read it again."})
+        return await _save_change(ctx, args["action"], args["values"])
     if not _may(tool, ctx):
         raise HTTPException(403, "forbidden")
     if tool == "create_purchase":

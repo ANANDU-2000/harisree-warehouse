@@ -1749,6 +1749,30 @@ async def update_trade_purchase(
     return trade_purchase_to_out(res2.scalar_one(), stock_updates=stock_updates)
 
 
+async def add_trade_purchase_payment(
+    db: AsyncSession, business_id: uuid.UUID, purchase_id: uuid.UUID, amount: Decimal, paid_before: Decimal | None, paid_at: datetime | None = None
+) -> TradePurchaseOut | None:
+    """One more payment on a bill, on top of the earlier ones. ``paid_before`` is what the person saw as paid: when it
+    is not true any more (a second tap, or somebody else paid too) nothing is saved."""
+    await _advisory_xact_lock(db, f"tp_pay:{business_id}:{purchase_id}")
+    now = (
+        await db.execute(
+            select(TradePurchase.paid_amount, TradePurchase.total_amount)
+            .where(TradePurchase.business_id == business_id, TradePurchase.id == purchase_id)
+            .with_for_update()
+        )
+    ).one_or_none()
+    if now is None:
+        return None
+    paid = _dec(now.paid_amount)
+    if paid_before is not None and paid != _dec(paid_before):
+        raise TradePurchaseStateConflictError(code="PAYMENT_CHANGED", message="Another payment was saved meanwhile. Check the balance and try again.")
+    left = _dec(now.total_amount) - paid
+    if amount > left:
+        raise ValueError(f"The balance is ₹{left}. You cannot pay more than that")
+    return await patch_trade_purchase_payment(db, business_id, purchase_id, TradePurchasePaymentPatch(paid_amount=paid + amount, paid_at=paid_at))
+
+
 async def patch_trade_purchase_payment(
     db: AsyncSession,
     business_id: uuid.UUID,
@@ -1771,7 +1795,9 @@ async def patch_trade_purchase_payment(
     if (tp.status or "").lower() in ("cancelled", "draft"):
         raise ValueError("Payment not allowed for this purchase state")
     total = _dec(tp.total_amount)
-    paid = min(max(_dec(body.paid_amount), Decimal("0")), total)
+    paid = _dec(body.paid_amount)
+    if paid > total:
+        raise ValueError(f"The bill is ₹{total}. You cannot write more than that as paid")
     tp.paid_amount = dp.money(paid)
     tp.paid_at = body.paid_at or utcnow()
     tp.updated_at = utcnow()
@@ -2260,6 +2286,8 @@ async def verify_trade_purchase_delivery(
     _assert_delivery_transition(cur, _VERIFY_FROM)
 
     by_id = {str(line.id): line for line in tp.lines}
+    if set(by_id) - {str(line.line_id) for line in body.lines}:
+        raise ValueError("Enter the received quantity of every item")
     total_received = Decimal("0")
     total_damaged = Decimal("0")
     total_return = Decimal("0")
@@ -2381,7 +2409,9 @@ async def mark_trade_purchase_paid(
     if body.paid_amount is None:
         new_paid = total
     else:
-        new_paid = min(max(_dec(body.paid_amount), Decimal("0")), total)
+        new_paid = _dec(body.paid_amount)
+        if new_paid > total:
+            raise ValueError(f"The bill is ₹{total}. You cannot write more than that as paid")
     tp.paid_amount = dp.money(new_paid)
     tp.paid_at = body.paid_at or utcnow()
     tp.updated_at = utcnow()
@@ -2486,7 +2516,7 @@ async def refresh_catalog_last_trade_snapshots(
 
 
 async def cancel_trade_purchase(
-    db: AsyncSession, business_id: uuid.UUID, purchase_id: uuid.UUID
+    db: AsyncSession, business_id: uuid.UUID, purchase_id: uuid.UUID, reason: str | None = None
 ) -> TradePurchaseOut | None:
     res = await db.execute(
         select(TradePurchase)
@@ -2538,7 +2568,7 @@ async def cancel_trade_purchase(
         from_status=prev,
         to_status="cancelled",
         actor=None,
-        notes="Purchase cancelled",
+        notes=f"Purchase cancelled: {reason}" if reason else "Purchase cancelled",
     )
     await db.commit()
     bump_trade_read_caches_for_business(business_id)
