@@ -382,7 +382,7 @@ function Wizard({ purchaseId }: { purchaseId: string | null }) {
     const id = String(s.row.id ?? '')
     const go = (to: string) => { setSaved(null); void navigate(to) }
     switch (c) {
-      case 'delivery_yes': toast.success('Purchase saved — warehouse will receive and verify separately'); go('/purchase'); break
+      case 'delivery_yes': toast.success('Saved. Count what arrived to add it to stock.'); go(`/purchase/detail/${id}`); break
       case 'delivery_no': go('/purchase'); break
       case 'add_more': setSaved(null); setStep(0); if (isEdit) void navigate('/purchase/new'); break
       case 'edit_missing': go(`/purchase/edit/${id}`); break

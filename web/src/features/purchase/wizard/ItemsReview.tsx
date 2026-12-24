@@ -213,7 +213,7 @@ export function SavedSheet({ saved, wasEdit, fallback, onChoose }: { saved: Row 
         {!wasEdit && (
           <div className="flex flex-col gap-2 rounded-lg border border-border p-3">
             <p className="font-bold text-text">Has this shipment arrived at your warehouse?</p>
-            <div className="flex gap-2"><Button variant="secondary" block small onClick={() => onChoose('delivery_no')}>Not yet</Button><Button block small onClick={() => onChoose('delivery_yes')}>Yes, received</Button></div>
+            <div className="flex gap-2"><Button variant="secondary" block small onClick={() => onChoose('delivery_no')}>Not yet</Button><Button block small onClick={() => onChoose('delivery_yes')}>Yes, count it</Button></div>
           </div>
         )}
         {missing && (
