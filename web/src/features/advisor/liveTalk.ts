@@ -389,6 +389,9 @@ interface FormReply { card: Card; tell: Tell; code?: string }
 let round = 0
 let synced: unknown = null
 const putOnPage = (card: Card) => { setDraft((d) => toPage(card, d)); synced = draftNow() }
+/** The page's Save is on its way to the server: until it answers, the voice changes nothing and saves nothing, so one purchase cannot become two. */
+let pageSaving = false
+const PAGE_SAVING = 'The person pressed Save on the page and it is being saved now. Change nothing. Wait a moment, then ask what is next.'
 /** Is this the draft the voice itself put there? */
 export const isSynced = (draft: unknown) => draft === synced
 const formOpen = () => !!(get().card || get().items || get().change || (pageOpen() && hasContent(draftNow())))
@@ -400,9 +403,11 @@ const purchaseNow = (): Draft | Record<string, never> => {
 async function fill(s: Session, draft: Draft | Record<string, never>, said: Record<string, unknown>, tries = 0): Promise<Tell> {
   s.code = null
   s.read = false
+  if (pageSaving) return { note: PAGE_SAVING }
   const at = round
   const page = pageOpen() ? draftNow() : null
   const r = await post<FormReply>(s.bid, 'live/purchase', { draft, said, heard: s.turn.slice(-600) })
+  if (pageSaving) return { note: PAGE_SAVING }
   if (now !== s || at !== round) return { note: 'That purchase is not open any more.' } // saved or closed in the meantime
   if (page && pageOpen() && draftNow() !== page && tries < 3) return fill(s, fromPage(draftNow(), get().card), said, tries + 1) // changed by hand while this was checked: the hand wins, and what was said is added to it
   s.code = r.code ?? null
@@ -532,6 +537,7 @@ async function saveBySpokenYes(s: Session): Promise<Record<string, unknown>> {
     const check = recheck(s)
     return { saved: false, message, ...(check ? await check : {}) }
   }
+  if (pageSaving) return { saved: false, message: PAGE_SAVING }
   if (!s.code || !s.read) return readAgain('Not saved. Read the details completely first, then wait for a yes.')
   const code = s.code
   s.code = null
@@ -618,8 +624,11 @@ function dropPage() {
 export function pageSaves(): boolean {
   if (get().savingByVoice) return false
   if (now) now.code = null
+  pageSaving = true
   return true
 }
+/** The page's own save has ended, well or not. */
+export const pageSaveEnds = () => { pageSaving = false }
 /** The page saved its purchase: nothing of it is left for the voice. */
 export function pageSaved() {
   if (get().phase === 'off' && !get().card && !get().waiting) return

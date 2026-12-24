@@ -30,7 +30,7 @@ import { TalkLines } from './wizard/TalkLines'
 import { unfinished } from './wizard/fromCard'
 import { draftNow, setDraft, usePageForm, useWizardDraft } from './wizard/store'
 import { useStartTalk } from '@/features/advisor/AdvisorHost'
-import { isSynced, pageChanged, pageCloses, pageOpens, pageSaved, pageSaves, useTalk } from '@/features/advisor/liveTalk'
+import { isSynced, pageChanged, pageCloses, pageOpens, pageSaved, pageSaveEnds, pageSaves, useTalk } from '@/features/advisor/liveTalk'
 import {
   createTradePurchase, getBroker, getSupplier, listBrokers, listCatalogItems, listSuppliers, nextTradeHumanId, previewTradePurchaseLines,
   tradeLastSupplierAutofill, updateTradePurchase, validateTradePurchase,
@@ -358,6 +358,7 @@ function Wizard({ purchaseId }: { purchaseId: string | null }) {
       })
       if (!ok) return
     }
+    if (draftNow() !== d) { setInlineError('The purchase changed while you were saving. Check it, then press Save again.'); return }
     if (!isEdit && !pageSaves()) return
     setSaving(true); setInlineError(null)
     try {
@@ -386,7 +387,7 @@ function Wizard({ purchaseId }: { purchaseId: string | null }) {
       }
       if (isEdit && e instanceof ApiError && e.status === 409 && e.code === 'PURCHASE_ALREADY_COMMITTED') setInlineError('Committed to stock — contact owner to adjust')
       else setInlineError(friendlyApiError(e))
-    } finally { setSaving(false) }
+    } finally { setSaving(false); if (!isEdit) pageSaveEnds() }
   }
 
   /* ---- keyboard: Ctrl/Cmd+S draft, Ctrl/Cmd+Enter save ---- */

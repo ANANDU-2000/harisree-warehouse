@@ -607,9 +607,16 @@ test('a page half filled by hand is known to the voice, and its own Save leaves 
   expect(JSON.stringify(r)).toContain('21 days')
   if (test.info().project.name === 'phone') await expect(wizard).toContainText('8,444')
   else { await expect(page.getByLabel('Payment days').first()).toHaveValue('21'); await expect(wizard).toContainText('8,444') }
+  // A slow line: what is said while the page is saving changes nothing and makes no second bill.
+  await page.route(/\/trade-purchases$/, async (r) => { if (r.request().method() === 'POST') await new Promise((ok) => setTimeout(ok, 2500)); await r.continue() })
+  const sent = page.waitForRequest((r) => r.method() === 'POST' && /\/trade-purchases$/.test(r.url()))
   await wizard.getByRole('button', { name: /^Save$/ }).click()
   const sure = page.getByRole('dialog').filter({ hasText: 'Confirm purchase save?' }).getByRole('button', { name: 'Save' })
   if (test.info().project.name !== 'phone') await sure.click()
+  await sent
+  v.hear('make it 50 bags')
+  expect(JSON.stringify(await v.tool('purchase_form', { lines: [{ line: 1, qty: 50 }] }))).toContain('being saved now')
+  expect(await v.tool('save_now')).toMatchObject({ saved: false })
   await expect.poll(bills).toBe(before + 1)
   v.hear('yes save')
   expect(await v.tool('save_now')).toMatchObject({ saved: false })
