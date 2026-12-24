@@ -5,6 +5,7 @@ import { friendlyApiError } from '@/lib/friendlyApiError'
 import { api, bizPath } from '@/api/client'
 import { useSession } from '@/auth/session'
 import { BackBtn } from '@/features/contacts/BackBtn'
+import { UsageDays, type DayUse } from './UsageDays'
 import { rupees } from '@/features/learning/learning'
 import { Button, Card, ErrorState, PageHeader, SkeletonList, Input, toast } from '@/ui'
 
@@ -12,7 +13,8 @@ interface Use { today: number; month: number }
 interface Usage {
   limits: { minutes_per_day: number; rupees_per_month: number }
   me: Use
-  people?: (Use & { id: string; name: string; role: string })[]
+  people?: (Use & { id: string; name: string; role: string; rupees_today: number; rupees_month: number })[]
+  days?: DayUse[]
   questions?: Use
   rupees?: Use & { talk: number; month_end: number }
   can_edit: boolean
@@ -50,12 +52,13 @@ export default function AiUsagePage() {
               <p className="text-[15px] text-body">You get a warning at 80%. At the limit only live talk stops until next month. Google’s bill is the real figure.</p>
             </Card>
           )}
+          {u.days && <UsageDays days={u.days} people={u.people ?? []} />}
           {u.people && (
             <Card className="p-0" data-testid="ai-people">
               <table className="w-full text-left text-[15px]">
-                <caption className="px-4 pt-3 pb-1 text-left font-semibold text-body">Live talk by person</caption>
-                <thead><tr className="border-b border-border text-muted"><th scope="col" className="px-4 py-2 font-medium">Name</th><th scope="col" className="px-2 py-2 text-right font-medium">Today</th><th scope="col" className="px-4 py-2 text-right font-medium">Month</th></tr></thead>
-                <tbody>{u.people.map((p) => <tr key={p.id} className="border-b border-border last:border-0"><th scope="row" className="px-4 py-2.5 font-semibold break-words text-text">{p.name} <span className="font-normal text-muted">{p.role}</span></th><td className="px-2 py-2.5 text-right whitespace-nowrap">{mins(p.today)}</td><td className="px-4 py-2.5 text-right whitespace-nowrap">{mins(p.month)}</td></tr>)}</tbody>
+                <caption className="px-4 pt-3 pb-1 text-left font-semibold text-body">This month by person</caption>
+                <thead><tr className="border-b border-border text-muted"><th scope="col" className="px-4 py-2 font-medium">Name</th><th scope="col" className="px-2 py-2 text-right font-medium">Talk</th><th scope="col" className="px-4 py-2 text-right font-medium">Cost</th></tr></thead>
+                <tbody>{u.people.map((p) => <tr key={p.id} className="border-b border-border last:border-0"><th scope="row" className="px-4 py-2.5 font-semibold break-words text-text">{p.name} <span className="font-normal text-muted">{p.role}</span></th><td className="px-2 py-2.5 text-right whitespace-nowrap">{mins(p.month)}</td><td className="px-4 py-2.5 text-right font-semibold whitespace-nowrap">{rupees(Math.round(p.rupees_month))}</td></tr>)}</tbody>
               </table>
             </Card>
           )}

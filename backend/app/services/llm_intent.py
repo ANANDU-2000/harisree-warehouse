@@ -12,6 +12,7 @@ from typing import Any
 
 import httpx
 
+from app.services import ai_meter
 from app.config import Settings
 
 
@@ -55,6 +56,7 @@ async def _gemini_json(prompt: str, settings: Settings, api_key: str) -> dict[st
         res = await client.post(url, json=payload)
         res.raise_for_status()
     data = res.json()
+    ai_meter.count(model, data)
     text = (
         data.get("candidates", [{}])[0]
         .get("content", {})
@@ -92,6 +94,7 @@ async def _openai_json(
         )
         res.raise_for_status()
     data = res.json()
+    ai_meter.count(model, data)
     text = data.get("choices", [{}])[0].get("message", {}).get("content", "")
     return _parse_json_loose(text)
 
@@ -115,6 +118,7 @@ async def _groq_json(prompt: str, settings: Settings, api_key: str) -> dict[str,
         )
         res.raise_for_status()
     data = res.json()
+    ai_meter.count("groq", data)
     text = data.get("choices", [{}])[0].get("message", {}).get("content", "")
     return _parse_json_loose(text)
 

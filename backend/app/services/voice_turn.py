@@ -32,6 +32,7 @@ SARVAM_TTS_MODEL = "bulbul:v3"  # bulbul:v2 is rejected by Sarvam now
 STT_TIMEOUT_S = 15.0
 TTS_TIMEOUT_S = 15.0
 DOWN_SECONDS = 60.0
+from app.services import ai_meter
 logger = logging.getLogger(__name__)
 
 # name -> monotonic time until which a provider that just failed is skipped (unless nothing else is left)
@@ -142,6 +143,7 @@ class GeminiStt:
                 },
             )
             r.raise_for_status()
+        ai_meter.count(self._model, r.json())
         parts = r.json().get("candidates", [{}])[0].get("content", {}).get("parts", [{}])
         return str(parts[0].get("text") or "").strip()
 
@@ -220,6 +222,7 @@ class GeminiTts:
                 },
             )
             r.raise_for_status()
+        ai_meter.count(model, r.json())
         inline = r.json()["candidates"][0]["content"]["parts"][0]["inlineData"]
         pcm = base64.b64decode(inline["data"])
         rate = 24000

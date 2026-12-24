@@ -9,6 +9,7 @@ from typing import Any, Awaitable, Callable
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services import ai_meter
 from app.config import Settings, get_settings
 
 logger = logging.getLogger(__name__)
@@ -174,6 +175,7 @@ async def log_ai_usage(
     latency_ms: int | None = None,
     escalated: bool = False,
     confidence: float | None = None,
+    paise: int | None = None,
 ) -> None:
     if db is None:
         return
@@ -197,7 +199,7 @@ async def log_ai_usage(
                 latency_ms=latency_ms,
                 escalated=escalated,
                 confidence=confidence,
-                cost_estimate_paise=cost,
+                cost_estimate_paise=paise if paise is not None else cost,
             )
         )
         await db.commit()
@@ -257,11 +259,12 @@ async def extract_json_with_failover(
     ]
 
     started = time.perf_counter()
-    out, meta = await run_tiered_failover(
-        tier1_runners=tier1,
-        tier2_runners=tier2,
-        force_tier2_only=force_t2 or not or_key,
-    )
+    with ai_meter.meter() as used:
+        out, meta = await run_tiered_failover(
+            tier1_runners=tier1,
+            tier2_runners=tier2,
+            force_tier2_only=force_t2 or not or_key,
+        )
     latency = int((time.perf_counter() - started) * 1000)
     conf = None
     if isinstance(out, dict) and isinstance(out.get("confidence"), (int, float)):
@@ -274,6 +277,9 @@ async def extract_json_with_failover(
         provider=meta.get("provider_used"),
         model=str(meta.get("provider_used") or ""),
         tier=meta.get("tier_used"),
+        tokens_in=sum(u[1] for u in used),
+        tokens_out=sum(u[2] for u in used),
+        paise=ai_meter.paise(used),
         latency_ms=latency,
         escalated=bool(meta.get("escalated")),
         confidence=conf,

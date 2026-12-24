@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import calendar
 import uuid
-from datetime import date
+from datetime import date, timedelta, timezone
 from typing import Any
 
 from sqlalchemy import func, select
@@ -12,12 +12,14 @@ from app.config import get_settings
 from app.models import Membership, User
 from app.models.learning import BusinessSetting
 from app.models.owner_ops import AiUsageLog
-from app.services.business_time import business_today, day_start_utc
+from app.services.business_time import business_today, business_tz, day_start_utc
 
 KEY = "ai_limits"
 MONTH_RUPEES = 12_000
 WARN_AT = 0.8
 LIVE = "live_voice"
+PHOTO = "photo"
+DAYS = 30
 
 
 async def limits(db: Any, business_id: uuid.UUID) -> dict[str, int]:
@@ -84,7 +86,7 @@ async def usage(db: Any, business_id: uuid.UUID, user_id: uuid.UUID, *, everyone
     out["people"] = sorted(({"id": str(i), "name": n or e, "role": r, "today": day.get(str(i), 0), "month": month.get(str(i), 0)} for i, n, e, r in names), key=lambda p: (-p["month"], p["name"]))
 
     async def asked(since: Any) -> int:
-        return int((await db.execute(select(func.count()).select_from(U).where(~live, U.business_id == business_id, U.created_at >= since))).scalar_one())
+        return int((await db.execute(select(func.count()).select_from(U).where(~live, U.feature != PHOTO, U.business_id == business_id, U.created_at >= since))).scalar_one())
 
     async def cost(since: Any, *where: Any) -> float:
         return int((await db.execute(select(func.coalesce(func.sum(U.cost_estimate_paise), 0)).where(U.business_id == business_id, U.created_at >= since, *where))).scalar_one()) / 100
@@ -92,4 +94,30 @@ async def usage(db: Any, business_id: uuid.UUID, user_id: uuid.UUID, *, everyone
     spent = await cost(first)
     out["questions"] = {"today": await asked(now), "month": await asked(first)}
     out["rupees"] = {"today": await cost(now), "month": spent, "talk": await cost(first, live), "month_end": round(spent / today.day * calendar.monthrange(today.year, today.month)[1])}
+    out["days"] = await _by_day(db, business_id, today)
+    per: dict[str, float] = {}
+    for d in out["days"]:
+        if d["day"] >= today.replace(day=1).isoformat():
+            for k, v in d["people"].items():
+                per[k] = per.get(k, 0) + v
+    for p in out["people"]:
+        p["rupees_today"], p["rupees_month"] = round(out["days"][-1]["people"].get(p["id"], 0), 2), round(per.get(p["id"], 0), 2)
+    out["people"].sort(key=lambda p: (-p["rupees_month"], -p["month"], p["name"]))
     return out
+
+
+async def _by_day(db: Any, business_id: uuid.UUID, today: date) -> list[dict[str, Any]]:
+    """The last 30 days, empty ones too: rupees for voice, questions and photos, and for each person (by user id)."""
+    first = today - timedelta(days=DAYS - 1)
+    days = {(first + timedelta(days=i)).isoformat(): {"voice": 0, "questions": 0, "photos": 0, "people": {}} for i in range(DAYS)}
+    U = AiUsageLog
+    q = select(U.created_at, U.feature, U.endpoint, U.cost_estimate_paise).where(U.business_id == business_id, U.created_at >= day_start_utc(first), U.cost_estimate_paise > 0)
+    for at, feature, endpoint, cost in (await db.execute(q)).all():
+        d = days.get((at if at.tzinfo else at.replace(tzinfo=timezone.utc)).astimezone(business_tz()).date().isoformat())
+        if d is None:
+            continue
+        d["voice" if feature == LIVE else "photos" if feature == PHOTO else "questions"] += cost
+        who = endpoint.rsplit(":", 1)[-1]
+        if len(who) == 36:
+            d["people"][who] = d["people"].get(who, 0) + cost
+    return [{"day": k, **{x: round(d[x] / 100, 2) for x in ("voice", "questions", "photos")}, "people": {w: round(v / 100, 2) for w, v in d["people"].items()}} for k, d in days.items()]

@@ -24,6 +24,7 @@ from app.services.permissions import effective_permissions
 from app.middleware.rate_limit import SlidingWindowLimiter
 from app.services import agent_actions as A
 from app.services import agent_reports as R
+from app.services import ai_meter
 from app.services.agent_item_card import card_for_chat as item_card_for_chat
 from app.services.agent_purchase_card import card_for_chat
 from app.services.tool_registry import CONFIRM_TTL_SECONDS, Tool, ToolContext, ToolError, ToolRegistry
@@ -753,7 +754,7 @@ async def chat(
         async for ev in run_agent(REGISTRY, ctx, planner, body.message, history=[t.model_dump() for t in body.history], card_builders=_CARD_BUILDERS, answerers=_ANSWERERS, context=body.screen.for_ai() if body.screen else None):
             yield json.dumps(ev, ensure_ascii=False) + NL
 
-    return StreamingResponse(events(), media_type="application/x-ndjson", headers=_STREAM_HEADERS)
+    return StreamingResponse(ai_meter.metered(events(), business_id, user.id), media_type="application/x-ndjson", headers=_STREAM_HEADERS)
 
 
 def get_voice_clients(keys: dict[str, str | None] | None = None):
@@ -835,7 +836,7 @@ async def voice(
         async for ev in run_voice_turn(clients[0], clients[1], data, audio.content_type or "audio/wav", agent_for, normalize_language(lang)):
             yield json.dumps(ev, ensure_ascii=False) + NL
 
-    return StreamingResponse(events(), media_type="application/x-ndjson", headers=_STREAM_HEADERS)
+    return StreamingResponse(ai_meter.metered(events(), business_id, user.id), media_type="application/x-ndjson", headers=_STREAM_HEADERS)
 
 
 class CardIn(BaseModel):
