@@ -71,7 +71,8 @@ REPLACED_BY_REPORT = frozenset({"stock_of", "low_stock", "recent_purchases", "pu
 
 _ASK = {
     "supplier": ("the supplier", "സപ്ലയർ ആരാണ്"), "item": ("the item", "ഏത് ഐറ്റം"), "qty": ("the quantity", "എത്ര എണ്ണം"),
-    "rate": ("the rate", "റേറ്റ് എത്ര"), "rate_basis": ("whether the rate is per kg or per bag", "റേറ്റ് കിലോയ്ക്കാണോ ചാക്കിനാണോ"),
+    "rate": ("the purchase rate", "പർച്ചേസ് റേറ്റ് എത്ര"), "rate_basis": ("whether the purchase rate is per kg or per bag", "പർച്ചേസ് റേറ്റ് കിലോയ്ക്കാണോ ചാക്കിനാണോ"),
+    "selling_rate": ("the selling rate", "സെല്ലിങ് റേറ്റ് എത്ര"), "selling_basis": ("whether the selling rate is per kg or per bag", "സെല്ലിങ് റേറ്റ് കിലോയ്ക്കാണോ ചാക്കിനാണോ"),
     "lines": ("the items and quantity", "ഏത് ഐറ്റം, എത്ര എണ്ണം"), "date": ("the date", "തീയതി ഏതാണ്"), "unit": ("the unit", "ഏത് യൂണിറ്റ്"),
 }
 
@@ -79,9 +80,12 @@ _ASK = {
 def card_question(card: dict[str, Any], lang: str) -> str:
     """One short question for everything the form still needs, or the next step when it is complete."""
     issues = card.get("issues") or []
+    no_sell = any(ln.get("selling_rate") is None and not ln.get("no_selling_rate") for ln in card.get("lines") or [])
+    if not issues and no_sell:
+        return "സെല്ലിങ് റേറ്റ് എത്ര? അത് വേണ്ടെങ്കിൽ ഫോം നോക്കിയിട്ട് സേവ് അമർത്തിക്കോളൂ." if lang == "ml" else "What is the selling rate? If you do not want one, check the form and tap Save."
     if not issues:
         return "ഫോം റെഡിയാണ്. നോക്കിയിട്ട് സേവ് അമർത്തിക്കോളൂ." if lang == "ml" else "The form is ready. Check it, then tap Save."
-    fields = list(dict.fromkeys(str(i.get("field")) for i in issues))
+    fields = list(dict.fromkeys([str(i.get("field")) for i in issues] + (["selling_rate"] if no_sell else [])))
     asks = [_ASK[f][1 if lang == "ml" else 0] for f in fields if f in _ASK]
     if not asks:
         return str(issues[0].get("message") or "Check the highlighted fields.")
@@ -186,6 +190,7 @@ def build_json_planner(call_json: Callable[[str], Awaitable[dict[str, Any] | Non
             "For purchases: when the user says they bought, ordered or want to add goods, call create_purchase AT ONCE with what they said, even when the supplier, rate or quantity is missing: the app shows a form and asks for the rest. Leave out what they did not say; never guess it. "
             "Units: chakku, ചാക്ക്, sack and bag are all unit bag; petti, പെട്ടി and carton are box; tin and ടിൻ are tin. "
             "If the user's words say the rate is per kg (per kg, a kg, kilo, /kg) send rate_basis \"per_kg\"; if per bag (per bag, a bag, /bag, sack) send \"per_bag\". Read this from their message and earlier turns; leave it out when they did not say, the form will ask only when it is needed. Pass the user's rate number as rate, unchanged. "
+            "rate is what we pay the supplier; selling_rate is what we sell at (selling rate, sale price, വിൽക്കുന്ന വില). One price alone is rate. Put a selling price in selling_rate, never in rate, with selling_rate_basis per_kg or per_bag when they said it. If they say a price is the same as last time, send same_rate or same_selling_rate true on that line. "
             "Keep answers short and plain. All money is Indian rupees: write amounts with the ₹ sign, never $.\n"
             "Tools: " + json.dumps(tools) + "\nConversation: " + json.dumps(messages, ensure_ascii=False)
         )

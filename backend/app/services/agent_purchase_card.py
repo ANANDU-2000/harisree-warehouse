@@ -44,6 +44,8 @@ MALAYALAM_ITEMS = {
 _FIELD_OF_CODE = {
     "rate_missing": "rate",
     "rate_basis_missing": "rate_basis",
+    "selling_rate_bad": "selling_rate",
+    "selling_basis_missing": "selling_basis",
     "kg_per_bag_missing": "kg_per_bag",
     "bad_unit": "unit",
     "confirm_item": "item",
@@ -178,16 +180,37 @@ def _draft_basis(v: Any) -> str | None:
     return None if b is None else ("per_kg" if b == "per_kg" else "per_unit")
 
 
+async def _last_prices(ctx: ToolContext, item_id: str, supplier_id: str | None, unit: str | None, basis: str | None) -> tuple[dict[str, Any] | None, dict[str, Any], str]:
+    """(last bill, {rate, sell, basis} said the way this line is, the unit). From the last bill, else the prices saved on the item."""
+    from app.services.trade_purchase_service import last_purchase_defaults
+
+    item = (await ctx.db.execute(select(CatalogItem).where(CatalogItem.id == uuid.UUID(item_id), CatalogItem.business_id == A._bid(ctx)))).scalar_one()
+    kg, base = float(item.default_kg_per_bag or 0), A._unit_of(item.default_purchase_unit or item.default_unit)
+    unit = unit or base
+    try:
+        last = await last_purchase_defaults(ctx.db, A._bid(ctx), catalog_item_id=item.id, supplier_id=uuid.UUID(supplier_id) if supplier_id else None)
+    except Exception:  # noqa: BLE001 - the last rate is only a hint
+        last = {"source": "none"}
+    known = last.get("source") not in (None, "none")
+    was, was_kg = A._unit_of(last.get("unit")), _f(last.get("kg_per_unit")) or kg
+    rate = (A.convert_price(_f(last.get("purchase_rate")), was, was_kg, unit, kg) if known else None) or A._fallback_rate(item, unit, kg)
+    sell = (A.convert_price(_f(last.get("selling_rate")), was, was_kg, unit, kg) if known else None) or A.convert_price(_f(item.default_selling_cost), base, kg, unit, kg)
+    per_kg = unit == "bag" and basis == "per_kg" and kg > 0
+    say = {k: round(v / kg, 4) if per_kg else round(v, 2) for k, v in (("rate", rate), ("sell", sell)) if v}
+    hint = {"rate": say.get("rate"), "sell": say.get("sell"), "basis": ("per_kg" if per_kg else "per_bag") if unit == "bag" else "per_unit"}
+    return ({"rate": _f(last.get("purchase_rate")), "unit": last.get("unit"), "per_kg": _f(last.get("landing_cost_per_kg")), "date": last.get("purchase_date")} if known else None), hint, unit
+
+
 async def build_card(ctx: ToolContext, draft: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any] | None]:
     """(card, args). ``args`` is what ``run_create_purchase`` needs, or None while the card still has problems."""
     from app.services.business_time import business_today
     from app.services.trade_preview_service import build_trade_purchase_preview, build_trade_purchase_validate
-    from app.services.trade_purchase_service import last_purchase_defaults
 
     draft = draft if isinstance(draft, dict) else {}
     issues: list[dict[str, Any]] = []
 
     pick = bool(draft.get("pick_only_match"))
+    ask_rates = bool(draft.get("ask_rates"))  # a talk: a price nobody said is asked for, not filled in quietly
     sup = await _resolve(ctx, await _supplier_rows(ctx), draft.get("supplier_id"), draft.get("supplier"), pick)
     if sup["state"] == "missing":
         issues.append(_issue(None, "supplier", "Which supplier?" if not sup["name"] else f"No supplier matches '{sup['name']}'."))
@@ -237,9 +260,18 @@ async def build_card(ctx: ToolContext, draft: dict[str, Any]) -> tuple[dict[str,
             rate = A._num(ln.get("rate"), "rate") if ln.get("rate") not in (None, "") else None
         except ToolError:
             rate = None
+        try:
+            sell = A._num(ln.get("selling_rate"), "selling_rate") if ln.get("selling_rate") not in (None, "") else None
+        except ToolError:
+            sell = None
+        sell = sell or None  # 0 is "not given"
+        sell_basis = ln.get("selling_rate_basis")
+        same_rate, same_sell = bool(ln.get("same_rate")), bool(ln.get("same_selling_rate"))
         c: dict[str, Any] = {
             "item": item, "qty": qty, "unit": unit or None, "rate": rate, "rate_basis_key": basis,
             "rate_basis": None, "kg_per_bag": None, "tax_percent": None, "hsn_code": None, "rate_source": None, "last_rate": None,
+            "selling_rate": sell, "selling_basis_key": _draft_basis(sell_basis), "selling_note": None, "hint": None,
+            "same_rate": same_rate, "same_selling_rate": same_sell, "no_selling_rate": bool(ln.get("no_selling_rate")) and sell is None and not same_sell,
         }
         line_issues: list[dict[str, Any]] = []
         if item["state"] == "missing":
@@ -248,15 +280,19 @@ async def build_card(ctx: ToolContext, draft: dict[str, Any]) -> tuple[dict[str,
             line_issues.append(_issue(i, "item", f"Pick the item for '{item['name']}'."))
         if qty is None or qty <= 0:
             line_issues.append(_issue(i, "qty", "How many?"))
+        rate_basis = ln.get("rate_basis")
+        if item["state"] == "ok":
+            last, hint, as_unit = await _last_prices(ctx, item["id"], sup["id"], unit or None, basis)
+            c["last_rate"], c["hint"] = last if sup["id"] else None, hint
+            if same_rate:
+                rate, rate_basis = hint["rate"], hint["basis"]
+            if same_sell:
+                sell, sell_basis = hint["sell"], hint["basis"]
+            c["rate"], c["selling_rate"] = rate, sell
+            if rate is None and (ask_rates or same_rate):
+                line_issues.append(_issue(i, "rate", f"There is no last rate for {item['name']}. What is the purchase rate?" if same_rate else f"What is the purchase rate per {as_unit}?"))
         if item["state"] == "ok" and not line_issues:
-            if sup["id"]:
-                try:
-                    last = await last_purchase_defaults(ctx.db, A._bid(ctx), catalog_item_id=uuid.UUID(item["id"]), supplier_id=uuid.UUID(sup["id"]))
-                except Exception:  # noqa: BLE001 - the last rate is only a hint
-                    last = {"source": "none"}
-                if last.get("source") not in (None, "none"):
-                    c["last_rate"] = {"rate": _f(last.get("purchase_rate")), "unit": last.get("unit"), "per_kg": _f(last.get("landing_cost_per_kg")), "date": last.get("purchase_date")}
-            payload: dict[str, Any] = {"item": item["id"], "qty": qty, "unit": unit or None, "rate_basis": ln.get("rate_basis")}
+            payload: dict[str, Any] = {"item": item["id"], "qty": qty, "unit": unit or None, "rate_basis": rate_basis, "selling_rate": sell, "selling_rate_basis": sell_basis}
             if rate is not None:
                 payload["rate"] = rate
             try:
@@ -277,6 +313,10 @@ async def build_card(ctx: ToolContext, draft: dict[str, Any]) -> tuple[dict[str,
                 c["kg_per_bag"] = row.get("kg_per_unit")
                 c["tax_percent"] = row.get("tax_percent")
                 c["hsn_code"] = row.get("hsn_code")
+                if row.get("selling_rate"):
+                    c["selling_rate"] = row["selling_shown"]
+                    c["selling_basis_key"] = {"per kg": "per_kg", "per bag": "per_bag"}[row["selling_basis"]] if bag else "per_unit"
+                    c["selling_note"] = _selling_note(row, hint, float(row.get("kg_per_unit") or 0))
         c["issues"] = line_issues
         issues.extend(line_issues)
         cards.append(c)
@@ -325,6 +365,19 @@ async def build_card(ctx: ToolContext, draft: dict[str, Any]) -> tuple[dict[str,
     return card, args
 
 
+def _selling_note(row: dict[str, Any], hint: dict[str, Any], kg: float) -> str | None:
+    """What looks wrong about a selling rate, in plain words. It can still be saved with a tap."""
+    sell, cost = float(row["selling_rate"]), float(row["landing_cost"])
+    last = float(hint["sell"] or 0) * (kg if hint["basis"] == "per_kg" else 1)
+    if sell < cost - 0.005:
+        return "Lower than the purchase rate"
+    if sell > cost * A.ODD_TIMES:
+        return "Far above the purchase rate"
+    if last and not last / A.ODD_TIMES <= sell <= last * A.ODD_TIMES:
+        return "Very different from last time"
+    return None
+
+
 async def card_for_chat(ctx: ToolContext, args: dict[str, Any]) -> dict[str, Any]:
     """The assistant's create_purchase arguments, shown as a card (no second AI call)."""
     return (await build_card(ctx, args))[0]
@@ -371,6 +424,7 @@ async def repeat_card(ctx: ToolContext, supplier: str | None, supplier_id: str |
             {
                 "catalog_item_id": str(ln.catalog_item_id), "item": ln.item_name, "qty": float(ln.qty), "unit": unit,
                 "rate": float(ln.landing_cost), "rate_basis": "per bag" if unit == "bag" else None,
+                "selling_rate": _f(ln.selling_rate) or _f(ln.selling_cost), "selling_rate_basis": "per bag" if unit == "bag" else None,
             }
         )
     return (await build_card(ctx, {"supplier_id": sup["id"], "lines": draft_lines, "terms": _terms_of(p)}))[0]

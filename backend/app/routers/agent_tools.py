@@ -317,9 +317,10 @@ def build_registry() -> ToolRegistry:
     reg.register(
         Tool(
             "create_purchase",
-            "Prepare a purchase from a supplier for the user to confirm. lines is a list of {item, qty, unit, rate, rate_basis}. "
+            "Prepare a purchase from a supplier for the user to confirm. lines is a list of {item, qty, unit, rate, rate_basis, selling_rate, selling_rate_basis}. "
             "item is the exact item name. qty is a whole number for bag, box, tin and piece. unit is kg, bag, box, piece or tin. "
             "rate is the price; for bags send rate_basis: per_kg or per_bag, from the user's words. "
+            "rate is the purchase rate; selling_rate (optional) is the price we sell at, with selling_rate_basis for bags. "
             "Omit rate only if the user wants the item's saved rate. GST comes from the catalog; set gst_inclusive true only if the user "
             "says the rate already includes GST. purchase_date is YYYY-MM-DD, defaults to today; if the user's date is far from today, "
             "confirm it and send confirm_date true. Call this even when details are missing: the form asks for them. Never guess a rate or quantity.",

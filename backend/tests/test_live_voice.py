@@ -42,12 +42,14 @@ def _screen(card):
     return {
         "supplier_id": card["supplier"]["id"], "supplier": card["supplier"]["name"], "purchase_date": card["purchase_date"], "invoice_number": card["invoice_number"],
         "gst_inclusive": card["gst_inclusive"], "confirm_date": card["confirm_date"], "terms": t, "request_id": card["request_id"],
-        "lines": [{"catalog_item_id": x["item"]["id"], "item": x["item"]["name"], "qty": x["qty"], "unit": x["unit"], "rate": x["rate"], "rate_basis": "per kg" if x["rate_basis_key"] == "per_kg" else "per bag"} for x in card["lines"]],
+        "lines": [{"catalog_item_id": x["item"]["id"], "item": x["item"]["name"], "qty": x["qty"], "unit": x["unit"], "rate": x["rate"], "rate_basis": "per kg" if x["rate_basis_key"] == "per_kg" else "per bag",
+                   "selling_rate": x["selling_rate"], "selling_rate_basis": x["selling_basis_key"], "same_rate": x["same_rate"], "same_selling_rate": x["same_selling_rate"], "no_selling_rate": x["no_selling_rate"]} for x in card["lines"]],
     }
 
 
-def _filled(h, bid, sup, item, rate=2100, qty=5):
-    return _post(h, bid, "live/purchase", draft={}, said={"supplier": sup, "lines": [{"item": item, "qty": qty, "unit": "bag", "rate": rate, "rate_basis": "per_bag"}]}).json()
+def _filled(h, bid, sup, item, rate=2100, qty=5, **line):
+    line = line or {"no_selling_rate": True}
+    return _post(h, bid, "live/purchase", draft={}, said={"supplier": sup, "lines": [{"item": item, "qty": qty, "unit": "bag", "rate": rate, "rate_basis": "per_bag", **line}]}).json()
 
 
 def _bills(h, bid):
@@ -254,3 +256,92 @@ def test_recent_purchases_open_on_the_bills():
     _post(h, bid, "live/yes", code=out["code"], heard="yes", draft=_screen(out["card"]))
     r = _post(h, bid, "tools/report/call", args={"topic": "purchases", "show": "bills"}).json()["result"]
     assert r["open"] == "bills" and r["bills"][0]["title"] == sup and r["bills"][0]["value"] == r["metrics"][0]["value"] == 10000
+
+
+def _line(h, bid):
+    return client.get(f"/v1/businesses/{bid}/trade-purchases/{_bills(h, bid)[0]['id']}", headers=h).json()["lines"][0]
+
+
+def _say(h, bid, card, **line):
+    return _post(h, bid, "live/purchase", draft=_screen(card) if card else {}, said={"lines": [line]} if line else {}).json()
+
+
+def test_both_rates_are_asked_for_and_never_filled_in_quietly():
+    h, bid = _owner_and_business()
+    sup, item, iid = _names(h, bid)
+    bought = _filled(h, bid, sup, item, rate=2050, selling_rate=2180, selling_rate_basis="per_bag")
+    assert "purchase rate ₹2,050 per bag, selling rate ₹2,180 per bag" in bought["tell"]["read_back"]["en"]
+    assert "selling rate per bag 2,180 രൂപ" in bought["tell"]["read_back"]["ml"]
+    assert _post(h, bid, "live/yes", code=bought["code"], heard="yes", draft=_screen(bought["card"])).status_code == 200
+    line = _line(h, bid)
+    assert float(line["selling_rate"]) == 2180 and float(line["landing_cost"]) == 2050
+
+    out = _post(h, bid, "live/purchase", draft={}, said={"supplier": sup, "lines": [{"item": item, "qty": 7, "unit": "bag"}]}).json()
+    assert "code" not in out and out["card"]["ready"] is False and out["card"]["lines"][0]["rate"] is None  # the known price is offered, not used
+    assert "the purchase rate, the selling rate" in out["tell"]["ask"]["en"]
+    assert out["tell"]["lines"][0]["last_time"]["en"] == "Last time: purchase rate ₹2,050 per bag, selling rate ₹2,180 per bag."
+    out = _say(h, bid, out["card"], line=1, rate=2060, rate_basis="per_bag")
+    assert out["card"]["ready"] is True and "code" not in out and "read_back" not in out["tell"]  # Save works by tap; a spoken yes waits for the answer
+    assert out["tell"]["ask"]["en"] == "Please tell me the selling rate."
+    out = _say(h, bid, out["card"], line=1, same_selling_rate=True)
+    assert out["code"] and out["card"]["lines"][0]["selling_rate"] == 2180
+    out = _say(h, bid, out["card"], line=1, no_selling_rate=True)
+    assert "no selling rate" in out["tell"]["read_back"]["en"] and out["card"]["lines"][0]["selling_rate"] is None
+    assert _post(h, bid, "live/yes", code=out["code"], heard="yes", draft=_screen(out["card"])).status_code == 200
+    # a bill without a selling rate keeps the one that is known, and it can be asked for
+    assert float(client.get(f"/v1/businesses/{bid}/catalog-items/{iid}", headers=h).json()["last_selling_rate"]) == 2180
+    rep = client.post(f"/v1/businesses/{bid}/agent/tools/report/call", headers=h, json={"args": {"topic": "item", "name": item}}).json()["result"]
+    assert {m["label"]: m["value"] for m in rep["metrics"]} | {"Purchase rate": 2060, "Selling rate": 2180} == {m["label"]: m["value"] for m in rep["metrics"]}
+    assert "Selling rate ₹2,180 a bag" in rep["say"]["en"]
+
+
+def test_the_same_as_last_time_for_both_and_a_later_correction():
+    h, bid = _owner_and_business()
+    sup, item, _ = _names(h, bid)
+    none = _post(h, bid, "live/purchase", draft={}, said={"supplier": sup, "lines": [{"item": item, "qty": 1, "unit": "bag", "same_rate": True, "same_selling_rate": True}]}).json()
+    if none["card"]["lines"][0]["hint"]["rate"] is None:
+        assert "There is no last rate" in none["tell"]["missing"][0]
+    first = _filled(h, bid, sup, item, rate=2050, selling_rate=2180)
+    _post(h, bid, "live/yes", code=first["code"], heard="yes", draft=_screen(first["card"]))
+    out = _post(h, bid, "live/purchase", draft={}, said={"supplier": sup, "lines": [{"item": item, "qty": 3, "unit": "bag", "same_rate": True, "same_selling_rate": True}]}).json()
+    ln = out["card"]["lines"][0]
+    assert (ln["rate"], ln["selling_rate"]) == (2050, 2180) and out["code"]
+    out = _say(h, bid, out["card"], line=1, selling_rate=2200)
+    ln = out["card"]["lines"][0]
+    assert (ln["rate"], ln["selling_rate"], ln["same_selling_rate"]) == (2050, 2200, False)
+    changed = _screen(out["card"])
+    changed["lines"][0]["selling_rate"] = 2300
+    assert _post(h, bid, "live/yes", code=out["code"], heard="yes", draft=changed).json()["detail"]["code"] == "read_again"  # changed after the read-back
+
+
+def test_a_selling_rate_that_looks_wrong_needs_a_tap_or_an_answer():
+    h, bid = _owner_and_business()
+    sup, item, _ = _names(h, bid)
+    for sell, word in ((1900, "lower than the purchase rate"), (12000, "far above the purchase rate")):
+        out = _filled(h, bid, sup, item, rate=2050, selling_rate=sell, selling_rate_basis="per_bag")
+        assert "code" not in out and word in out["tell"]["needs_tap"] and out["card"]["ready"] is True, sell
+    kg = _filled(h, bid, sup, item, rate=2050)["card"]["lines"][0]["kg_per_bag"]
+    if kg:
+        each = round(2180 / kg, 2)
+        asked = _filled(h, bid, sup, item, rate=2050, selling_rate=each)  # only makes sense per kg: ask, do not guess
+        assert "code" not in asked and "selling rate is per bag or per kg" in asked["tell"]["ask"]["en"]
+        said = _say(h, bid, asked["card"], line=1, selling_rate_basis="per_kg")
+        assert said["code"] and f"selling rate ₹{each:g} per kg" in said["tell"]["read_back"]["en"]
+        _post(h, bid, "live/yes", code=said["code"], heard="yes", draft=_screen(said["card"]))
+        assert abs(float(_line(h, bid)["selling_rate"]) - each * kg) < 0.01  # kept per bag, like the purchase form
+    for bad in (0, -5, "abc"):
+        out = _filled(h, bid, sup, item, rate=2050, selling_rate=bad)
+        assert "code" not in out and "selling rate" in out["tell"]["ask"]["en"], bad
+
+
+def test_prices_do_not_follow_to_another_item_or_unit():
+    line = {"item": "RICE A", "catalog_item_id": "1", "qty": 5, "unit": "bag", "rate": 900, "rate_basis": "per bag", "selling_rate": 950, "selling_rate_basis": "per_bag", "no_selling_rate": False}
+    m = lambda **said: L.merge_draft({"lines": [line]}, {"lines": [{"line": 1, **said}]})["lines"][0]  # noqa: E731
+    other = m(item="OIL")
+    assert "rate" not in other and "selling_rate" not in other
+    kilos = m(unit="kg", qty=250)
+    assert kilos["qty"] == 250 and "rate" not in kilos and "selling_rate" not in kilos
+    per_kg = L.merge_draft({"lines": [{**line, "rate": 18, "rate_basis": "per kg"}]}, {"lines": [{"line": 1, "unit": "kg"}]})["lines"][0]
+    assert per_kg["rate"] == 18 and "selling_rate" not in per_kg
+    assert "selling_rate" not in m(no_selling_rate=True) and m(no_selling_rate=True)["no_selling_rate"] is True
+    assert m(selling_rate=960)["selling_rate"] == 960 and "same_selling_rate" not in m(selling_rate=960, same_selling_rate=True)

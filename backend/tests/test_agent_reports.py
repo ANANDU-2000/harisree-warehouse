@@ -103,7 +103,7 @@ def test_reply_language_follows_the_message():
 
 def test_the_form_asks_for_everything_missing_in_one_question():
     card = {"issues": [{"field": "supplier", "message": "x"}, {"field": "rate", "message": "y"}, {"field": "rate", "message": "z"}]}
-    assert card_question(card, "en") == "Please tell me the supplier and the rate."
+    assert card_question(card, "en") == "Please tell me the supplier and the purchase rate."
     assert "സപ്ലയർ" in card_question(card, "ml")
     assert "Save" in card_question({"issues": []}, "en")
 

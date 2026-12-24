@@ -10,6 +10,7 @@ an item is open to every member exactly like ``POST /catalog-items``.
 from __future__ import annotations
 
 import difflib
+import math
 import re
 import uuid
 from datetime import date, timedelta
@@ -35,6 +36,7 @@ _UNIT_ALIASES = {
 }
 ODD_DATE_AHEAD_DAYS = 7
 ODD_DATE_BEHIND_DAYS = 365
+ODD_TIMES = 5.0  # a price this many times more or less than expected is checked with the person
 
 
 def _unit_of(v: Any) -> str:
@@ -305,6 +307,43 @@ def _fallback_rate(item: CatalogItem, unit: str, kg: float) -> float | None:
     return None
 
 
+def convert_price(price: float | None, unit: str, kg: float, to_unit: str, to_kg: float) -> float | None:
+    """A price per ``unit`` said per ``to_unit``. None when it cannot be turned over safely."""
+    if not price or price <= 0:
+        return None
+    if unit == to_unit:
+        return price / kg * to_kg if unit == "bag" and kg > 0 and to_kg > 0 and abs(kg - to_kg) > 0.001 else price
+    if unit == "bag" and to_unit == "kg" and kg > 0:
+        return price / kg
+    if unit == "kg" and to_unit == "bag" and to_kg > 0:
+        return price * to_kg
+    return None
+
+
+def _selling(label: str, ln: dict[str, Any], unit: str, kg: float, basis: str | None, cost: float) -> dict[str, Any]:
+    """The selling rate of a line, kept per unit like the purchase form does. {} when none was given."""
+    if ln.get("selling_rate") in (None, ""):
+        return {}
+    sell = _num(ln["selling_rate"], "selling_rate")
+    if not math.isfinite(sell) or sell < 0:
+        raise ToolError("selling_rate_bad", f"{label}: the selling rate must be above 0. Ask the user.")
+    if sell == 0:
+        return {}
+    if unit != "bag":
+        return {"selling_rate": round(sell, 2), "selling_shown": sell, "selling_basis": f"per {unit}"}
+    said = _basis_of(ln.get("selling_rate_basis"))
+    per_kg = (said or basis) == "per_kg"
+    if per_kg and kg <= 0:
+        raise ToolError("kg_per_bag_missing", f"{label}: how many kg is one bag? Ask the user.")
+    if said is None and kg > 0 and cost > 0:
+        # Not said per bag or per kg: it is read like the purchase rate, unless only the other way makes sense.
+        as_bag, as_kg = sell / cost, sell * kg / cost
+        mine, other = (as_kg, as_bag) if per_kg else (as_bag, as_kg)
+        if not 1 / ODD_TIMES <= mine <= ODD_TIMES and 1 / ODD_TIMES <= other <= ODD_TIMES:
+            raise ToolError("selling_basis_missing", f"{label}: is the selling rate {_inr(sell)} per bag or per kg? Ask the user and send selling_rate_basis.")
+    return {"selling_rate": round(sell * kg if per_kg else sell, 2), "selling_shown": sell, "selling_basis": "per kg" if per_kg else "per bag"}
+
+
 async def _purchase_line(ctx: ToolContext, i: int, ln: Any, seen: set, gst_inclusive: bool) -> dict[str, Any]:
     from app.services.purchase_line_unit_validation import validate_purchase_line_unit
 
@@ -351,6 +390,7 @@ async def _purchase_line(ctx: ToolContext, i: int, ln: Any, seen: set, gst_inclu
             row.update(kg_per_unit=kg, landing_cost_per_kg=round(float(R) / kg, 4))
     else:
         row.update(landing_cost=float(R), rate_basis=f"per {unit}")
+    row.update(_selling(label, ln, unit, kg, basis, row["landing_cost"]))
     tax = float(item.tax_percent or 0)
     if tax > 0:
         row.update(tax_percent=tax, tax_mode="inclusive" if gst_inclusive else "exclusive")
@@ -433,7 +473,7 @@ async def prepare_purchase(ctx: ToolContext, args: dict[str, Any]) -> dict[str, 
     return out
 
 
-_DISPLAY_ONLY = ("rate_basis", "rate_source")
+_DISPLAY_ONLY = ("rate_basis", "rate_source", "selling_shown", "selling_basis")
 
 
 def _purchase_body(a: dict[str, Any]):
@@ -441,7 +481,7 @@ def _purchase_body(a: dict[str, Any]):
 
     def line(x: dict[str, Any]) -> dict[str, Any]:  # money fields are strings: the schema rejects floats
         out = {
-            k: str(v) if k in ("qty", "landing_cost", "kg_per_unit", "landing_cost_per_kg", "tax_percent") else v
+            k: str(v) if k in ("qty", "landing_cost", "kg_per_unit", "landing_cost_per_kg", "tax_percent", "selling_rate") else v
             for k, v in x.items()
             if k not in _DISPLAY_ONLY
         }
@@ -479,7 +519,8 @@ def summarize_purchase(a: dict[str, Any]) -> str:
         gst = f", GST {x['tax_percent']:g}% {'included' if x.get('tax_mode') == 'inclusive' else 'extra'}" if x.get("tax_percent") else ""
         rate = _inr(x["landing_cost_per_kg"] if bag_per_kg else x["landing_cost"])
         saved = " (saved rate)" if x.get("rate_source") == "saved rate" else ""
-        return f"{x['qty']:g} {x['unit']} {x['item_name']} @ {rate} {basis}{extra}{saved}{gst}"
+        sell = f", selling {_inr(x['selling_shown'])} {x['selling_basis']}" if x.get("selling_rate") else ""
+        return f"{x['qty']:g} {x['unit']} {x['item_name']} @ {rate} {basis}{extra}{saved}{gst}{sell}"
 
     inv = f", invoice {a['invoice_number']}" if a.get("invoice_number") else ""
     dup = " Saving even if a similar purchase exists." if a.get("allow_duplicate") else ""

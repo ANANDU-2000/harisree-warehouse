@@ -101,8 +101,13 @@ def tools_for(can_buy: bool, can_count: bool, money: bool) -> list[dict[str, Any
             "type": "OBJECT",
             "properties": {
                 "line": {"type": "INTEGER", "description": "1 for the first item on the form, when changing one that is already there"},
-                "item": _S, "qty": _N, "unit": {"type": "STRING", "enum": ["bag", "kg", "box", "tin", "piece"]}, "rate": _N,
-                "rate_basis": {"type": "STRING", "enum": ["per_bag", "per_kg"]}, "remove": {"type": "BOOLEAN"},
+                "item": _S, "qty": _N, "unit": {"type": "STRING", "enum": ["bag", "kg", "box", "tin", "piece"]}, "rate": {"type": "NUMBER", "description": "the purchase rate: what we pay the supplier"},
+                "rate_basis": {"type": "STRING", "enum": ["per_bag", "per_kg"]},
+                "selling_rate": {"type": "NUMBER", "description": "the price we will sell at; never put it in rate"}, "selling_rate_basis": {"type": "STRING", "enum": ["per_bag", "per_kg"]},
+                "same_rate": {"type": "BOOLEAN", "description": "the person said the purchase rate is the same as last time"},
+                "same_selling_rate": {"type": "BOOLEAN", "description": "the person said the selling rate is the same as last time"},
+                "no_selling_rate": {"type": "BOOLEAN", "description": "the person does not want to give a selling rate"},
+                "remove": {"type": "BOOLEAN"},
             },
         }
         out.append(_fn(
@@ -131,6 +136,8 @@ def instructions(*, name: str, role: str, items: list[str], suppliers: list[str]
         "TRUTH: every figure comes from a tool result in this talk. If you have no result, call the tool. Never estimate a number, price or name. If a tool says no or fails, say so plainly.",
         "BUYING: call purchase_form at once. Then follow its result: when something is missing, ask for all of it in ONE short question; when names are offered, ask which one. "
         "When it gives read_back, say read_back completely, with its question, then stop and wait. When the person then says yes, call save_now. If they change anything, call purchase_form again. "
+        "TWO PRICES: rate is what we pay (purchase rate, buying rate, വാങ്ങുന്ന വില, or just 'rate'). selling_rate is what we sell at (selling rate, sale price, വിൽക്കുന്ന വില, വിൽപന വില). One price alone is the purchase rate. Always ask for both when missing, in the same question, and say last_time if it is given, so they can answer 'same'. "
+        "'Same as last time' for one of them: send only same_rate or only same_selling_rate; for both, send both. 'No selling rate', 'skip it', 'later': send no_selling_rate. Never send same_rate, same_selling_rate or no_selling_rate unless the person said so. "
         "If the result says needs_tap, tell them why and ask them to press Save on the screen. Never say something is saved until save_now says saved.",
         "COUNTING: 'there are 12 bags of rice' is count_stock; follow read_back in the same way. You cannot delete, pay, record sales or change System stock by voice: tell them which page does it.",
         "WHICH REPORT: 'what should I order today', 'what do we need', 'എന്തൊക്കെ ഓർഡർ ചെയ്യണം' (still to be done) is always low_stock, never purchases. The last price or rate of an item is topic item with its name, never purchases. 'Who sells it', 'who did we get it from', 'call the rice supplier', 'ആരാണ് തരുന്നത്' is sellers; you cannot dial, so say the Call button is on the screen. 'What did we buy / order' is purchases. 'What is coming' is deliveries.",
@@ -238,18 +245,49 @@ def merge_draft(draft: dict[str, Any] | None, said: dict[str, Any]) -> dict[str,
             i = len(lines) - 1
         cur = lines[i]
         if new.get("item") and _w(new["item"]) != _w(cur.get("item")):
-            if cur.get("catalog_item_id") and new.get("rate") is None:
+            had = cur.get("catalog_item_id")
+            if had and new.get("rate") is None:
                 cur.pop("rate", None)  # the price was for the other item
             cur.pop("catalog_item_id", None)
             cur["item"] = new["item"]
+            if had:
+                for k in ("selling_rate", "selling_rate_basis", "same_rate", "same_selling_rate", "no_selling_rate"):
+                    cur.pop(k, None)
         if new.get("unit") and new["unit"] != cur.get("unit"):
-            cur["unit"] = new["unit"]
-            cur.pop("rate_basis", None)
-        for k in ("qty", "rate", "rate_basis"):
+            _new_unit(cur, str(new["unit"]))
+        for price, basis, same in (("rate", "rate_basis", "same_rate"), ("selling_rate", "selling_rate_basis", "same_selling_rate")):
+            if new.get(price) not in (None, ""):
+                cur.pop(same, None)
+                if price == "selling_rate":
+                    cur.pop(basis, None)
+                    cur.pop("no_selling_rate", None)
+            elif new.get(same):
+                for k in (price, basis, *(["no_selling_rate"] if price == "selling_rate" else [])):
+                    cur.pop(k, None)
+                cur[same] = True
+        if new.get("no_selling_rate") and new.get("selling_rate") in (None, "") and not new.get("same_selling_rate"):
+            for k in ("selling_rate", "selling_rate_basis", "same_selling_rate"):
+                cur.pop(k, None)
+            cur["no_selling_rate"] = True
+        for k in ("qty", "rate", "rate_basis", "selling_rate", "selling_rate_basis"):
             if new.get(k) not in (None, ""):
                 cur[k] = new[k]
     out["lines"] = [x for j, x in enumerate(lines) if j not in gone]
     return out
+
+
+def _new_unit(cur: dict[str, Any], unit: str) -> None:
+    """Bags became kg, or the other way. A price per kg stays a price per kg; a price per bag means nothing per kg, so it is asked again."""
+    old, cur["unit"] = cur.get("unit"), unit
+    for price, basis in (("rate", "rate_basis"), ("selling_rate", "selling_rate_basis")):
+        per_kg = old == "kg" or "kg" in str(cur.get(basis) or "")
+        cur.pop(basis, None)
+        if old and cur.get(price) is not None:
+            if per_kg and unit in ("bag", "kg"):
+                if unit == "bag":
+                    cur[basis] = "per_kg"
+            else:
+                cur.pop(price)
 
 
 def _line_for(lines: list[dict[str, Any]], new: dict[str, Any]) -> int | None:

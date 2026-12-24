@@ -453,6 +453,14 @@ async def _which_item(ctx: ToolContext, said: str) -> tuple[CatalogItem | None, 
     }
 
 
+def _selling_rate(item: CatalogItem, pts: list[Any], unit: str) -> tuple[float | None, str]:
+    """The newest selling rate on the item's bills in this unit, else the one saved on the item."""
+    for ln, _d, _s in reversed(pts):
+        if v := float(ln.selling_rate or ln.selling_cost or 0):
+            return v, unit
+    return float(item.default_selling_cost or 0) or None, (item.default_purchase_unit or item.default_unit or "unit").lower()
+
+
 async def _item(ctx: ToolContext, args: dict[str, Any], today: date) -> dict[str, Any]:
     said = str(args.get("name") or "").strip()
     if not said:
@@ -486,7 +494,12 @@ async def _item(ctx: ToolContext, args: dict[str, Any], today: date) -> dict[str
             en += f" Last bought at {inr(rate)} a {last_unit} from {sname} on {d.strftime('%d %b')}."
             ml += f" അവസാനം {sname} നിന്ന് {last_unit} ഒന്നിന് {num(rate)} രൂപയ്ക്ക് വാങ്ങി."
             prev = float(pts[-2][0].landing_cost) if len(pts) > 1 else 0
-            metrics.append(_metric("Last price", rate, "money", unit=f"a {last_unit}", change=_change(rate, prev)))
+            metrics.append(_metric("Purchase rate", rate, "money", unit=f"a {last_unit}", change=_change(rate, prev)))
+        sell, sell_unit = _selling_rate(item, pts, last_unit)
+        if sell:
+            en += f" Selling rate {inr(sell)} a {sell_unit}."
+            ml += f" വിൽക്കുന്ന റേറ്റ് {sell_unit} ഒന്നിന് {num(sell)} രൂപ."
+            metrics.append(_metric("Selling rate", sell, "money", unit=f"a {sell_unit}"))
         if len(pts) > 1:
             trend = {"title": f"Price per {last_unit}", "kind": "money", "points": [{"label": d.strftime("%d %b"), "value": float(ln.landing_cost)} for ln, d, _ in pts]}
     from app.services import buying_memory

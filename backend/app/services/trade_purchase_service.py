@@ -895,7 +895,11 @@ async def _sync_purchase_memory(
             if snap:
                 wt = _line_total_weight(li)
                 sell_raw = li.selling_rate if li.selling_rate is not None else None
-                item.last_selling_rate = dp.rate(sell_raw) if sell_raw is not None else None
+                # A bill without a selling rate keeps the one we know, as long as it is for the same unit.
+                if sell_raw is not None:
+                    item.last_selling_rate = dp.rate(sell_raw)
+                elif (item.last_line_unit or "").strip().lower() != (li.unit or "").strip().lower():
+                    item.last_selling_rate = None
                 item.last_supplier_id = body.supplier_id
                 item.last_broker_id = body.broker_id
                 item.last_trade_purchase_id = trade_purchase_id

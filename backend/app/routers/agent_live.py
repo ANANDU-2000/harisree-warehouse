@@ -220,6 +220,7 @@ async def _hold(ctx: ToolContext, tool: str, args: dict[str, Any]) -> str:
 
 
 def _odd_price(card: dict[str, Any]) -> str | None:
+    """What looks wrong about a price, or None."""
     for ln in card["lines"]:
         last, rate = ln.get("last_rate") or {}, ln.get("rate")
         if not rate:
@@ -229,7 +230,9 @@ def _odd_price(card: dict[str, Any]) -> str | None:
         was = last.get("per_kg") if now_kg and last.get("per_kg") else (last.get("rate") if last.get("unit") == ln["unit"] and ln.get("rate_basis_key") != "per_kg" else None)
         now = now_kg if now_kg and last.get("per_kg") else rate
         if was and (now > was * ODD_PRICE or now < was / ODD_PRICE):
-            return ln["item"]["name"]
+            return f"The purchase rate for {ln['item']['name']} is very different from last time."
+        if ln.get("selling_note"):
+            return f"The selling rate for {ln['item']['name']} is {ln['selling_note'][0].lower()}{ln['selling_note'][1:]}."
     return None
 
 
@@ -239,21 +242,44 @@ def _rs(v: Any) -> str:
 
 _ASK = {
     "supplier": ("the supplier", "supplier ആരാണ്"), "item": ("the item", "ഏത് ഐറ്റം"), "qty": ("how many", "എത്ര എണ്ണം"), "unit": ("bag, box or kg", "bag ആണോ kg ആണോ"),
-    "rate": ("the rate", "rate എത്ര"), "rate_basis": ("whether the rate is per bag or per kg", "rate ഒരു bag-നാണോ kg-നാണോ"), "date": ("the date", "തീയതി"),
+    "rate": ("the purchase rate", "purchase rate എത്ര"), "rate_basis": ("whether the purchase rate is per bag or per kg", "purchase rate ഒരു bag-നാണോ kg-നാണോ"),
+    "selling_rate": ("the selling rate", "selling rate എത്ര"), "selling_basis": ("whether the selling rate is per bag or per kg", "selling rate ഒരു bag-നാണോ kg-നാണോ"), "date": ("the date", "തീയതി"),
     "broker": ("which broker", "ഏത് broker"), "kg_per_bag": ("the kg in one bag", "ഒരു bag എത്ര kg"), "lines": ("the items", "ഏതൊക്കെ ഐറ്റം"),
 }
+
+
+def _per(ln: dict[str, Any], basis: str | None) -> str:
+    return "per kg" if basis == "per_kg" or ln["unit"] == "kg" else f"per {ln['unit'] or 'unit'}"
+
+
+def _no_sell(card: dict[str, Any]) -> list[dict[str, Any]]:
+    """Lines whose selling rate still has to be asked. It is not needed to save: a tap on Save, or "no selling rate", goes on without it."""
+    return [ln for ln in card["lines"] if ln["selling_rate"] is None and not ln["no_selling_rate"]]
+
+
+def _last_time(ln: dict[str, Any]) -> dict[str, str] | None:
+    """The last prices, only while one of them is still being asked."""
+    h = ln.get("hint") or {}
+    want = [k for k, open_ in (("rate", ln["rate"] is None), ("sell", ln in _no_sell({"lines": [ln]}))) if open_ and h.get(k)]
+    if not want:
+        return None
+    per = _per(ln, h["basis"]) if ln["unit"] else ""
+    word = {"rate": "purchase rate", "sell": "selling rate"}
+    return {"en": "Last time: " + ", ".join(f"{word[k]} {_rs(h[k])} {per}".strip() for k in want) + ".", "ml": "കഴിഞ്ഞ തവണ " + ", ".join(f"{word[k]} {per} {num(h[k])} രൂപ" for k in want) + "."}
 
 
 def _tell(card: dict[str, Any]) -> dict[str, Any]:
     """What the voice needs to go on, in words. The numbers are the server's."""
     lines = [
-        {"line": i + 1, "item": ln["item"]["name"], "qty": amount(ln["qty"], ln["unit"] or "") if ln["qty"] else None, "rate": f"{_rs(ln['rate'])} {ln['rate_basis'] or ''}".strip() if ln.get("rate") else None}
+        {"line": i + 1, "item": ln["item"]["name"], "qty": amount(ln["qty"], ln["unit"] or "") if ln["qty"] else None, "rate": f"{_rs(ln['rate'])} {ln['rate_basis'] or ''}".strip() if ln.get("rate") else None,
+         "selling_rate": f"{_rs(ln['selling_rate'])} {_per(ln, ln['selling_basis_key'])}" if ln.get("selling_rate") else "none wanted" if ln["no_selling_rate"] else None, "last_time": _last_time(ln)}
         for i, ln in enumerate(card["lines"])
     ]
     out: dict[str, Any] = {"supplier": card["supplier"]["name"] or None, "lines": lines, "total": _rs(card["total"]) if card["total"] is not None else None}
-    if card["issues"]:
-        fields = list(dict.fromkeys(i["field"] for i in card["issues"]))
-        out["missing"] = [i["message"] for i in card["issues"]][:6]
+    sell = _no_sell(card)
+    if card["issues"] or sell:
+        fields = list(dict.fromkeys([i["field"] for i in card["issues"]] + (["selling_rate"] if sell else [])))
+        out["missing"] = ([i["message"] for i in card["issues"]] + [f"What is the selling rate of {ln['item']['name']}?" for ln in sell if ln["item"]["name"]])[:8]
         out["ask"] = {"en": "Please tell me " + ", ".join(_ASK.get(f, (f, f))[0] for f in fields) + ".", "ml": ", ".join(_ASK.get(f, (f, f))[1] for f in fields) + " എന്ന് പറയാമോ?"}
         choose = {}
         for key, r in [("supplier", card["supplier"]), ("broker", card.get("broker") or {}), *((f"item {i + 1}", ln["item"]) for i, ln in enumerate(card["lines"]))]:
@@ -268,9 +294,10 @@ def _read_back(card: dict[str, Any]) -> dict[str, str]:
     en, ml = [], []
     for ln in card["lines"]:
         q = amount(ln["qty"], ln["unit"])
-        per = "per kg" if ln["rate_basis_key"] == "per_kg" or ln["unit"] == "kg" else f"per {ln['unit']}"
-        en.append(f"{q} of {ln['item']['name']} at {_rs(ln['rate'])} {per}")
-        ml.append(f"{ln['item']['name']} {q}, {per} {num(ln['rate'])} രൂപ")
+        per, sell = _per(ln, ln["rate_basis_key"]), ln["selling_rate"]
+        sper = _per(ln, ln["selling_basis_key"])
+        en.append(f"{q} of {ln['item']['name']}, purchase rate {_rs(ln['rate'])} {per}, " + (f"selling rate {_rs(sell)} {sper}" if sell else "no selling rate"))
+        ml.append(f"{ln['item']['name']} {q}, purchase rate {per} {num(ln['rate'])} രൂപ, " + (f"selling rate {sper} {num(sell)} രൂപ" if sell else "selling rate ഇല്ല"))
     days = card["terms"].get("payment_days")
     return {
         "en": f"{card['supplier']['name']}: {'; '.join(en)}. Total {_rs(card['total'])}{f', payment in {days} days' if days else ''}. Shall I save it?",
@@ -291,13 +318,15 @@ async def live_purchase(business_id: uuid.UUID, body: FormIn, m: Member, user: M
     ctx = _ctx(business_id, m, db, user)
     if not _may("create_purchase", ctx):
         raise HTTPException(403, "forbidden")
-    card, args = await build_card(ctx, {**L.merge_draft(body.draft, body.said), "pick_only_match": True})
+    card, args = await build_card(ctx, {**L.merge_draft(body.draft, body.said), "pick_only_match": True, "ask_rates": True})
     out: dict[str, Any] = {"card": card, "tell": _tell(card)}
     if not card["ready"] or args is None:
         return out
     odd = _odd_price(card)
     if odd:
-        out["tell"]["needs_tap"] = f"The rate for {odd} is very different from last time. Ask the person to check it and press Save on the screen."
+        out["tell"]["needs_tap"] = f"{odd} Ask the person to check it and press Save on the screen."
+        return out
+    if _no_sell(card):
         return out
     out["tell"]["read_back"] = _read_back(card)
     out["code"] = await _hold(ctx, "voice:create_purchase", args)

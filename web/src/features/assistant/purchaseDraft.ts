@@ -10,6 +10,15 @@ export interface CardLine {
   rate_basis: string | null
   kg_per_bag: number | null
   tax_percent: number | null
+  /** What we sell it at. Not needed to save. `note`: what looks wrong about it, in words. */
+  selling_rate: number | null
+  selling_basis_key: 'per_kg' | 'per_bag' | 'per_unit' | null
+  selling_note: string | null
+  /** the prices of last time, said the way this line is */
+  hint: { rate: number | null; sell: number | null; basis: 'per_kg' | 'per_bag' | 'per_unit' } | null
+  same_rate?: boolean
+  same_selling_rate?: boolean
+  no_selling_rate?: boolean
   last_rate: { rate: number | null; unit: string | null; per_kg: number | null; date: string | null } | null
   issues: Issue[]
 }
@@ -56,6 +65,11 @@ export function draftOf(c: Card, freshTerms = false) {
       unit: l.unit,
       rate: l.rate,
       rate_basis: l.unit === 'bag' ? (l.rate_basis_key === 'per_kg' ? 'per kg' : 'per bag') : undefined,
+      selling_rate: l.selling_rate ?? undefined,
+      selling_rate_basis: l.selling_basis_key ?? undefined,
+      same_rate: l.same_rate || undefined,
+      same_selling_rate: l.same_selling_rate || undefined,
+      no_selling_rate: l.no_selling_rate || undefined,
     })),
     purchase_date: c.purchase_date,
     invoice_number: c.invoice_number ?? undefined,

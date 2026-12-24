@@ -17,8 +17,12 @@ const UNITS = ['bag', 'kg', 'box', 'tin', 'piece']
 const PLURAL: Record<string, string> = { bag: 'bags', box: 'boxes', tin: 'tins', piece: 'pieces' }
 const num = (v: string): number | null => (v.trim() === '' || Number.isNaN(Number(v)) ? null : Number(v))
 const issuesFor = (c: Card, line: number | null, ...fields: string[]) => c.issues.filter((i) => i.line === line && fields.includes(i.field)).map((i) => i.message)
-const rateUnit = (l: CardLine) => (l.rate_basis_key === 'per_kg' ? 'kg' : (l.unit ?? ''))
-const EMPTY_LINE: CardLine = { item: { id: null, name: '', state: 'missing', candidates: [] }, qty: null, unit: null, rate: null, rate_basis_key: null, rate_basis: null, kg_per_bag: null, tax_percent: null, last_rate: null, issues: [] }
+const perWord = (l: CardLine, basis: CardLine['rate_basis_key']) => (basis === 'per_kg' ? 'kg' : (l.unit ?? ''))
+/** Paise only when there are any, so a large total stays on one line. */
+const rs = (v: number) => formatMoney(v).replace(/\.00$/, '')
+const priced = (v: number, per: string) => `${rs(v)}${per ? ` a ${per}` : ''}`
+const BASIS = [{ value: 'per_bag', label: 'per bag' }, { value: 'per_kg', label: 'per kg' }]
+const EMPTY_LINE: CardLine = { item: { id: null, name: '', state: 'missing', candidates: [] }, qty: null, unit: null, rate: null, rate_basis_key: null, rate_basis: null, kg_per_bag: null, tax_percent: null, last_rate: null, selling_rate: null, selling_basis_key: null, selling_note: null, hint: null, issues: [] }
 
 function Num({ label, value, onChange, testid, step }: { label: string; value: number | null; onChange: (v: number | null) => void; testid?: string; step?: string }) {
   return <Input label={label} inputMode="decimal" type="number" step={step ?? 'any'} min="0" value={value ?? ''} onChange={(e) => onChange(num(e.target.value))} data-testid={testid} />
@@ -107,7 +111,7 @@ export function PurchaseCard({ bid, initial, onSaved, onDismiss, live }: { bid: 
   const t = card.terms
 
   /** One detail: label, value, and the box to change it when tapped. A missing one glows. */
-  const row = (key: string, label: string, value: string, problems: string[], editor: ReactNode, hint = '', testid?: string) => {
+  const row = (key: string, label: string, value: string, problems: string[], editor: ReactNode, hint = '', testid?: string, warn = false) => {
     const open = editing === key
     return (
       <div key={key} data-testid={testid} className="py-0.5">
@@ -121,7 +125,7 @@ export function PurchaseCard({ bid, initial, onSaved, onDismiss, live }: { bid: 
             <span className="w-[74px] shrink-0 text-[15px] text-muted">{label}</span>
             <span className="min-w-0 flex-1">
               {value && <span key={value} className="field-new block text-base leading-5 font-semibold break-words text-text">{value}</span>}
-              {problems[0] ? <span className="block text-sm font-medium text-primary">{problems[0]}</span> : hint && <span className="block text-[13px] text-muted">{hint}</span>}
+              {problems[0] ? <span className="block text-sm font-medium text-primary">{problems[0]}</span> : hint && <span className={clsx('block text-[13px]', warn ? 'font-semibold text-error' : 'text-muted')}>{hint}</span>}
             </span>
             <Pencil className="size-4 shrink-0 text-muted" aria-hidden />
           </button>
@@ -146,7 +150,8 @@ export function PurchaseCard({ bid, initial, onSaved, onDismiss, live }: { bid: 
           {choices('supplier', card.supplier, (c) => edit({ ...card, supplier: picked(c), broker: null }, true, true))}
         </div>
         {card.lines.map((l, i) => {
-          const last = l.last_rate?.rate != null ? `Last ${formatMoney(l.last_rate.rate)}${l.last_rate.unit ? ` a ${l.last_rate.unit}` : ''}${l.last_rate.date ? `, ${formatDate(l.last_rate.date)}` : ''}` : ''
+          const h = l.hint
+          const lastBuy = h?.rate ? `Last ${priced(h.rate, perWord(l, h.basis))}` : '', lastSell = h?.sell ? `Last ${priced(h.sell, perWord(l, h.basis))}` : ''
           const many = card.lines.length > 1
           return (
             <div key={i} role="group" aria-label={`Item ${i + 1}`} data-testid={`card-line-${i}`} className={clsx(many && 'mt-1 border-t border-border pt-1')}>
@@ -166,12 +171,20 @@ export function PurchaseCard({ bid, initial, onSaved, onDismiss, live }: { bid: 
                   <Select label="Unit" value={l.unit ?? ''} onChange={(e) => setLine(i, { unit: e.target.value || null }, true)} data-testid={`card-unit-${i}`} placeholder="Choose" options={UNITS.map((u) => ({ value: u, label: u }))} />
                 </div>
               ), l.unit === 'bag' && l.kg_per_bag && l.qty ? `${formatQty(l.kg_per_bag * l.qty)} kg` : '')}
-              {row(`rate-${i}`, 'Rate', l.rate != null ? `${formatMoney(l.rate)}${rateUnit(l) ? ` a ${rateUnit(l)}` : ''}` : '', issuesFor(card, i, 'rate', 'rate_basis'), (
+              {row(`rate-${i}`, 'Buy rate', l.rate != null ? priced(l.rate, perWord(l, l.rate_basis_key)) : '', issuesFor(card, i, 'rate', 'rate_basis'), (
                 <div className="grid grid-cols-2 gap-2">
-                  <Num label="Rate (₹)" value={l.rate} onChange={(v) => setLine(i, { rate: v })} testid={`card-rate-${i}`} />
-                  {l.unit === 'bag' && <Select label="Rate is" value={l.rate_basis_key === 'per_kg' ? 'per_kg' : 'per_bag'} onChange={(e) => setLine(i, { rate_basis_key: e.target.value as 'per_kg' | 'per_bag' }, true)} data-testid={`card-basis-${i}`} options={[{ value: 'per_bag', label: 'per bag' }, { value: 'per_kg', label: 'per kg' }]} />}
+                  <Num label="Buy rate ₹" value={l.rate} onChange={(v) => setLine(i, { rate: v, same_rate: false })} testid={`card-rate-${i}`} />
+                  {l.unit === 'bag' && <Select label="Rate is" value={l.rate_basis_key === 'per_kg' ? 'per_kg' : 'per_bag'} onChange={(e) => setLine(i, { rate_basis_key: e.target.value as 'per_kg' | 'per_bag' }, true)} data-testid={`card-basis-${i}`} options={BASIS} />}
                 </div>
-              ), last)}
+              ), lastBuy, `card-buy-${i}`)}
+              {l.rate == null && h?.rate && <div className="px-2 pb-1"><Chip onClick={() => { setEditing(null); setLine(i, { rate: h.rate, rate_basis_key: h.basis, same_rate: false }, true) }}>Same as last: {rs(h.rate)}</Chip></div>}
+              {row(`sell-${i}`, 'Sell rate', l.selling_rate != null ? priced(l.selling_rate, perWord(l, l.selling_basis_key ?? l.rate_basis_key)) : '', issuesFor(card, i, 'selling_rate', 'selling_basis'), (
+                <div className="grid grid-cols-2 gap-2">
+                  <Num label="Sell rate ₹" value={l.selling_rate} onChange={(v) => setLine(i, { selling_rate: v, same_selling_rate: false, no_selling_rate: false })} testid={`card-sell-${i}`} />
+                  {l.unit === 'bag' && <Select label="Rate is" value={(l.selling_basis_key ?? l.rate_basis_key) === 'per_kg' ? 'per_kg' : 'per_bag'} onChange={(e) => setLine(i, { selling_basis_key: e.target.value as 'per_kg' | 'per_bag' }, true)} data-testid={`card-sell-basis-${i}`} options={BASIS} />}
+                </div>
+              ), l.selling_note ?? (l.selling_rate == null && !lastSell ? 'Optional' : lastSell), `card-selling-${i}`, !!l.selling_note)}
+              {l.selling_rate == null && h?.sell && <div className="px-2 pb-1"><Chip onClick={() => { setEditing(null); setLine(i, { selling_rate: h.sell, selling_basis_key: h.basis, same_selling_rate: false, no_selling_rate: false }, true) }}>Same as last: {rs(h.sell)}</Chip></div>}
             </div>
           )
         })}
@@ -204,13 +217,13 @@ export function PurchaseCard({ bid, initial, onSaved, onDismiss, live }: { bid: 
       </div>
 
       {general.map((i) => <p key={i.message} role="alert" className="px-2 text-sm font-semibold text-error">{i.message}</p>)}
-      {live?.needsTap && <p role="alert" className="rounded-xl bg-warning-bg px-3 py-2 text-sm font-semibold text-warning" data-testid="card-needs-tap">Check this, then press Save. The rate is very different from last time, or this bill may be a copy.</p>}
+      {live?.needsTap && <p role="alert" className="rounded-xl bg-warning-bg px-3 py-2 text-sm font-semibold text-warning" data-testid="card-needs-tap">Check this, then press Save. A price looks unusual, or this bill may be a copy.</p>}
       {error && <p role="alert" className="px-2 text-sm font-semibold text-error" data-testid="card-error">{error}</p>}
 
       <div className="flex items-center gap-2 border-t border-border px-2 pt-2.5">
         <p className="min-w-0 flex-1" data-testid="card-total" aria-live="polite">
           <span className="block text-[13px] text-muted">{state === 'checking' ? 'Checking…' : 'Total'}</span>
-          <span key={card.total ?? 0} className={clsx('block text-xl leading-6 font-bold text-text', card.total != null && 'field-new')}>{card.total != null ? formatMoney(card.total) : asked ? '—' : ''}</span>
+          <span key={card.total ?? 0} className={clsx('block text-xl leading-6 font-bold whitespace-nowrap text-text', card.total != null && 'field-new')}>{card.total != null ? rs(card.total) : asked ? '—' : ''}</span>
         </p>
         <Button variant="secondary" onClick={onDismiss} disabled={busy} className="min-h-12 px-4">Cancel</Button>
         {!anyway && <Button onClick={() => void save(false)} disabled={busy || state === 'checking' || !card.ready} data-testid="card-save" className="min-h-12 px-6">{busy ? 'Saving…' : 'Save'}</Button>}
