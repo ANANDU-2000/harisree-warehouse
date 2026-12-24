@@ -1,13 +1,13 @@
-/** Port of realtime_events_provider.dart: poll GET /realtime/recent every 25s (foreground) and invalidate affected data. */
+/** Port of realtime_events_provider.dart: poll GET /realtime/recent every 10s (foreground) and refresh what other people changed. */
 import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import { api, bizPath } from '@/api/client'
 import { useBusinessId } from '@/auth/session'
 
 type Ev = { type?: string; created_at?: string; payload?: unknown }
-export function classifyRealtimeEventType(type: string) {
-  return { notifications: type === 'notification.changed', warehouse: type === 'stock.changed' || type === 'stock.activity_changed' || type === 'purchase.changed', delivery: type === 'purchase.changed', catalog: type === 'catalog.changed', contacts: type === 'contacts.changed' }
-}
+/** What an event touches. Any data change can move numbers on every screen (a count changes Home, Low, Reports...), so there is one kind. */
+export const classifyRealtimeEventType = (type: string): 'notifications' | 'data' | null =>
+  type === 'notification.changed' ? 'notifications' : /^(stock|purchase|catalog|contacts)\./.test(type) ? 'data' : null
 export function itemIdsFromRealtimePayload(payload: unknown): Set<string> {
   const out = new Set<string>()
   if (!payload || typeof payload !== 'object') return out
@@ -17,23 +17,19 @@ export function itemIdsFromRealtimePayload(payload: unknown): Set<string> {
   return out
 }
 export function applyRealtimeEvents(qc: QueryClient, bid: string, events: Ev[], seen: Set<string>, initial: boolean) {
-  let n = false, w = false, d = false, c = false, k = false
+  let notifications = false, data = false
   for (const e of events) {
     const key = `${e.type}:${e.created_at}:${JSON.stringify(e.payload ?? '')}`
     const isNew = !seen.has(key); seen.add(key)
     if (!isNew || initial) continue
-    const t = classifyRealtimeEventType(e.type ?? '')
-    n ||= t.notifications; w ||= t.warehouse; d ||= t.delivery; c ||= t.catalog; k ||= t.contacts
+    const kind = classifyRealtimeEventType(e.type ?? '')
+    data ||= kind === 'data'; notifications ||= kind === 'notifications'
   }
-  const inv = (root: string) => void qc.invalidateQueries({ queryKey: [root, bid] })
-  if (n) inv('notifications')
-  if (w) { inv('stock'); inv('home'); inv('staff'); inv('trade-purchases'); inv('purchases') }
-  if (d) { inv('trade-purchases'); inv('staff') }
-  if (c) { inv('catalog'); inv('catalog-items') }
-  if (k) inv('contacts')
-  return n || w || d || c || k
+  if (data) void qc.invalidateQueries()
+  else if (notifications) void qc.invalidateQueries({ queryKey: ['notifications', bid] })
+  return data || notifications
 }
-export function useRealtime(intervalMs = 25_000) {
+export function useRealtime(intervalMs = 10_000) {
   const bid = useBusinessId()
   const qc = useQueryClient()
   useEffect(() => {

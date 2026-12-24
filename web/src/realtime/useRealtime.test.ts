@@ -4,10 +4,9 @@ import { applyRealtimeEvents, classifyRealtimeEventType, itemIdsFromRealtimePayl
 
 describe('realtime', () => {
   it('classifies event types like the Dart provider', () => {
-    expect(classifyRealtimeEventType('stock.changed').warehouse).toBe(true)
-    expect(classifyRealtimeEventType('purchase.changed')).toMatchObject({ warehouse: true, delivery: true })
-    expect(classifyRealtimeEventType('notification.changed').notifications).toBe(true)
-    expect(classifyRealtimeEventType('ping').warehouse).toBe(false)
+    for (const t of ['stock.changed', 'stock.physical_counted', 'purchase.changed', 'catalog.changed', 'contacts.changed']) expect(classifyRealtimeEventType(t)).toBe('data')
+    expect(classifyRealtimeEventType('notification.changed')).toBe('notifications')
+    expect(classifyRealtimeEventType('ping')).toBe(null)
   })
   it('collects item ids', () => {
     expect([...itemIdsFromRealtimePayload({ item_id: 'a', item_ids: ['b', '', 'c'] })]).toEqual(['a', 'b', 'c'])
@@ -19,6 +18,8 @@ describe('realtime', () => {
     expect(applyRealtimeEvents(qc, 'b', ev, seen, true)).toBe(false)
     expect(applyRealtimeEvents(qc, 'b', ev, seen, false)).toBe(false)
     expect(applyRealtimeEvents(qc, 'b', [{ type: 'catalog.changed', created_at: '2' }], seen, false)).toBe(true)
-    expect(spy).toHaveBeenCalledWith({ queryKey: ['catalog', 'b'] })
+    expect(spy).toHaveBeenLastCalledWith()
+    expect(applyRealtimeEvents(qc, 'b', [{ type: 'notification.changed', created_at: '3' }], seen, false)).toBe(true)
+    expect(spy).toHaveBeenLastCalledWith({ queryKey: ['notifications', 'b'] })
   })
 })
