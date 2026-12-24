@@ -17,7 +17,13 @@ PUBLIC_ALLOWED_PREFIXES = (
     "/v1/client-errors",
     "/public/items/",  # QR label pages: stock/location only, no money, rate-limited 60/min/IP
 )
-PUBLIC_ALLOWED_EXACT = {"/"}  # root banner
+PUBLIC_ALLOWED_EXACT = {
+    "/",  # root banner
+    # Outside AI: /mcp checks its own key (test_connected_ai.py); the rest is the sign-in itself and gives out no shop data
+    "/mcp", "/oauth/register", "/oauth/token",
+    "/.well-known/oauth-protected-resource", "/.well-known/oauth-protected-resource/mcp",
+    "/.well-known/oauth-authorization-server", "/.well-known/oauth-authorization-server/mcp",
+}
 
 
 def _operations():

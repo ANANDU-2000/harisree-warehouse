@@ -10,7 +10,7 @@ foreach ($s in 'postgresql-x64-16','HarisreeBackend','HarisreeWeb','HarisreeRunn
 $conf = Join-Path $PSScriptRoot 'Caddyfile'
 $web = Get-Process caddy -ErrorAction SilentlyContinue | Select-Object -First 1
 if ($web -and $web.Path -and (Get-Item $conf).LastWriteTime -gt $web.StartTime) {
-  & cmd /c "`"$($web.Path)`" validate --config `"$conf`" --adapter caddyfile >nul 2>&1"
+  & $web.Path validate --config $conf --adapter caddyfile *> $null
   if ($LASTEXITCODE -eq 0) { Log 'web settings changed - restarting web'; & nssm restart HarisreeWeb | Out-Null; Start-Sleep 3 } else { Log 'new web settings are not valid - keeping the old ones' }
 }
 $ok = $false
