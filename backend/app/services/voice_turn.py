@@ -279,6 +279,8 @@ async def run_voice_turn(
             break
         if ev.get("type") == "text":
             final_text = str(ev.get("text") or "")
+        elif ev.get("type") == "card":
+            final_text = str(ev.get("say") or "")
         yield ev
     agent_ms = round((time.monotonic() - t1) * 1000)
     tts_ms = 0

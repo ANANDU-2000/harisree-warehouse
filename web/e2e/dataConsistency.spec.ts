@@ -1,4 +1,5 @@
 import { expect, test } from './fixtures'
+import { API } from './seed'
 import { call, createPurchase, createSupplierAndItem, seed, type Seeded } from './seed'
 
 let s: Seeded
@@ -49,31 +50,31 @@ test('delivered purchase: cancel reverses stock and counts agree', async () => {
 
 test('owner zeroes mistaken stock by hand, then deletes the purchase: never negative', async () => {
   const w = await stocked(6)
-  const r = await fetch(`http://127.0.0.1:8010${B()}/stock/${w.ref.itemId}`, {
+  const r = await fetch(`${API}${B()}/stock/${w.ref.itemId}`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${t()}`, 'X-Forwarded-For': '10.250.1.1' },
     body: JSON.stringify({ new_qty: 0, reason: 'mistake', idempotency_key: `z-${Date.now()}` }),
   })
   expect(r.status, await r.clone().text()).toBeLessThan(300)
   expect((await snap(w.ref.itemId)).qty).toBe(0)
-  const del = await fetch(`http://127.0.0.1:8010${w.url}`, { method: 'DELETE', headers: { Authorization: `Bearer ${t()}`, 'X-Forwarded-For': '10.250.1.1' } })
+  const del = await fetch(`${API}${w.url}`, { method: 'DELETE', headers: { Authorization: `Bearer ${t()}`, 'X-Forwarded-For': '10.250.1.1' } })
   expect(del.status, 'delete after manual removal must succeed').toBe(204)
   const after = await snap(w.ref.itemId)
   expect(after.qty).toBe(0); agree(after)
-  const gone = await fetch(`http://127.0.0.1:8010${w.url}`, { headers: { Authorization: `Bearer ${t()}`, 'X-Forwarded-For': '10.250.1.1' } })
+  const gone = await fetch(`${API}${w.url}`, { headers: { Authorization: `Bearer ${t()}`, 'X-Forwarded-For': '10.250.1.1' } })
   const body = (await gone.json().catch(() => ({}))) as { status?: string }
   expect(gone.status === 404 || body.status === 'deleted').toBe(true)
 })
 
 test('owner lowers stock by hand to 2, then cancels the purchase: stock ends at 0, not negative', async () => {
   const w = await stocked(6)
-  const r = await fetch(`http://127.0.0.1:8010${B()}/stock/${w.ref.itemId}`, {
+  const r = await fetch(`${API}${B()}/stock/${w.ref.itemId}`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${t()}`, 'X-Forwarded-For': '10.250.1.2' },
     body: JSON.stringify({ new_qty: 2, reason: 'sold some', idempotency_key: `c-${Date.now()}` }),
   })
   expect(r.status, await r.clone().text()).toBeLessThan(300)
-  const c = await fetch(`http://127.0.0.1:8010${w.url}/cancel`, { method: 'POST', headers: { Authorization: `Bearer ${t()}`, 'X-Forwarded-For': '10.250.1.2' } })
+  const c = await fetch(`${API}${w.url}/cancel`, { method: 'POST', headers: { Authorization: `Bearer ${t()}`, 'X-Forwarded-For': '10.250.1.2' } })
   expect(c.status, await c.clone().text()).toBe(200)
   const after = await snap(w.ref.itemId)
   expect(after.qty).toBe(0); agree(after)
@@ -83,7 +84,7 @@ test('edit a delivered purchase quantity: stock follows or edit is refused (no s
   const w = await stocked(10)
   const cur = await call<{ supplier_id: string; purchase_date: string; lines: Record<string, unknown>[] }>(w.url, { token: t() })
   const lines = cur.lines.map((l) => ({ ...l, qty: '4' }))
-  const r = await fetch(`http://127.0.0.1:8010${w.url}`, {
+  const r = await fetch(`${API}${w.url}`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${t()}`, 'X-Forwarded-For': '10.250.1.3' },
     body: JSON.stringify({ supplier_id: cur.supplier_id, purchase_date: cur.purchase_date, lines }),
@@ -107,7 +108,7 @@ test('pending purchase: delete drops it from Home pending counts', async () => {
 test('delete catalog item with stock: Home and Stock totals agree', async () => {
   const w = await stocked(4)
   const before = await snap(w.ref.itemId)
-  const r = await fetch(`http://127.0.0.1:8010${B()}/catalog-items/${w.ref.itemId}`, { method: 'DELETE', headers: { Authorization: `Bearer ${t()}`, 'X-Forwarded-For': '10.250.1.1' } })
+  const r = await fetch(`${API}${B()}/catalog-items/${w.ref.itemId}`, { method: 'DELETE', headers: { Authorization: `Bearer ${t()}`, 'X-Forwarded-For': '10.250.1.1' } })
   const sum = await call<{ total_items: number }>(`${B()}/stock/alerts/summary`, { token: t() })
   const home = await call<{ home_operational: { stock_status_counts: Counts } }>(`${B()}/reports/home-overview?from=2020-01-01&to=2099-01-01&compact=true&shell_bundle=true`, { token: t() })
   expect(home.home_operational.stock_status_counts.all).toBe(sum.total_items)

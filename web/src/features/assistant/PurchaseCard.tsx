@@ -278,7 +278,7 @@ export function PurchaseCard({ bid, initial, onSaved, onDismiss }: { bid: string
         <Button variant="secondary" onClick={onDismiss} disabled={busy} className="min-h-12 flex-1">Cancel</Button>
         {anyway && <Button variant="secondary" onClick={() => void save(true)} disabled={busy} className="min-h-12 flex-1">Save anyway</Button>}
         <Button onClick={() => void save(false)} disabled={busy || state === 'checking' || !card.ready} data-testid="card-save" className="min-h-12 flex-1">
-          {busy ? 'Saving…' : 'Confirm and Save'}
+          {busy ? 'Saving…' : 'Save'}
         </Button>
       </div>
     </div>

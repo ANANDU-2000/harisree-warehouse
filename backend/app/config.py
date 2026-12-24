@@ -191,6 +191,9 @@ class Settings(BaseSettings):
     gemini_model: str = "gemini-3.5-flash-lite"
     groq_api_key: str | None = None
     google_ai_api_key: str | None = None
+    live_voice_model: str = "gemini-4-live"  # empty = live voice off; the app then records and sends
+    live_voice_name: str = "Aoede"
+    live_voice_minutes_per_day: int = Field(default=30, ge=0, le=600)  # per person
     openrouter_api_key: str | None = None
     openrouter_model: str = "openai/gpt-4.1-mini"
     ocr_provider: str = "google_vision"

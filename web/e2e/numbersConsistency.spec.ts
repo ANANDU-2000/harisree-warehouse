@@ -12,7 +12,7 @@ const uniq = (p: string) => `${p} ${Math.random().toString(36).slice(2, 7)}`.toU
 const B = () => `/v1/businesses/${s.businessId}`
 const t = () => s.owner.access
 const RANGE = 'from=2020-01-01&to=2099-01-01'
-const API = 'http://127.0.0.1:8010'
+const API = `http://127.0.0.1:${8010 + Number(process.env.E2E_SLOT ?? 0)}`
 
 type Summary = { not_counted: number; total_items: number; low_stock: number; critical_stock: number; out_of_stock: number; active_out_of_stock: number }
 type StockRow = { id: string; current_stock: string | number }

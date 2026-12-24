@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test'
+import { API } from './seed'
 import { expect, test } from './fixtures'
 import { seed, type Seeded } from './seed'
 
@@ -49,7 +50,7 @@ test('staff gets staff shell and is blocked from owner routes', async ({ page })
 })
 
 test('backend enforces permissions for staff (403), allows owner', async ({ request }) => {
-  const url = `http://127.0.0.1:8010/v1/businesses/${s.businessId}/users`
+  const url = `${API}/v1/businesses/${s.businessId}/users`
   const staffRes = await request.get(url, { headers: { Authorization: `Bearer ${s.staff.access}` } })
   expect(staffRes.status()).toBe(403)
   const ownerRes = await request.get(url, { headers: { Authorization: `Bearer ${s.owner.access}` } })

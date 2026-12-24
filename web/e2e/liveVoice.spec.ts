@@ -100,19 +100,25 @@ test('live conversation: a change to confirm ends live and waits for a tap; noth
   expect(saved).toBe(false)
 })
 
-test('voices never overlap: two quick mic taps open one mic, and a typed question silences the reply being read', async ({ page }) => {
-  await page.route('**/agent/voice**', (r) => r.fulfill({ status: 200, contentType: 'application/x-ndjson', body: ndjson([{ type: 'transcript', text: 'first' }, { type: 'text', text: 'First answer.' }, { type: 'audio', mime: 'audio/wav', b64: wav(20) }, { type: 'done' }]) }))
+test('two quick taps on the circle open one mic, and nothing plays over the typed answer that follows', async ({ page }) => {
+  await page.route('**/agent/voice**', (r) => r.fulfill({ status: 200, contentType: 'application/x-ndjson', body: ndjson([{ type: 'transcript', text: 'first' }, { type: 'text', text: 'First answer.' }, { type: 'audio', mime: 'audio/wav', b64: wav(6) }, { type: 'done' }]) }))
   await page.route('**/agent/chat', (r) => r.fulfill({ status: 200, contentType: 'application/x-ndjson', body: ndjson([{ type: 'text', text: 'Typed answer.' }, { type: 'done' }]) }))
   await open(page)
-  await page.getByTestId('assistant-mic').evaluate((b: HTMLElement) => { b.click(); b.click() })
-  await expect(page.getByTestId('composer-recording')).toBeVisible()
-  await page.waitForTimeout(600)
+  await page.getByTestId('assistant-live').evaluate((b: HTMLElement) => { b.click(); b.click() })
+  await expect(live(page)).toHaveAttribute('data-phase', 'speaking', { timeout: 10_000 })
   expect((await probe(page)).mics).toBe(1)
-  await page.getByTestId('assistant-mic').click()
-  await expect(page.getByTestId('voice-status')).toHaveAttribute('data-state', 'speaking')
+  await page.getByTestId('live-end').click()
   await page.getByRole('textbox', { name: 'Message' }).fill('second')
   await page.getByTestId('assistant-send').click()
   await expect(page.getByText('Typed answer.')).toBeVisible()
   expect(await probe(page)).toMatchObject({ playing: 0, maxPlaying: 1, maxMics: 1, overlap: false })
-  await expect(page.getByTestId('voice-status')).toHaveCount(0)
+})
+
+test('a failed voice turn says so with Retry, and the circle works again', async ({ page }) => {
+  await page.route('**/agent/voice**', (r) => r.fulfill({ status: 500, contentType: 'application/json', body: '{"detail":"boom"}' }))
+  await open(page)
+  await page.getByTestId('assistant-live').click()
+  await expect(page.getByTestId('voice-status')).toHaveAttribute('data-state', 'error', { timeout: 10_000 })
+  await expect(page.getByTestId('voice-retry')).toBeVisible()
+  await expect(page.getByTestId('assistant-live')).toBeEnabled()
 })

@@ -87,6 +87,7 @@ test('Repeat last purchase builds a card from the supplier without typing the it
   await call(`/v1/businesses/${s.businessId}/agent/confirm`, { method: 'POST', token: s.owner.access, body: JSON.stringify({ confirm_token: first.confirm_token }) })
   await page.addInitScript((t) => localStorage.setItem('hx.refresh', t), s.owner.refresh)
   await page.goto('/assistant')
+  await page.getByTestId('attach-button').click()
   await page.getByTestId('assistant-repeat-toggle').click()
   await page.getByTestId('assistant-repeat-supplier').fill(supplier)
   await page.getByTestId('assistant-repeat').click()
@@ -125,7 +126,7 @@ test('composer: Shift+Enter makes a new line, Enter sends, and the box grows', a
   await page.addInitScript((t) => localStorage.setItem('hx.refresh', t), s.owner.refresh)
   await page.goto('/assistant')
   const box = page.getByRole('textbox', { name: 'Message' })
-  await expect(box).toHaveAttribute('placeholder', 'Ask Harisree AI anything...')
+  await expect(box).toHaveAttribute('placeholder', 'Ask or tell me anything')
   const h0 = (await box.boundingBox())!.height
   await box.fill('line one')
   await box.press('Shift+Enter')
@@ -138,16 +139,49 @@ test('composer: Shift+Enter makes a new line, Enter sends, and the box grows', a
   expect(sent).toContain('line one\\nline two\\nline three')
 })
 
-test('attach menu offers the bill scanner and says PDF is not supported yet; prompt cards fill or ask', async ({ page }) => {
+test('the + menu offers the bill scanner, starting and repeating a purchase; the page has no language tabs, search, bell or alerts', async ({ page }) => {
   await page.addInitScript((t) => localStorage.setItem('hx.refresh', t), s.owner.refresh)
   await page.goto('/assistant')
   await page.getByTestId('attach-button').click()
   await expect(page.getByRole('menuitem', { name: /Scan a bill with the camera/ })).toBeEnabled()
-  await expect(page.getByRole('menuitem', { name: /PDF or document/ })).toBeDisabled()
   await page.keyboard.press('Escape')
   await expect(page.getByTestId('attach-menu')).toHaveCount(0)
-  await page.getByRole('button', { name: /Add Purchase/ }).click()
-  await expect(page.getByRole('textbox', { name: 'Message' })).toHaveValue('Add a purchase of ')
+  await page.getByTestId('attach-button').click()
+  await page.getByRole('menuitem', { name: /Start a purchase/ }).click()
+  await expect(page.getByRole('textbox', { name: 'Message' })).toHaveValue('I bought ')
+  for (const gone of ['Auto', 'English', 'Malayalam']) await expect(page.getByRole('button', { name: gone, exact: true })).toHaveCount(0)
+  await expect(page.getByTestId('assistant-page').getByRole('link', { name: /Notifications|Search/ })).toHaveCount(0)
+  const line = (await page.getByTestId('chat-composer').boundingBox())!
+  expect(line.height).toBeLessThanOrEqual(56) // one slim line
+})
+
+const REPORT = {
+  topic: 'purchases', title: 'Purchases', period: '01 Dec to 24 Dec 2026', say: { en: 'This month you bought for ₹1,05,000 in 2 purchases.', ml: 'x' },
+  metrics: [{ label: 'Total', value: 105000, kind: 'money', change: 18 }, { label: 'Purchases', value: 2, kind: 'count' }],
+  trend: { title: 'Spend over time', kind: 'money', points: [{ label: '01 Dec', value: 5000 }, { label: '02 Dec', value: 100000 }] },
+  bars: { title: 'Biggest items', kind: 'money', items: [{ id: 'a', label: 'A VERY LONG ITEM NAME THAT DOES NOT FIT ON A PHONE SCREEN 50KG', value: 90000 }, { id: 'b', label: 'JAYA RICE', value: 15000 }] },
+  rows: [{ id: 'r', title: 'SUGAR M30', sub: 'Order 5 bags or more', value: 0, unit: 'bags', kind: 'qty', tone: 'bad', status: 'Out', to: '/stock' }], action: { label: 'Open full report', to: '/reports' },
+}
+
+test('a report answer shows its sentence once, big numbers, a chart, bars and rows, and nothing is cut off', async ({ page }) => {
+  await page.route('**/agent/chat', (r) => r.fulfill({ status: 200, contentType: 'application/x-ndjson', body: ndjson([{ type: 'tool', tool: 'report' }, { type: 'data', tool: 'report', data: REPORT }, { type: 'text', text: REPORT.say.en }, { type: 'done' }]) }))
+  await page.addInitScript((t) => localStorage.setItem('hx.refresh', t), s.owner.refresh)
+  await page.goto('/assistant')
+  await page.getByTestId('assistant-suggestions').getByRole('button').first().click()
+  const card = page.getByTestId('report')
+  await expect(card.getByTestId('report-say')).toHaveText(REPORT.say.en)
+  await expect(page.getByText(REPORT.say.en)).toHaveCount(1)
+  await expect(card.getByTestId('report-metrics')).toContainText('₹1,05,000')
+  await expect(card.getByTestId('report-metrics')).toContainText('18% more')
+  await expect(card.getByTestId('report-rows')).toContainText('Out')
+  await expect(card.getByRole('img', { name: /Spend over time/ })).toBeVisible()
+  const cut = await page.evaluate(() => {
+    const g = globalThis as unknown as { document: { querySelectorAll(q: string): ArrayLike<{ getBoundingClientRect(): { width: number; right: number } }> }; innerWidth: number }
+    return Array.from(g.document.querySelectorAll('[data-testid=report] *')).filter((e) => e.getBoundingClientRect().width > 0 && e.getBoundingClientRect().right > g.innerWidth + 1).length
+  })
+  expect(cut).toBe(0)
+  await page.reload() // kept with the chat
+  await expect(page.getByTestId('report-say')).toHaveText(REPORT.say.en)
 })
 
 test('a stock answer is drawn as a card with the numbers from the server', async ({ page }) => {
@@ -166,36 +200,7 @@ test('a stock answer is drawn as a card with the numbers from the server', async
   await expect(page.getByTestId('data-card-stock')).toContainText('12 bag')
 })
 
-test('a failed voice turn shows the error with Retry; the mic is not locked', async ({ page }) => {
-  await page.addInitScript((t) => {
-    localStorage.setItem('hx.refresh', t)
-    // A fake microphone that records 1 short chunk.
-    const g = globalThis as unknown as Record<string, unknown>
-    const nav = g.navigator as { mediaDevices: { getUserMedia: () => Promise<unknown> } }
-    nav.mediaDevices.getUserMedia = async () => ({ getTracks: () => [{ stop() {} }] })
-    class FakeRec {
-      state = 'inactive'; mimeType = 'audio/webm'; ondataavailable: ((e: { data: Blob }) => void) | null = null; onstop: (() => void) | null = null
-      start() { this.state = 'recording' }
-      stop() { this.state = 'inactive'; this.ondataavailable?.({ data: new Blob(['x']) }); this.onstop?.() }
-    }
-    g.MediaRecorder = FakeRec
-  }, s.owner.refresh)
-  await page.route('**/agent/voice**', (r) => r.fulfill({ status: 500, contentType: 'application/json', body: '{"detail":"boom"}' }))
-  await page.goto('/assistant')
-  await page.getByTestId('assistant-mic').click()
-  await expect(page.getByTestId('composer-recording')).toBeVisible()
-  await expect(page.getByTestId('mic-cancel')).toBeVisible()
-  await page.getByTestId('mic-cancel').click()
-  await expect(page.getByTestId('composer-recording')).toHaveCount(0)
-  await expect(page.getByTestId('voice-status')).toHaveCount(0) // cancelled: nothing was sent
-  await page.getByTestId('assistant-mic').click()
-  await page.getByTestId('assistant-mic').click() // stop and send
-  await expect(page.getByTestId('voice-status')).toHaveAttribute('data-state', 'error')
-  await expect(page.getByTestId('voice-retry')).toBeVisible()
-  await expect(page.getByTestId('assistant-mic')).toBeEnabled()
-})
-
-test('answers get follow-up chips under the newest card, and suggestions are grouped under a greeting', async ({ page }) => {
+test('answers get follow-up chips under the newest card, and three suggestions sit under a greeting', async ({ page }) => {
   let turn = 0
   await page.route('**/agent/chat', (r) =>
     r.fulfill({ status: 200, contentType: 'application/x-ndjson', body: ++turn > 1 ? ndjson([{ type: 'text', text: 'Plain answer.' }, { type: 'done' }]) : ndjson([
@@ -207,8 +212,8 @@ test('answers get follow-up chips under the newest card, and suggestions are gro
   await page.addInitScript((t) => localStorage.setItem('hx.refresh', t), s.owner.refresh)
   await page.goto('/assistant')
   await expect(page.getByTestId('assistant-greeting')).toContainText('How can I help')
-  if (test.info().project.name === 'tablet') for (const g of ['Stock', 'Purchases', 'Bills']) await expect(page.getByRole('region', { name: g })).toBeVisible()
-  await page.getByRole('button', { name: /Check Stock/ }).click()
+  await expect(page.getByTestId('assistant-suggestions').getByRole('button')).toHaveCount(3)
+  await page.getByTestId('assistant-suggestions').getByRole('button').first().click()
   await expect(page.getByTestId('data-card-low-stock')).toBeVisible()
   await expect(page.getByTestId('follow-ups')).toBeVisible()
   await page.getByRole('button', { name: 'Show recent purchases' }).click()
@@ -227,6 +232,7 @@ test('the conversation is kept after a reload, and New chat clears it', async ({
   await page.reload()
   await expect(page.getByText('how much sugar')).toBeVisible()
   await expect(page.getByText('You have 5 bags.')).toBeVisible()
+  await page.getByTestId('assistant-menu').click()
   await page.getByTestId('assistant-new-chat').click()
   await expect(page.getByText('You have 5 bags.')).toHaveCount(0)
   await page.reload()
@@ -249,6 +255,7 @@ test('History lists earlier chats; opening one restores it and a chat can be del
   await box.fill('first question')
   await page.getByRole('button', { name: /send/i }).click()
   await expect(page.getByText('Answer ONE')).toBeVisible()
+  await page.getByTestId('assistant-menu').click()
   await page.getByTestId('assistant-new-chat').click()
   await expect(page.getByText('Answer ONE')).toHaveCount(0)
   await page.unroute('**/agent/chat')
@@ -257,6 +264,7 @@ test('History lists earlier chats; opening one restores it and a chat can be del
   await page.getByRole('button', { name: /send/i }).click()
   await expect(page.getByText('Answer TWO')).toBeVisible()
 
+  await page.getByTestId('assistant-menu').click()
   await page.getByTestId('assistant-history').click()
   const items = page.getByTestId('history-item')
   await expect(items).toHaveCount(2)
@@ -266,6 +274,7 @@ test('History lists earlier chats; opening one restores it and a chat can be del
   await expect(page.getByText('Answer ONE')).toBeVisible()
   await expect(page.getByText('Answer TWO')).toHaveCount(0)
 
+  await page.getByTestId('assistant-menu').click()
   await page.getByTestId('assistant-history').click()
   await page.getByRole('button', { name: /Delete chat: second question/ }).click()
   await expect(page.getByTestId('history-item')).toHaveCount(1)
@@ -292,10 +301,12 @@ test('chats are saved on the server: they come back on a device with no local co
   await page.evaluate(() => { Object.keys(localStorage).filter((k) => k.startsWith('harisree.assistant.chats')).forEach((k) => localStorage.removeItem(k)) })
   await page.reload()
   await expect(page.getByText('keep this on the server')).toHaveCount(0)
+  await page.getByTestId('assistant-menu').click()
   await page.getByTestId('assistant-history').click()
   await page.getByTestId('history-item').filter({ hasText: 'keep this on the server' }).click()
   await expect(page.getByText('Server copy reply')).toBeVisible()
 
+  await page.getByTestId('assistant-menu').click()
   await page.getByTestId('assistant-history').click()
   await page.getByRole('button', { name: /Delete chat: keep this on the server/ }).click()
   await expect.poll(async () => (await call<{ title: string }[]>(`/v1/businesses/${s.businessId}/agent/chats`, { token: s.owner.access })).length).toBe(0)

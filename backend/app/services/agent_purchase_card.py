@@ -113,8 +113,9 @@ def _uuid(v: Any) -> uuid.UUID | None:
         return None
 
 
-async def _resolve(ctx: ToolContext, rows: list[tuple[uuid.UUID, str]], ident: Any, name: Any) -> dict[str, Any]:
-    """{id, name, state: ok|choose|missing, candidates}. An id from the screen wins over the spoken name."""
+async def _resolve(ctx: ToolContext, rows: list[tuple[uuid.UUID, str]], ident: Any, name: Any, pick_only_match: bool = False) -> dict[str, Any]:
+    """{id, name, state: ok|choose|missing, candidates}. An id from the screen wins over the spoken name.
+    ``pick_only_match`` (voice, where every detail is read back before saving): one name that has every word said is taken."""
     by_id = {r[0]: r[1] for r in rows}
     rid = _uuid(ident)
     if rid is not None and rid in by_id:
@@ -125,6 +126,11 @@ async def _resolve(ctx: ToolContext, rows: list[tuple[uuid.UUID, str]], ident: A
     row, cands = match_name(said, rows)
     if row is not None:
         return {"id": str(row[0]), "name": row[1], "state": "ok", "candidates": []}
+    if pick_only_match:
+        words = _norm(_english(said)).split()
+        whole = [r for r in rows if words and set(words) <= set(_norm(r[1]).split())]
+        if len(whole) == 1:
+            return {"id": str(whole[0][0]), "name": whole[0][1], "state": "ok", "candidates": []}
     return {"id": None, "name": said, "state": "choose" if cands else "missing", "candidates": cands}
 
 
@@ -175,7 +181,8 @@ async def build_card(ctx: ToolContext, draft: dict[str, Any]) -> tuple[dict[str,
     draft = draft if isinstance(draft, dict) else {}
     issues: list[dict[str, Any]] = []
 
-    sup = await _resolve(ctx, await _supplier_rows(ctx), draft.get("supplier_id"), draft.get("supplier"))
+    pick = bool(draft.get("pick_only_match"))
+    sup = await _resolve(ctx, await _supplier_rows(ctx), draft.get("supplier_id"), draft.get("supplier"), pick)
     if sup["state"] == "missing":
         issues.append(_issue(None, "supplier", "Which supplier?" if not sup["name"] else f"No supplier matches '{sup['name']}'."))
     elif sup["state"] == "choose":
@@ -195,6 +202,14 @@ async def build_card(ctx: ToolContext, draft: dict[str, Any]) -> tuple[dict[str,
         terms.update(await last_terms(ctx, uuid.UUID(sup["id"])))
     if isinstance(draft.get("terms"), dict):
         terms.update({k: v for k, v in draft["terms"].items() if k in TERM_KEYS})
+    broker = None
+    if str(draft.get("broker") or "").strip():
+        rows_b = [(b[0], b[1]) for b in (await ctx.db.execute(select(Broker.id, Broker.name).where(Broker.business_id == A._bid(ctx)))).all()]
+        broker = await _resolve(ctx, rows_b, None, draft["broker"], pick)
+        if broker["state"] == "ok":
+            terms["broker_id"], broker = broker["id"], None
+        else:
+            issues.append(_issue(None, "broker", f"Pick the broker for '{broker['name']}'." if broker["state"] == "choose" else f"No broker matches '{broker['name']}'."))
     terms["broker_name"] = await _broker_name(ctx, terms["broker_id"])
 
     gst_inclusive = bool(draft.get("gst_inclusive"))
@@ -205,7 +220,7 @@ async def build_card(ctx: ToolContext, draft: dict[str, Any]) -> tuple[dict[str,
     seen: set = set()
     for i, ln in enumerate(raw_lines[: A.MAX_LINES]):
         ln = ln if isinstance(ln, dict) else {}
-        item = await _resolve(ctx, item_rows, ln.get("catalog_item_id"), ln.get("item"))
+        item = await _resolve(ctx, item_rows, ln.get("catalog_item_id"), ln.get("item"), pick)
         unit = A._unit_of(MALAYALAM_UNITS.get(str(ln.get("unit") or "").strip(), ln.get("unit")))
         try:
             qty = A._num(ln.get("qty"), "qty") if ln.get("qty") not in (None, "") else None
@@ -293,6 +308,7 @@ async def build_card(ctx: ToolContext, draft: dict[str, Any]) -> tuple[dict[str,
         "gst_inclusive": gst_inclusive,
         "confirm_date": bool(draft.get("confirm_date")),
         "terms": terms,
+        "broker": broker,  # a spoken broker name that still has to be picked
         "request_id": str(draft.get("request_id") or uuid.uuid4().hex),
         "total": total,
         "issues": issues,

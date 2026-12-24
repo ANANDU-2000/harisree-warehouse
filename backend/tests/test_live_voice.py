@@ -1,0 +1,211 @@
+"""Live voice: the daily limit, what a spoken yes may save, and who may do what."""
+import asyncio
+import time
+import uuid
+from datetime import datetime, timedelta, timezone
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import delete, select, update
+
+from app.config import get_settings
+from app.database import async_session_factory
+from app.main import app
+from app.models.owner_ops import AiUsageLog
+from app.routers import agent_live
+from app.services import live_voice as L
+from tests.test_staff_financial_redaction import _owner_and_business, _staff_headers
+from tests.test_trade_purchases import _catalog_item_id, _supplier_id
+
+client = TestClient(app)
+
+
+@pytest.fixture(autouse=True)
+def _fast(monkeypatch):
+    monkeypatch.setattr(agent_live, "MIN_READ_S", 0.0)
+
+
+def _names(h, bid):
+    sid, iid = _supplier_id(h, bid), _catalog_item_id(h, bid)
+    item = client.get(f"/v1/businesses/{bid}/catalog-items/{iid}", headers=h).json()["name"]
+    sup = next(s["name"] for s in client.get(f"/v1/businesses/{bid}/suppliers", headers=h).json() if s["id"] == sid)
+    return sup, item, iid
+
+
+def _post(h, bid, path, **body):
+    return client.post(f"/v1/businesses/{bid}/agent/{path}", headers=h, json=body)
+
+
+def _screen(card):
+    """What the web form sends back (PurchaseCard.draftOf)."""
+    t = {k: v for k, v in card["terms"].items() if k != "broker_name"}
+    return {
+        "supplier_id": card["supplier"]["id"], "supplier": card["supplier"]["name"], "purchase_date": card["purchase_date"], "invoice_number": card["invoice_number"],
+        "gst_inclusive": card["gst_inclusive"], "confirm_date": card["confirm_date"], "terms": t, "request_id": card["request_id"],
+        "lines": [{"catalog_item_id": x["item"]["id"], "item": x["item"]["name"], "qty": x["qty"], "unit": x["unit"], "rate": x["rate"], "rate_basis": "per kg" if x["rate_basis_key"] == "per_kg" else "per bag"} for x in card["lines"]],
+    }
+
+
+def _filled(h, bid, sup, item, rate=2100, qty=5):
+    return _post(h, bid, "live/purchase", draft={}, said={"supplier": sup, "lines": [{"item": item, "qty": qty, "unit": "bag", "rate": rate, "rate_basis": "per_bag"}]}).json()
+
+
+def _bills(h, bid):
+    return client.get(f"/v1/businesses/{bid}/trade-purchases", headers=h).json()
+
+
+@pytest.mark.parametrize("t", ["yes", "Yes, save.", "ok save it", "അതെ", "ശരി, സേവ് ചെയ്തോ", "Sheri save cheytho", "yes yes correct"])
+def test_a_clear_yes(t):
+    assert L.is_yes(t)
+
+
+@pytest.mark.parametrize("t", ["", "no", "yes but 60 bags", "wait", "yes make it sixty", "അല്ല", "ശരി, പക്ഷേ rate മാറ്റണം", "don't save", "what is the total", "save വേണ്ട", "yes 2100", "change the supplier ok"])
+def test_not_a_yes(t):
+    assert not L.is_yes(t)
+
+
+def test_what_is_said_lands_on_the_right_line():
+    d = L.merge_draft({}, {"supplier": "Sree", "lines": [{"item": "sugar", "qty": 50}]})
+    d = L.merge_draft(d, {"lines": [{"rate": 2100, "rate_basis": "per_bag"}]})
+    d = L.merge_draft(d, {"lines": [{"item": "SUGAR M30 50KG"}, {"item": "jaya rice", "qty": 10}]})
+    assert [(x["item"], x["qty"], x.get("rate")) for x in d["lines"]] == [("SUGAR M30 50KG", 50, 2100), ("jaya rice", 10, None)]
+    d = L.merge_draft({**d, "terms": {"payment_days": 7}, "supplier_id": "x"}, {"supplier": "Kalpaka"})
+    assert "supplier_id" not in d and "terms" not in d  # another supplier: not the old terms
+    assert len(L.merge_draft(d, {"lines": [{"item": "jaya rice", "remove": True}]})["lines"]) == 1
+    swapped = L.merge_draft({"lines": [{"item": "RICE A", "catalog_item_id": "1", "qty": 5, "rate": 900}]}, {"lines": [{"line": 1, "item": "OIL"}]})["lines"][0]
+    assert swapped == {"item": "OIL", "qty": 5}  # the old item's price is not kept
+
+
+def test_the_form_opens_with_missing_parts_and_asks_once():
+    h, bid = _owner_and_business()
+    out = _post(h, bid, "live/purchase", draft={}, said={"lines": [{"item": "sugar", "qty": 50, "unit": "bag"}]}).json()
+    assert "code" not in out and out["card"]["ready"] is False
+    assert out["tell"]["ask"]["en"].startswith("Please tell me the supplier") and out["tell"]["ask"]["ml"]
+
+
+def test_yes_saves_exactly_one_bill_and_undo_takes_it_back():
+    h, bid = _owner_and_business()
+    sup, item, _ = _names(h, bid)
+    out = _filled(h, bid, sup, item, rate=2100.5)
+    assert "₹2,100.5 per bag" in out["tell"]["read_back"]["en"] and "₹10,502.5" in out["tell"]["read_back"]["en"]
+    scr = _screen(out["card"])
+    r = _post(h, bid, "live/yes", code=out["code"], heard="yes, save", draft=scr)
+    assert r.status_code == 200, r.text
+    assert len(_bills(h, bid)) == 1
+    assert _post(h, bid, "live/yes", code=out["code"], heard="yes", draft=scr).status_code == 409  # the second yes
+    assert len(_bills(h, bid)) == 1
+    assert _post(h, bid, "live/undo", code=r.json()["undo_code"]).status_code == 200
+    assert _bills(h, bid) == []
+    assert _post(h, bid, "live/undo", code=r.json()["undo_code"]).status_code == 409
+
+
+def test_a_yes_that_must_not_save(monkeypatch):
+    h, bid = _owner_and_business()
+    sup, item, _ = _names(h, bid)
+    out = _filled(h, bid, sup, item)
+    scr = _screen(out["card"])
+    assert _post(h, bid, "live/yes", code=out["code"], heard="no wait", draft=scr).json()["detail"]["code"] == "not_a_yes"
+    changed = {**scr, "lines": [{**scr["lines"][0], "qty": 6}]}
+    assert _post(h, bid, "live/yes", code=out["code"], heard="yes", draft=changed).json()["detail"]["code"] == "read_again"
+    out = _filled(h, bid, sup, item)
+    assert _post(h, bid, "live/yes", code=out["code"], heard="yes").status_code == 409  # no form sent
+    first = _filled(h, bid, sup, item)
+    second = _filled(h, bid, sup, item, qty=6)
+    assert _post(h, bid, "live/yes", code=first["code"], heard="yes", draft=_screen(first["card"])).status_code == 409  # an older read-back
+    monkeypatch.setattr(agent_live, "MIN_READ_S", 30.0)
+    assert _post(h, bid, "live/yes", code=second["code"], heard="yes", draft=_screen(second["card"])).json()["detail"]["code"] == "read_again"  # too soon
+    assert _post(h, bid, "live/yes", code="x" * 20, heard="yes", draft=scr).status_code == 409
+    assert _bills(h, bid) == []
+
+
+def test_an_odd_price_or_a_copy_needs_a_tap():
+    h, bid = _owner_and_business()
+    sup, item, _ = _names(h, bid)
+    out = _filled(h, bid, sup, item, rate=2000)
+    assert _post(h, bid, "live/yes", code=out["code"], heard="yes", draft=_screen(out["card"])).status_code == 200
+    for rate in (20, 20000):
+        odd = _filled(h, bid, sup, item, rate=rate)
+        assert "code" not in odd and odd["tell"]["needs_tap"], rate
+    same = _filled(h, bid, sup, item, rate=2000)
+    r = _post(h, bid, "live/yes", code=same["code"], heard="yes", draft=_screen(same["card"]))
+    assert r.status_code == 409 and r.json()["detail"]["code"] == "duplicate_purchase" and r.json()["detail"]["needs_tap"]
+    assert len(_bills(h, bid)) == 1
+
+
+def test_undo_is_only_for_a_few_seconds(monkeypatch):
+    h, bid = _owner_and_business()
+    sup, item, _ = _names(h, bid)
+    out = _filled(h, bid, sup, item)
+    code = _post(h, bid, "live/yes", code=out["code"], heard="yes", draft=_screen(out["card"])).json()["undo_code"]
+    monkeypatch.setattr(agent_live, "UNDO_S", -1)
+    assert _post(h, bid, "live/undo", code=code).json()["detail"]["code"] == "too_late"
+    assert len(_bills(h, bid)) == 1
+
+
+def test_a_count_by_voice_and_staff_rights():
+    h, bid = _owner_and_business()
+    _, item, iid = _names(h, bid)
+    staff = _staff_headers(h, bid)
+    assert _post(staff, bid, "live/purchase", draft={}, said={"supplier": "x"}).status_code == 403
+    out = _post(h, bid, "live/count", item=item, qty=12).json()
+    assert "12 bags" in out["tell"]["read_back"]["en"]
+    assert _post(staff, bid, "live/yes", code=out["code"], heard="yes").status_code == 409  # another person's code
+    out = _post(h, bid, "live/count", item=item, qty=12).json()
+    assert _post(h, bid, "live/yes", code=out["code"], heard="അതെ").status_code == 200
+    hand = _post(h, bid, "tools/stock_of/call", args={"item": item}).json()["result"]["items"][0]
+    assert hand["id"] == iid and hand["current_stock"] == 12 and hand["system_stock"] == 0
+    big = _post(h, bid, "live/count", item=item, qty=500).json()
+    assert big["code"] is None and big["tell"]["needs_tap"]
+    assert _post(h, bid, "live/tap", code=big["tap_code"]).status_code == 200
+    # nothing of this shows in the approvals list
+    _post(h, bid, "live/count", item=item, qty=13)
+    assert client.get(f"/v1/businesses/{bid}/agent/pending", headers=h).json() == []
+
+
+def _db(fn):
+    async def go():
+        async with async_session_factory() as db:
+            out = await fn(db)
+            await db.commit()
+            return out
+    return asyncio.run(go())
+
+
+def test_the_daily_limit_counts_by_the_server_clock(monkeypatch):
+    seen = {}
+
+    async def key(_k, locked, seconds):
+        seen.update(locked=locked, seconds=seconds)
+        return "auth_tokens/once"
+
+    monkeypatch.setattr(L, "one_time_key", key)
+    monkeypatch.setattr(get_settings(), "google_ai_api_key", "test-key")
+    monkeypatch.setattr(get_settings(), "live_voice_model", "gemini-4-live")
+    h, bid = _owner_and_business()
+    r = _post(h, bid, "live-token").json()
+    assert r["on"] and r["seconds_left"] == 1800 and seen["seconds"] == 1800
+    assert "test-key" not in str(r) and "Harisree" not in str(r)  # neither the key nor the instructions leave the server
+    sid = uuid.UUID(r["session_id"])
+    assert _post(h, bid, "live-beat", session_id=str(sid)).json()["seconds_left"] >= 1795  # a talk of a moment costs a moment
+
+    def back(minutes, ms):
+        _db(lambda db: db.execute(update(AiUsageLog).where(AiUsageLog.id == sid).values(created_at=datetime.now(timezone.utc) - timedelta(minutes=minutes), latency_ms=ms)))
+
+    back(120, 5 * 60_000)  # the phone slept: only one step is added, not two hours
+    assert _post(h, bid, "live-beat", session_id=str(sid)).json()["seconds_left"] == 1800 - 360
+    back(0, 30 * 60_000)
+    assert _post(h, bid, "live-token").json()["detail"]["code"] == "live_limit"
+    staff = _staff_headers(h, bid)
+    assert _post(staff, bid, "live-beat", session_id=str(sid)).status_code == 404  # not their talk
+    s = _post(staff, bid, "live-token").json()
+    assert s["seconds_left"] == 1800  # everyone has their own time
+    names = [f["name"] for f in seen["locked"]["tools"][0]["functionDeclarations"]]
+    assert "purchase_form" not in names
+    topics = seen["locked"]["tools"][0]["functionDeclarations"][0]["parameters"]["properties"]["topic"]["enum"]
+    assert not {"purchases", "suppliers", "prices", "brokers"} & set(topics)
+
+
+def test_without_a_key_the_app_is_told_to_use_the_old_way(monkeypatch):
+    monkeypatch.setattr(get_settings(), "google_ai_api_key", None)
+    h, bid = _owner_and_business()
+    assert _post(h, bid, "live-token").json() == {"on": False}

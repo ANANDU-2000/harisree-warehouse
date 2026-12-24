@@ -74,6 +74,8 @@ export function AppShell({ variant }: { variant: 'owner' | 'staff' }) {
 
   // Full-screen routes (Dart pushes the purchase wizard above the shell): no bottom nav or FAB.
   const fullScreen = /^\/purchase\/(new|edit\/)/.test(loc)
+  // The assistant has the whole screen: no title bar, no tabs, only its own small header and message line.
+  const chat = loc === '/assistant'
   const atHome = loc === '/home' || loc === '/staff/home'
   // The quick-add button lives on Home and Purchases only, so it never sits over rows elsewhere.
   const narrowForm = /^\/(catalog\/(item\/(create|[^/]+\/edit)|quick-add|new-category)|contacts\/supplier\/new|suppliers\/quick-create|brokers\/quick-create|settings(\/(business|backup))?$)/.test(loc)
@@ -87,17 +89,17 @@ export function AppShell({ variant }: { variant: 'owner' | 'staff' }) {
     const overflow = variant === 'owner' ? [...['/reports', '/search'].map(pickTab).filter(Boolean) as typeof tabs, ...OWNER_MANAGE.filter((i) => i.to !== '/notifications')] : tabs.slice(4)
     // Reference pattern: top bar and tab bar only on root screens; pushed screens (details, forms) get the whole viewport and their own back header.
     const roots = new Set<string>([...tabs.map((t) => t.to), ...overflow.map((t) => t.to), '/home', '/staff/home'])
-    const chrome = !fullScreen && roots.has(loc)
+    const chrome = !fullScreen && !chat && roots.has(loc)
     const rootLabel = [...tabs, ...overflow].find((t) => isActive(loc, t.to))?.label
     const primaryRoots = new Set<string>([...bottom, ...bottomRight].map((t) => t.to).concat(['/home', '/staff/home']))
     const barTitle = atHome ? 'Home' : (h1 || rootLabel || title)
     return (
-      <div className="flex min-h-dvh flex-col" style={{ ['--nav-h' as string]: chrome ? 'calc(3.5rem + env(safe-area-inset-bottom))' : 'env(safe-area-inset-bottom)' }}>
+      <div className={clsx('flex flex-col', chat ? 'h-dvh overflow-hidden' : 'min-h-dvh')} style={{ ['--nav-h' as string]: chrome ? 'calc(3.5rem + env(safe-area-inset-bottom))' : 'env(safe-area-inset-bottom)' }}>
         <TopProgress />
         {chrome && <TopBar phone owner={variant === 'owner'} title={barTitle} unread={unread} hideSearch={/^\/(stock|purchase|search|contacts|staff\/(stock|search))/.test(loc)} onBack={primaryRoots.has(loc) ? undefined : goBack} />}
         <OfflineBanner />
         <UpdateBanner />
-        <main key={loc} ref={contentRef} data-chrome={fullScreen ? 'none' : chrome ? 'root' : 'push'} className={clsx('shell-main page-in flex-1 px-4', chrome ? 'pt-2 pb-[calc(4.5rem+env(safe-area-inset-bottom))]' : 'pt-2 pb-[calc(1.5rem+env(safe-area-inset-bottom))]')}>
+        <main key={loc} ref={contentRef} data-chrome={fullScreen || chat ? 'none' : chrome ? 'root' : 'push'} className={clsx('shell-main page-in flex-1', chat ? 'flex min-h-0' : 'px-4', chat ? '' : chrome ? 'pt-2 pb-[calc(4.5rem+env(safe-area-inset-bottom))]' : 'pt-2 pb-[calc(1.5rem+env(safe-area-inset-bottom))]')}>
           <Outlet />
         </main>
         {chrome && (
@@ -158,12 +160,12 @@ export function AppShell({ variant }: { variant: 'owner' | 'staff' }) {
   return (
     <div className="flex min-h-dvh">
       <Sidebar variant={variant} expanded={side.expanded} onToggle={side.toggle} onSignOut={logout} />
-      <main className="flex min-w-0 flex-1 flex-col">
-        <TopBar title={atHome ? 'Home' : (h1 || deskLabel || title)} unread={unread} onBack={isRoot || fullScreen ? undefined : goBack} onNew={variant === 'owner' && !fullScreen ? () => setQuick(true) : undefined} />
+      <main className={clsx('flex min-w-0 flex-1 flex-col', chat && 'h-dvh overflow-hidden')}>
+        {!chat && <TopBar title={atHome ? 'Home' : (h1 || deskLabel || title)} unread={unread} onBack={isRoot || fullScreen ? undefined : goBack} onNew={variant === 'owner' && !fullScreen ? () => setQuick(true) : undefined} />}
         <TopProgress />
         <OfflineBanner />
         <UpdateBanner />
-        <div key={loc} ref={contentRef as React.RefObject<HTMLDivElement>} data-chrome="desk" className={clsx('shell-main page-in mx-auto w-full flex-1 px-6 py-4', narrowForm ? 'max-w-[880px]' : loc.startsWith('/assistant') ? 'max-w-none' : 'max-w-[1400px]')}>
+        <div key={loc} ref={contentRef as React.RefObject<HTMLDivElement>} data-chrome="desk" className={clsx('shell-main page-in mx-auto w-full flex-1', chat ? 'flex min-h-0 max-w-none' : narrowForm ? 'max-w-[880px] px-6 py-4' : 'max-w-[1400px] px-6 py-4')}>
           <Outlet />
         </div>
       </main>

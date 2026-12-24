@@ -8,6 +8,7 @@ one-time token and stops; the user confirms through ``POST /agent/confirm``.
 from __future__ import annotations
 
 import json
+import re
 from typing import Any, AsyncIterator, Awaitable, Callable
 
 from app.services.tool_registry import ToolContext, ToolError, ToolRegistry
@@ -19,7 +20,69 @@ MAX_STEPS = 4
 MAX_RESULT_CHARS = 6000
 
 
-DATA_CARD_TOOLS = frozenset({"stock_of", "low_stock", "recent_purchases", "purchase_summary"})
+DATA_CARD_TOOLS = frozenset({"stock_of", "low_stock", "recent_purchases", "purchase_summary", "report"})
+
+# Words that only belong to Malayalam typed in English letters, so the reply can be in Malayalam too.
+_ROMAN_ML = frozenset("ethra etra undu und unde enthu entha enth evide illa venam vende vangi vangiya vangan theernnu theernno kuravu kuravanu ennikku innu innale nale aanu ano cheyyu kaanikku parayu ente ethokke".split())
+
+
+def detect_lang(text: str) -> str:
+    """'ml' for Malayalam script or Malayalam typed in English letters, else 'en'."""
+    if re.search(r"[\u0D00-\u0D7F]", text or ""):
+        return "ml"
+    return "ml" if set(re.findall(r"[a-z]+", (text or "").lower())) & _ROMAN_ML else "en"
+
+
+# Plain questions the app understands by itself: no AI call, so the answer is there at once.
+_QUICK: tuple[tuple[str, dict[str, Any]], ...] = (
+    (r"(what( is|'s)?|which items?( are)?|show)?( me)?( the)? ?(low (on|in) stock|low stock|low stock items|running low)", {"topic": "low_stock"}),
+    (r"what (should|do) (i|we) (need to )?(order|reorder|buy)( today| now)?", {"topic": "low_stock"}),
+    (r"(which|what|show|any)?( me)?( the)? ?(deliveries|pending deliveries)( are)?( pending| waiting)?", {"topic": "deliveries"}),
+    (r"(total |show )?(today'?s purchases?|purchases? today)( total)?", {"topic": "purchases", "period": "today"}),
+    (r"(total |show )?(purchases?|spend|purchase report|purchase summary)( total| report| summary)? (for |in )?this month", {"topic": "purchases", "period": "month"}),
+    (r"(total |show )?(purchases?|spend|purchase report|purchase summary)( total| report| summary)? (for |in )?last month", {"topic": "purchases", "period": "last_month"}),
+    (r"(total |show )?(purchases?|spend|purchase report|purchase summary)( total| report| summary)? (for |in )?this week", {"topic": "purchases", "period": "week"}),
+    (r"(what was |what is |show )?(sold( or missing)?|sold today|sold or missing today)", {"topic": "sold", "period": "today"}),
+    (r"(what is |which items are )?not (checked|counted)( yet)?( today)?", {"topic": "not_checked", "period": "today"}),
+    (r"(show |what are the )?(price changes|which prices (changed|went up))", {"topic": "prices"}),
+    (r"(show |what is the )?(warehouse stock|stock report|total stock|stock summary)", {"topic": "stock"}),
+    (r"(സ്റ്റോക്ക് കുറവ്|കുറവുള്ള (സ്റ്റോക്ക്|സാധനങ്ങൾ)|എന്താ(ണ്)? കുറവ്|എന്തൊക്കെ കുറവ്(ുണ്ട്|ാണ്)?)", {"topic": "low_stock"}),
+    (r"(ഇന്നത്തെ പർച്ചേസ്)", {"topic": "purchases", "period": "today"}),
+    (r"(ഈ മാസത്തെ പർച്ചേസ്)", {"topic": "purchases", "period": "month"}),
+)
+
+
+def quick_plan(text: str) -> dict[str, Any] | None:
+    """The report a plain question asks for, or None when the AI has to read it. Only whole-sentence matches count."""
+    t = re.sub(r"\s+", " ", re.sub(r"[?.!,]+", " ", (text or "").lower())).strip()
+    for pattern, args in _QUICK:
+        if re.fullmatch(pattern, t):
+            return {"tool": "report", "args": dict(args)}
+    return None
+
+
+# The report tool answers these better; they stay available to API and MCP clients.
+REPLACED_BY_REPORT = frozenset({"stock_of", "low_stock", "recent_purchases", "purchase_summary", "delivery_pipeline"})
+
+_ASK = {
+    "supplier": ("the supplier", "സപ്ലയർ ആരാണ്"), "item": ("the item", "ഏത് ഐറ്റം"), "qty": ("the quantity", "എത്ര എണ്ണം"),
+    "rate": ("the rate", "റേറ്റ് എത്ര"), "rate_basis": ("whether the rate is per kg or per bag", "റേറ്റ് കിലോയ്ക്കാണോ ചാക്കിനാണോ"),
+    "lines": ("the items and quantity", "ഏത് ഐറ്റം, എത്ര എണ്ണം"), "date": ("the date", "തീയതി ഏതാണ്"), "unit": ("the unit", "ഏത് യൂണിറ്റ്"),
+}
+
+
+def card_question(card: dict[str, Any], lang: str) -> str:
+    """One short question for everything the form still needs, or the next step when it is complete."""
+    issues = card.get("issues") or []
+    if not issues:
+        return "ഫോം റെഡിയാണ്. നോക്കിയിട്ട് സേവ് അമർത്തിക്കോളൂ." if lang == "ml" else "The form is ready. Check it, then tap Save."
+    fields = list(dict.fromkeys(str(i.get("field")) for i in issues))
+    asks = [_ASK[f][1 if lang == "ml" else 0] for f in fields if f in _ASK]
+    if not asks:
+        return str(issues[0].get("message") or "Check the highlighted fields.")
+    if lang == "ml":
+        return ", ".join(asks) + "? ഒന്ന് പറയൂ."
+    return "Please tell me " + (asks[0] if len(asks) == 1 else ", ".join(asks[:-1]) + " and " + asks[-1]) + "."
 
 
 def _clip(obj: Any) -> str:
@@ -36,14 +99,19 @@ async def run_agent(
     history: list[dict[str, str]] | None = None,
     max_steps: int = MAX_STEPS,
     card_builders: dict[str, Callable[[ToolContext, dict[str, Any]], Awaitable[dict[str, Any]]]] | None = None,
+    answerers: dict[str, Callable[[dict[str, Any], str], str]] | None = None,
+    context: dict[str, Any] | None = None,
 ) -> AsyncIterator[dict[str, Any]]:
-    tools = registry.describe(ctx)
+    tools = [t for t in registry.describe(ctx) if not (answerers and t["name"] in REPLACED_BY_REPORT)]
+    lang = detect_lang(user_text)
     # Earlier turns of this chat (text only), so "the 1KG one" or "yes, 20" can refer back to what was asked.
     prior = [{"role": h["role"], "content": h["content"][:600]} for h in (history or [])[-8:]]
-    messages: list[dict[str, Any]] = [*prior, {"role": "user", "content": user_text}]
+    seen = [{"role": "screen", "content": _clip(context)}] if context else []
+    messages: list[dict[str, Any]] = [*prior, *seen, {"role": "user", "content": user_text}]
+    quick = quick_plan(user_text) if answerers else None
     for _ in range(max_steps):
         try:
-            step = await planner(messages, tools)
+            step, quick = (quick or await planner(messages, tools)), None
         except Exception:  # provider down, bad JSON, timeout: never leak internals
             yield {"type": "text", "text": "I could not reach the assistant. Please try again."}
             yield {"type": "done"}
@@ -59,7 +127,8 @@ async def run_agent(
         try:
             if spec is not None and spec["writes"] and name in (card_builders or {}):
                 # Shown as an editable card with every missing field highlighted: no second AI call to ask what is missing.
-                yield {"type": "card", "tool": name, "card": await card_builders[name](ctx, args)}  # type: ignore[index]
+                card = await card_builders[name](ctx, args)  # type: ignore[index]
+                yield {"type": "card", "tool": name, "card": card, "say": card_question(card, lang)}
                 yield {"type": "done"}
                 return
             if spec is not None and spec["writes"]:
@@ -77,6 +146,11 @@ async def run_agent(
             if name in DATA_CARD_TOOLS and isinstance(result, dict):
                 # The screen draws these answers as cards; the same result still goes to the planner for the spoken/written reply.
                 yield {"type": "data", "tool": name, "data": result}
+            if name in (answerers or {}) and isinstance(result, dict) and not step.get("more"):
+                # The server already wrote the sentence from the same numbers: no second AI call.
+                yield {"type": "text", "text": answerers[name](result, "ml" if step.get("lang") == "ml" else lang)}  # type: ignore[index]
+                yield {"type": "done"}
+                return
             messages.append({"role": "tool", "name": name, "content": _clip(result)})
         except ToolError as e:
             # Unknown / forbidden / bad-argument: tell the model so it can recover.
@@ -93,11 +167,21 @@ def build_json_planner(call_json: Callable[[str], Awaitable[dict[str, Any] | Non
         from app.services.business_time import business_today
 
         today = business_today()
+        asked = next((str(m.get("content") or "") for m in reversed(messages) if m.get("role") == "user"), "")
         prompt = (
             f"Today is {today.strftime('%A')}, {today.isoformat()}. Work out 'yesterday', 'last week' or 'this month' from this date; never guess a date. "
             "You are Harisree Assistant, the helper inside the Harisree warehouse purchase app. Answer using the tools when data is needed. "
-            "Reply with ONE JSON object only: either {\"tool\": name, \"args\": {...}} to use a tool, "
-            "or {\"text\": answer} when done. Reply in the language of the user's latest message: English message -> English reply; Malayalam message -> Malayalam reply (Malayalam script). Tool names and item names stay as they are. Earlier turns are in the conversation: when the user answers your question (for example picks one of the items you listed), combine it with what they asked before (quantity, action) and call the tool; do not forget the original request. Never invent numbers. For purchases: if the user's words say the rate is per kg (per kg, a kg, kilo, /kg) send rate_basis \"per_kg\"; if per bag (per bag, a bag, /bag, sack) send \"per_bag\". Read this from their message and earlier turns, and ask only when they truly did not say. Pass the user's rate number as rate, unchanged. When details for a purchase are missing, ask for ALL of them in one message, not one at a time. Keep answers short and plain. All money is Indian rupees: write amounts with the ₹ sign, never $.\n"
+            "Reply with ONE JSON object only: either {\"tool\": name, \"args\": {...}, \"lang\": \"en\" or \"ml\"} to use a tool, or {\"text\": answer} when no tool is needed. "
+            "Add \"more\": true to a tool step only when you must read its result before another step. "
+            "For any question about stock, purchases, spend, suppliers, brokers, deliveries, prices, what was sold or what to order, use the report tool: the app shows the answer itself. Never invent numbers and never answer a data question from memory. "
+            "lang and the language of text follow the user's latest message: English message -> English reply; Malayalam message, also when typed in English letters -> Malayalam reply (Malayalam script), the simple spoken Malayalam of Kerala shops, not bookish. Tool names and item names stay as they are. "
+            f"The latest message is in {'Malayalam' if detect_lang(asked) == 'ml' else 'English (unless its words are Malayalam in English letters)'}. "
+            "Earlier turns are in the conversation: when the user answers your question (for example picks one of the items you listed), combine it with what they asked before (quantity, action) and call the tool; do not forget the original request. "
+            "A message with role screen says which page the user is looking at, what is on it, and the purchase form that is open. 'this', 'here' or 'why' means that page. When a form is open and the user adds or changes something, call create_purchase again with ALL its values plus the change. "
+            "For purchases: when the user says they bought, ordered or want to add goods, call create_purchase AT ONCE with what they said, even when the supplier, rate or quantity is missing: the app shows a form and asks for the rest. Leave out what they did not say; never guess it. "
+            "Units: chakku, ചാക്ക്, sack and bag are all unit bag; petti, പെട്ടി and carton are box; tin and ടിൻ are tin. "
+            "If the user's words say the rate is per kg (per kg, a kg, kilo, /kg) send rate_basis \"per_kg\"; if per bag (per bag, a bag, /bag, sack) send \"per_bag\". Read this from their message and earlier turns; leave it out when they did not say, the form will ask only when it is needed. Pass the user's rate number as rate, unchanged. "
+            "Keep answers short and plain. All money is Indian rupees: write amounts with the ₹ sign, never $.\n"
             "Tools: " + json.dumps(tools) + "\nConversation: " + json.dumps(messages, ensure_ascii=False)
         )
         out = await call_json(prompt)

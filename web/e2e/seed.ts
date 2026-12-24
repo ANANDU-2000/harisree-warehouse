@@ -1,5 +1,5 @@
 /** Seeds an owner + staff through the real API. Users are unique per run. */
-const API = 'http://127.0.0.1:8010'
+export const API = `http://127.0.0.1:${8010 + Number(process.env.E2E_SLOT ?? 0)}`
 const SEED_IP = `10.255.${Math.floor(Math.random() * 250)}.${1 + Math.floor(Math.random() * 250)}`
 
 export async function call<T>(path: string, init: RequestInit & { token?: string } = {}): Promise<T> {

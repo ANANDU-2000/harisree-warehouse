@@ -1,11 +1,11 @@
-/** The "+" menu of the composer. Only things that really work are enabled; the rest say so. */
-import { Camera, FileText, ImageUp, Plus, ShoppingCart, TriangleAlert, type LucideIcon } from '@/ui/icons'
+/** The "+" menu of the message line. */
+import { Camera, ImageUp, Plus, Repeat2, ShoppingCart, type LucideIcon } from '@/ui/icons'
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 
-interface Entry { label: string; hint: string; icon: LucideIcon; action?: () => void }
+interface Entry { label: string; hint: string; icon: LucideIcon; action: () => void; testid?: string }
 
-export function AttachmentMenu({ disabled, onQuick }: { disabled?: boolean; onQuick: (text: string) => void }) {
+export function AttachmentMenu({ onStart, onRepeat }: { onStart: () => void; onRepeat: () => void }) {
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)
   const nav = useNavigate()
@@ -17,27 +17,24 @@ export function AttachmentMenu({ disabled, onQuick }: { disabled?: boolean; onQu
     document.addEventListener('keydown', esc)
     return () => { document.removeEventListener('pointerdown', away); document.removeEventListener('keydown', esc) }
   }, [open])
-  useEffect(() => { if (disabled) setOpen(false) }, [disabled]) // never leave the menu open under a recording
 
   // The bill reader (/purchase/scan-draft) is the app's existing bill upload; it reads a photo and opens a purchase draft.
   const entries: Entry[] = [
     { label: 'Scan a bill with the camera', hint: 'Reads the bill into a purchase draft', icon: Camera, action: () => nav('/purchase/scan-draft') },
     { label: 'Upload a bill photo', hint: 'JPG or PNG from your phone or computer', icon: ImageUp, action: () => nav('/purchase/scan-draft') },
-    { label: 'PDF or document', hint: 'Not supported yet', icon: FileText },
-    { label: 'Start a purchase', hint: 'Type or say what you bought', icon: ShoppingCart, action: () => onQuick('Add a purchase of ') },
-    { label: 'What is low on stock?', hint: 'Quick question', icon: TriangleAlert, action: () => onQuick('What is low on stock?') },
+    { label: 'Start a purchase', hint: 'Say or type what you bought', icon: ShoppingCart, action: onStart },
+    { label: 'Repeat last purchase', hint: "Copy a supplier's last order", icon: Repeat2, action: onRepeat, testid: 'assistant-repeat-toggle' },
   ]
   return (
     <div ref={root} className="relative">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        disabled={disabled}
-        aria-label="Attach or quick actions"
+        aria-label="Add"
         aria-haspopup="menu"
         aria-expanded={open}
         data-testid="attach-button"
-        className="grid size-11 shrink-0 place-items-center rounded-full bg-surface2 text-text transition hover:bg-border disabled:opacity-50"
+        className="grid size-11 shrink-0 place-items-center rounded-full text-text transition hover:bg-surface2"
       >
         <Plus className={`size-5 transition-transform motion-reduce:transition-none ${open ? 'rotate-45' : ''}`} />
       </button>
@@ -48,9 +45,9 @@ export function AttachmentMenu({ disabled, onQuick }: { disabled?: boolean; onQu
               key={e.label}
               type="button"
               role="menuitem"
-              disabled={!e.action}
-              onClick={() => { setOpen(false); e.action?.() }}
-              className="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 py-2 text-left hover:bg-surface2 disabled:opacity-50 disabled:hover:bg-transparent"
+              data-testid={e.testid}
+              onClick={() => { setOpen(false); e.action() }}
+              className="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 py-2 text-left hover:bg-surface2"
             >
               <e.icon className="size-5 shrink-0 text-text" aria-hidden />
               <span className="min-w-0">

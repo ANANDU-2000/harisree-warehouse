@@ -6,11 +6,12 @@ import { resolve } from 'node:path'
 
 const backend = resolve(import.meta.dirname, '../../backend')
 const live = process.argv[2] === 'live'
-const db = resolve(backend, live ? 'live-preview.db' : 'e2e.db')
+const slot = Number(process.env.E2E_SLOT ?? 0) // see playwright.config.ts
+const db = resolve(backend, live ? 'live-preview.db' : `e2e${slot || ''}.db`)
 if (!live) try { rmSync(db) } catch { /* first run */ }
 const py = resolve(backend, process.platform === 'win32' ? '.venv/Scripts/python.exe' : '.venv/bin/python')
 // Tests of one file share a sign-in token for minutes; the app itself refuses reuse after 30 seconds (tests/test_refresh_reuse.py).
-const boot = 'import datetime, uvicorn; from app.routers import auth; auth._REFRESH_REUSE_GRACE = datetime.timedelta(hours=1); uvicorn.run("app.main:app", port=' + (live ? 8020 : 8010) + ')'
+const boot = 'import datetime, uvicorn; from app.routers import auth; auth._REFRESH_REUSE_GRACE = datetime.timedelta(hours=1); uvicorn.run("app.main:app", port=' + (live ? 8020 : 8010 + slot) + ')'
 const child = spawn(py, ['-c', boot], {
   cwd: backend,
   stdio: 'inherit',

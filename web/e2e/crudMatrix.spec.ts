@@ -6,7 +6,7 @@ let s: Seeded
 let b: string
 test.beforeAll(async () => { s = await seed(); b = `/v1/businesses/${s.businessId}` })
 
-const API = 'http://127.0.0.1:8010'
+const API = `http://127.0.0.1:${8010 + Number(process.env.E2E_SLOT ?? 0)}`
 async function raw(method: string, path: string, token: string, body?: unknown) {
   const r = await fetch(API + path, { method, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, 'X-Forwarded-For': `10.254.${Math.floor(Math.random() * 250)}.${1 + Math.floor(Math.random() * 250)}` }, body: body === undefined ? undefined : JSON.stringify(body) })
   const text = await r.text()

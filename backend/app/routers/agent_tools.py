@@ -23,6 +23,7 @@ from app.routers import search as search_router
 from app.services.permissions import effective_permissions
 from app.middleware.rate_limit import SlidingWindowLimiter
 from app.services import agent_actions as A
+from app.services import agent_reports as R
 from app.services.agent_purchase_card import card_for_chat
 from app.services.tool_registry import CONFIRM_TTL_SECONDS, Tool, ToolContext, ToolError, ToolRegistry
 
@@ -171,6 +172,19 @@ def build_registry() -> ToolRegistry:
     reg = ToolRegistry()
     reg.register(
         Tool(
+            "report",
+            "The answer to any question about the business, as figures and charts the app draws itself. topic is one of: "
+            "purchases (spend and bills in a period; name = one supplier), item (stock, reorder level and last price of ONE item; name = the item), "
+            "suppliers (who was bought from most), brokers, stock (whole warehouse now), low_stock (what is low and what to order), "
+            "sold (what went down: sold or missing), not_checked (not counted yet), deliveries (goods still to come), prices (price changes). "
+            "period is one of today, yesterday, week, last_week, month, last_month, year; or give date_from and date_to as YYYY-MM-DD.",
+            {"topic": str},
+            R.run_report,
+            optional={"period": str, "date_from": str, "date_to": str, "name": str},
+        )
+    )
+    reg.register(
+        Tool(
             "search_items",
             "Find catalog items and suppliers by name",
             {"query": str},
@@ -305,10 +319,10 @@ def build_registry() -> ToolRegistry:
             "create_purchase",
             "Prepare a purchase from a supplier for the user to confirm. lines is a list of {item, qty, unit, rate, rate_basis}. "
             "item is the exact item name. qty is a whole number for bag, box, tin and piece. unit is kg, bag, box, piece or tin. "
-            "rate is the price; for bags ALWAYS send rate_basis: per_kg or per_bag, from the user's words (ask if they did not say). "
+            "rate is the price; for bags send rate_basis: per_kg or per_bag, from the user's words. "
             "Omit rate only if the user wants the item's saved rate. GST comes from the catalog; set gst_inclusive true only if the user "
             "says the rate already includes GST. purchase_date is YYYY-MM-DD, defaults to today; if the user's date is far from today, "
-            "confirm it and send confirm_date true. If several details are missing, ask for all of them in ONE message. Never guess a rate or quantity.",
+            "confirm it and send confirm_date true. Call this even when details are missing: the form asks for them. Never guess a rate or quantity.",
             {"supplier": str, "lines": list},
             A.run_create_purchase,
             writes=True,
@@ -451,19 +465,67 @@ class ChatTurn(BaseModel):
     content: str = Field(min_length=1, max_length=1000)
 
 
+class ScreenIn(BaseModel):
+    """What the person is looking at, so "this item" and "why" are understood. Facts only; never used for permissions."""
+
+    page: str = Field(default="", max_length=120)
+    route: str = Field(default="", max_length=200)
+    facts: list[Annotated[str, Field(max_length=200)]] = Field(default_factory=list, max_length=20)
+    form: dict[str, Any] | None = None  # the open purchase form, if any
+
+    def for_ai(self) -> dict[str, Any] | None:
+        out = {k: v for k, v in self.model_dump().items() if v}
+        return out or None
+
+
 class ChatIn(BaseModel):
     message: str = Field(min_length=1, max_length=1000)
     history: list[ChatTurn] = Field(default_factory=list, max_length=12)
+    screen: ScreenIn | None = None
 
 
 # Tools the chat shows as an editable card instead of a confirm line (see services/agent_purchase_card.py).
 _CARD_BUILDERS = {"create_purchase": card_for_chat}
+# Tools whose answer the server words itself, so one AI call is enough.
+_ANSWERERS = {"report": R.say}
 
+HEDGE_AFTER_S = 1.2  # no answer by then: a second provider is asked too, for reports only
 PLANNER_TIMEOUT_S = 20.0  # one provider may take this long; then the next is tried
 
 
 # Content-Encoding: identity stops an older Starlette from holding the whole reply back until it ends.
 _STREAM_HEADERS = {"Cache-Control": "no-store", "Content-Encoding": "identity", "X-Accel-Buffering": "no"}
+
+
+async def _race(prompt: str, first: tuple[str, Any], second: tuple[str, Any]) -> dict[str, Any] | None:
+    """The first provider's answer; if it is slow, the second one's when that is a report. A purchase or a change
+    always waits for the first provider, which reads those more reliably. None when both failed."""
+    from app.services import voice_turn as vt
+
+    async def ask(name: str, fn: Any) -> dict[str, Any] | None:
+        try:
+            return await asyncio.wait_for(fn(prompt), PLANNER_TIMEOUT_S)
+        except Exception:  # noqa: BLE001 - the other provider answers instead
+            vt.mark_down("llm:" + name)
+            return None
+
+    a = asyncio.create_task(ask(*first))
+    b: asyncio.Task | None = None
+    try:
+        await asyncio.wait({a}, timeout=HEDGE_AFTER_S)
+        if a.done() and a.result() is not None:
+            return a.result()
+        b = asyncio.create_task(ask(*second))
+        if not a.done():
+            await asyncio.wait({a, b}, return_when=asyncio.FIRST_COMPLETED)
+            if not a.done() and isinstance(b.result(), dict) and b.result().get("tool") == "report":
+                return b.result()
+        out = await a
+        return out if out is not None else await b
+    finally:
+        for t in (a, b):
+            if t is not None and not t.done():
+                t.cancel()
 
 
 async def get_planner(db: AsyncSession, business_id: uuid.UUID):
@@ -505,6 +567,11 @@ async def get_planner(db: AsyncSession, business_id: uuid.UUID):
         last: Exception | None = None
         # A provider that just failed or hung is skipped for a minute, so one dead provider does not slow every step.
         live = [c for c in chain if not vt.is_down("llm:" + c[0])] or chain
+        if len(live) > 1 and live[1][0] == "groq":
+            out = await _race(prompt, live[0], live[1])
+            if out is not None:
+                return out
+            live = [c for c in live[2:]]
         for name, fn in live:
             try:
                 out = await asyncio.wait_for(fn(prompt), PLANNER_TIMEOUT_S)
@@ -666,7 +733,7 @@ async def chat(
 
     from fastapi.responses import StreamingResponse
 
-    from app.services.agent_loop import run_agent
+    from app.services.agent_loop import quick_plan, run_agent
 
     _enforce_cap(_CHAT_LIMITER, user)
     ctx = _ctx(business_id, m, db, user)
@@ -674,11 +741,11 @@ async def chat(
 
     async def events():
         NL = chr(10)
-        if planner is None:
+        if planner is None and quick_plan(body.message) is None:
             yield json.dumps({"type": "text", "text": "The assistant is not set up yet. Ask the owner to add an AI key."}) + NL
             yield json.dumps({"type": "done"}) + NL
             return
-        async for ev in run_agent(REGISTRY, ctx, planner, body.message, history=[t.model_dump() for t in body.history], card_builders=_CARD_BUILDERS):
+        async for ev in run_agent(REGISTRY, ctx, planner, body.message, history=[t.model_dump() for t in body.history], card_builders=_CARD_BUILDERS, answerers=_ANSWERERS, context=body.screen.for_ai() if body.screen else None):
             yield json.dumps(ev, ensure_ascii=False) + NL
 
     return StreamingResponse(events(), media_type="application/x-ndjson", headers=_STREAM_HEADERS)
@@ -758,7 +825,7 @@ async def voice(
             return
 
         def agent_for(text: str):
-            return run_agent(REGISTRY, ctx, planner, text, history=prior, card_builders=_CARD_BUILDERS)
+            return run_agent(REGISTRY, ctx, planner, text, history=prior, card_builders=_CARD_BUILDERS, answerers=_ANSWERERS)
 
         async for ev in run_voice_turn(clients[0], clients[1], data, audio.content_type or "audio/wav", agent_for, normalize_language(lang)):
             yield json.dumps(ev, ensure_ascii=False) + NL
@@ -835,6 +902,7 @@ async def list_pending(
             AgentPendingAction.business_id == business_id,
             AgentPendingAction.user_id == m.user_id,
             AgentPendingAction.expires_at >= datetime.now(timezone.utc),
+            AgentPendingAction.tool.notlike("voice:%"),  # belongs to a live talk, not to this list
         )
         .order_by(AgentPendingAction.created_at.desc())
         .limit(20)
