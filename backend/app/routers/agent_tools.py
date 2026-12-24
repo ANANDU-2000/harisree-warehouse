@@ -606,7 +606,7 @@ async def list_tools(
     return REGISTRY.describe(_ctx(business_id, m, db, user))
 
 
-ALERT_KINDS = ("low_stock", "stock_mismatch", "stock_variance", "payment_due_soon", "supplier_delayed", "delivery_idle")
+ALERT_KINDS = ("low_stock", "count_mismatch", "stock_mismatch", "stock_variance", "staff_system_stock_edit", "damage_report", "bill_removed", "rate_change", "payment_due_soon", "supplier_delayed", "delivery_idle")
 _ALERT_CACHE: dict[str, tuple[float, dict[str, Any]]] = {}
 _ALERT_TTL_S = 15.0
 

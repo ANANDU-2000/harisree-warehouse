@@ -163,6 +163,9 @@ async def receive_trade_purchase(
     db: AsyncSession, business_id: uuid.UUID, purchase_id: uuid.UUID, user: User, role: str, body: TradePurchaseReceiveIn
 ) -> TradePurchaseOut | None:
     """Owner, admin and manager: goods go into System now. Staff: the same when nothing is short, else the owner confirms."""
+    from app.services.agent_reports import amount
+    from app.services.stock_count_alerts import clock
+
     await tps._advisory_xact_lock(db, f"tp_commit:{business_id}:{purchase_id}")
     tp = await tps._load_trade_purchase(db, business_id, purchase_id)
     if not tp:
@@ -181,7 +184,7 @@ async def receive_trade_purchase(
     counts = await _recent_counts(db, tp, items)
     quick = {x.id: x for x in await _open_quick_adds(db, tp, list(items))} if items else {}
 
-    total, short = Decimal(0), False
+    total, short, less = Decimal(0), False, []
     for row in tp.lines:
         g = given.get(row.id)
         got = Decimal(g.received_qty) if g else Decimal(row.qty or 0)
@@ -190,7 +193,9 @@ async def receive_trade_purchase(
             row.damaged_qty = dp.qty(g.damaged_qty)
             row.return_qty = dp.qty(g.return_qty)
         total += got
-        short = short or got < Decimal(row.qty or 0)
+        if got < Decimal(row.qty or 0):
+            short = True
+            less.append(f"{row.item_name}: {amount(got, row.unit)} of {amount(row.qty, row.unit)}")
     if total <= 0:
         raise ValueError("Enter the quantity you received")
 
@@ -224,7 +229,7 @@ async def receive_trade_purchase(
 
         await tps._emit_delivery_notification(
             db, business_id=business_id, tp=tp, kind="delivery_verified", title=f"Short delivery: {tp.human_id}",
-            body=f"{who} received {total:g}, less than ordered. Check and confirm.", priority=PRIORITY_HIGH,
+            body=f"{who} received less than ordered at {clock()}. {'; '.join(less[:4])}{f' and {len(less) - 4} more' if len(less) > 4 else ''}. Check and confirm.", priority=PRIORITY_HIGH,
             dedupe_key=f"delivery_verified:{purchase_id}", target_roles=["owner", "admin", "manager"],
         )
         return await tps.get_trade_purchase(db, business_id, purchase_id)

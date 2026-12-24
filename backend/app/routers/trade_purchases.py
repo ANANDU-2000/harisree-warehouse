@@ -41,7 +41,7 @@ from app.schemas.trade_purchases import (
     PurchaseLifecycleEventOut,
     PurchaseLifecycleTransitionIn,
 )
-from app.services import purchase_receive
+from app.services import purchase_alerts, purchase_receive
 from app.services import trade_purchase_service as tps
 from app.services.staff_view import (
     redact_trade_purchase_dict,
@@ -514,6 +514,7 @@ async def create_trade_purchase(
             out,
             item_ids=_catalog_item_ids_from_create(body),
         )
+        await purchase_alerts.rate_changed(db, business_id, user, _m.role, out)
         return out
     except tps.TradePurchaseValidationError as e:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, detail=e.details) from e
@@ -782,7 +783,6 @@ async def cancel_trade_purchase(
     db: Annotated[AsyncSession, Depends(get_db)],
     _m: Annotated[Membership, Depends(require_permission("purchase_edit"))],
 ):
-    del user
     try:
         out = await tps.cancel_trade_purchase(db, business_id, purchase_id)
     except ValueError as e:
@@ -790,6 +790,7 @@ async def cancel_trade_purchase(
     if not out:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Purchase not found")
     _publish_purchase_changed(business_id, out)
+    await purchase_alerts.bill_removed(db, business_id, user, out, "cancelled")
     return out
 
 
@@ -846,7 +847,6 @@ async def delete_trade_purchase(
     _m: Annotated[Membership, Depends(require_role("owner", "admin", "manager", "super_admin"))],
     _perm: Annotated[None, Depends(require_permission("delete_access"))],
 ):
-    del user
     # Read before deleting: the event needs the purchase's item ids (deleting a delivered
     # purchase reverses stock, and other open sessions must refresh).
     existing = await tps.get_trade_purchase(db, business_id, purchase_id)
@@ -855,6 +855,7 @@ async def delete_trade_purchase(
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Purchase not found")
     if existing is not None:
         _publish_purchase_changed(business_id, existing)
+        await purchase_alerts.bill_removed(db, business_id, user, existing, "deleted")
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 

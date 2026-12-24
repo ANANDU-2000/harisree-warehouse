@@ -22,7 +22,7 @@ def _owner_and_business():
     return h, bid
 
 
-def _staff_headers(owner_h, bid):
+def _staff_headers(owner_h, bid, role="staff"):
     suffix = uuid.uuid4().hex[:8]
     phone_digits = "".join(c for c in suffix if c.isdigit())
     if len(phone_digits) < 8:
@@ -36,7 +36,7 @@ def _staff_headers(owner_h, bid):
             "full_name": "Staff Redact",
             "phone": phone,
             "email": staff_email,
-            "role": "staff",
+            "role": role,
             "password": "staffpass12",
         },
     )

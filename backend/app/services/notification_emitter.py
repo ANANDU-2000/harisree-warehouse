@@ -78,13 +78,20 @@ async def emit_notification(
     metadata: dict[str, Any] | None = None,
     owner_only: bool = False,
     target_roles: list[str] | None = None,
+    size: float | None = None,
+    push: bool = True,
 ) -> int:
-    """Insert notification rows for each target user. Returns count inserted."""
+    """Insert notification rows for each target user. Returns how many were told.
+
+    ``size`` = how big the problem is (a loss so far today). The same alert again then replaces its text, and is shown
+    and sent as new only when it grew. ``push=False`` keeps it in the list without a sound on the phone."""
     merged_payload = dict(payload or {})
     if target_roles:
         merged_payload["target_roles"] = [r.strip().lower() for r in target_roles if r]
+    if size is not None:
+        merged_payload["size"] = size
     targets = user_ids
-    if not targets:
+    if targets is None:
         targets = await recipient_user_ids_for_business(
             db,
             business_id,
@@ -106,6 +113,15 @@ async def emit_notification(
             )
         )
         existing_uids = {row[0] for row in er.all()}
+    grew: list[uuid.UUID] = []
+    if size is not None and existing_uids:
+        old = (await db.execute(select(AppNotification).where(AppNotification.business_id == business_id, AppNotification.dedupe_key == dedupe_key, AppNotification.user_id.in_(targets)))).scalars().all()
+        for n in old:
+            if size > float((n.payload or {}).get("size") or 0) + 0.0005:
+                n.read_at, n.created_at = None, datetime.now(timezone.utc)
+                grew.append(n.user_id)
+            n.title, n.body, n.payload, n.action_route, n.triggered_by_user_id = title.strip()[:500], (body or "")[:4000] or None, merged_payload or None, action_route[:256] if action_route else None, triggered_by_user_id
+        await db.flush()
     for uid in targets:
         if dedupe_key and uid in existing_uids:
             continue
@@ -142,15 +158,25 @@ async def emit_notification(
             )
             continue
 
-    if inserted:
+    if inserted or grew:
         try:
-            await send_push_to_users(
-                db, business_id=business_id, user_ids=[u for u in targets if u not in existing_uids], title=title, body=body, url=action_route
-            )
+            if push:
+                await send_push_to_users(
+                    db, business_id=business_id, user_ids=[u for u in targets if u not in existing_uids or u in grew], title=title, body=body, url=action_route
+                )
         except Exception as e:  # push is best effort and must never fail the business action
             logger.warning("web push failed: %s", e)
         try:
             publish_notification_changed(business_id)
         except Exception as e:
             logger.warning("publish_notification_changed failed: %s", e)
-    return inserted
+    return inserted + len(grew)
+
+
+async def tell_leads(db: AsyncSession, *, business_id: uuid.UUID, body: str, money: str = "", not_to: uuid.UUID | None = None, only_owner: bool = False, **alert: Any) -> int:
+    """An alert for the owner, admin and managers. ``money`` is added for the owner only; staff never get it. ``not_to`` = who did it."""
+    rows = (await db.execute(select(Membership.user_id, Membership.role).where(Membership.business_id == business_id))).all()
+    owners = [u for u, r in rows if (r or "").lower() == "owner" and u != not_to]
+    others = [] if only_owner else [u for u, r in rows if (r or "").lower() in ("admin", "manager") and u != not_to]
+    n = await emit_notification(db, business_id=business_id, user_ids=owners, body=f"{body} {money}".strip(), **alert)
+    return n + await emit_notification(db, business_id=business_id, user_ids=others, body=body, **alert)

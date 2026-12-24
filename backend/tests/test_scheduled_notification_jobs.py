@@ -12,7 +12,7 @@ from app.main import app
 from app.models import TradePurchase
 from app.services.scheduled_notification_jobs import (
     run_due_soon_payment_scan,
-    run_evening_physical_count_reminder,
+    run_evening_summary,
     run_idle_delivery_notification_scan,
 )
 
@@ -32,18 +32,16 @@ def _register_and_business():
     return h, bid, u
 
 
-def test_evening_physical_reminder_dedupes_per_day():
-    _register_and_business()
+def test_evening_summary_needs_stock():
+    """A shop that has not started with stock gets no evening message."""
+    h, bid, _ = _register_and_business()
 
-    async def _run() -> tuple[int, int]:
+    async def _run():
         async with async_session_factory() as db:
-            n1 = await run_evening_physical_count_reminder(db)
-            n2 = await run_evening_physical_count_reminder(db)
-            return n1, n2
+            await run_evening_summary(db)
 
-    n1, n2 = asyncio.run(_run())
-    assert n1 >= 1
-    assert n2 == 0
+    asyncio.run(_run())
+    assert not [n for n in client.get(f"/v1/businesses/{bid}/notifications", headers=h).json() if n["kind"] == "evening_summary"]
 
 
 def test_idle_delivery_scan_skips_cancelled_purchases():

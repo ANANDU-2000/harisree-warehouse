@@ -970,11 +970,8 @@ async def update_physical_stock(
             raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Item not found") from e
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=str(e)) from e
     await maybe_notify_stock_variance(
-        db,
-        business_id=business_id,
-        item_id=item_id,
-        adjustment_type=body.adjustment_type,
-        new_qty=result.movement.qty_after,
+        db, business_id=business_id, item=result.item, adjustment_type=body.adjustment_type, old_qty=result.movement.qty_before, new_qty=result.movement.qty_after,
+        actor_user_id=user.id, actor_display=sh._user_display(user),
     )
     counted = Decimal(body.counted_qty)
     system_before = result.movement.qty_before
@@ -1100,11 +1097,8 @@ async def verify_stock_count(
         after_data={"qty": float(counted), "type": body.adjustment_type},
     )
     await maybe_notify_stock_variance(
-        db,
-        business_id=business_id,
-        item_id=item_id,
-        adjustment_type=body.adjustment_type,
-        new_qty=counted,
+        db, business_id=business_id, item=item, adjustment_type=body.adjustment_type, old_qty=old_qty, new_qty=counted,
+        actor_user_id=user.id, actor_display=sh._user_display(user),
     )
     await db.commit()
     await db.refresh(item)
@@ -1183,14 +1177,11 @@ async def patch_stock_item(
         if str(e) == "Item not found":
             raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Item not found") from e
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=str(e)) from e
-    await maybe_notify_stock_variance(
-        db,
-        business_id=business_id,
-        item_id=item_id,
-        adjustment_type=body.adjustment_type,
-        new_qty=result.movement.qty_after,
-        triggered_by_user_id=user.id,
-    )
+    if role != "staff":  # a change by staff has its own alert below
+        await maybe_notify_stock_variance(
+            db, business_id=business_id, item=result.item, adjustment_type=body.adjustment_type, old_qty=result.movement.qty_before, new_qty=result.movement.qty_after,
+            actor_user_id=user.id, actor_display=sh._user_display(user),
+        )
     item = result.item
     unit = catalog_stock_unit(item) or item.default_unit or ""
     await maybe_notify_staff_system_stock_edit(

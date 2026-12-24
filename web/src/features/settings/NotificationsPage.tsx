@@ -61,7 +61,7 @@ export default function NotificationsPage() {
               <li key={s(n.id)}><button className="w-full text-left" data-testid="notification-row" onClick={() => void open(n)}>
                 <Card className={`p-3 ${n.read_at ? '' : 'border-primary'}`}>
                   <span className="block font-extrabold">{s(n.title)}</span>
-                  {s(n.body) && <span className="block text-body">{s(n.body)}</span>}
+                  {s(n.body) && <span className="block whitespace-pre-line text-body">{s(n.body)}</span>}
                   <span className="block text-sm text-muted">{formatDateTime(utc(n.created_at))}{n.read_at ? '' : ' · Unread'}</span>
                 </Card></button></li>))}</ul></section>))}
     </div>

@@ -159,8 +159,11 @@ async def _emit_damage_notification(
     user: User,
     tp: TradePurchase,
     damaged_items_count: int,
+    what: str,
     dedupe_suffix: str,
 ) -> None:
+    from app.services.stock_count_alerts import clock
+
     supplier_name = await _supplier_name(db, tp)
     staff_name = (user.name or user.email or "Staff").strip()
     ref = (tp.human_id or str(purchase_id)).strip()
@@ -168,7 +171,7 @@ async def _emit_damage_notification(
     item_word = "item" if n == 1 else "items"
     title = f"Damage reported — {supplier_name}"
     body = (
-        f"{staff_name} reported {n} damaged {item_word} in purchase #{ref}"
+        f"{staff_name} reported {what}{f' and more, {n} {item_word} in all,' if n > 1 else ''} damaged in {ref} at {clock()}."
     )
     await emit_notification(
         db,
@@ -208,6 +211,8 @@ async def create_damage_report(
         raise ValueError(
             "Damage reports need database update 057. Run alembic upgrade head on production."
         )
+    from app.services.agent_reports import amount
+
     tp = await _load_purchase(db, business_id=business_id, purchase_id=purchase_id)
     resolved_name = await _resolve_item_name(
         db,
@@ -256,6 +261,7 @@ async def create_damage_report(
             user=user,
             tp=tp,
             damaged_items_count=count,
+            what=f"{amount(qty_damaged, unit)} of {resolved_name}",
             dedupe_suffix=str(row.id),
         )
 

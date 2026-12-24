@@ -15,7 +15,7 @@ def test_staff_system_stock_edit_notifies_owners():
         iid = uuid.uuid4()
         uid = uuid.uuid4()
         with patch(
-            "app.services.stock_variance_notifications.emit_notification",
+            "app.services.stock_variance_notifications.tell_leads",
             new_callable=AsyncMock,
         ) as emit:
             await maybe_notify_staff_system_stock_edit(
@@ -33,8 +33,9 @@ def test_staff_system_stock_edit_notifies_owners():
             emit.assert_awaited_once()
             kwargs = emit.await_args.kwargs
             assert kwargs["kind"] == "staff_system_stock_edit"
-            assert kwargs["owner_only"] is True
-            assert "krishna" in kwargs["body"]
+            assert kwargs["not_to"] == uid
+            assert kwargs["title"] == "System stock 2 bags less: Rice"
+            assert kwargs["body"].startswith("krishna changed System stock from 10 bags to 8 bags at ")
 
     asyncio.run(_run())
 
@@ -43,7 +44,7 @@ def test_owner_edit_skips_staff_notify():
     async def _run():
         db = AsyncMock()
         with patch(
-            "app.services.stock_variance_notifications.emit_notification",
+            "app.services.stock_variance_notifications.tell_leads",
             new_callable=AsyncMock,
         ) as emit:
             await maybe_notify_staff_system_stock_edit(

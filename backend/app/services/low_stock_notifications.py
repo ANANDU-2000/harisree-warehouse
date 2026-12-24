@@ -48,6 +48,7 @@ async def notify_if_low(db: AsyncSession, *, business_id: uuid.UUID, item: Catal
         action_route=f"/catalog/item/{item.id}",
         related_item_id=item.id,
         payload={"item_id": str(item.id), "in_hand": max(0.0, in_hand), "reorder_level": reorder},
+        push=in_hand <= 0,  # all gone is told at once; low comes in the evening summary
     )
 
 
@@ -110,6 +111,7 @@ async def run_low_stock_notification_scan(db: AsyncSession) -> int:
                 "in_hand": max(0.0, float(cur or 0)),
                 "reorder_level": float(reorder) if reorder is not None else None,
             },
+            push=False,
         )
         inserted += n
 

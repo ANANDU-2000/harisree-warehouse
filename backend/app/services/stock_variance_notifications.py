@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
 from decimal import Decimal
 
 from sqlalchemy import desc, select
@@ -11,12 +10,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import CatalogItem
 from app.models.stock_adjustment import StockAdjustmentLog
+from app.services.business_time import business_today
 from app.services.notification_emitter import (
     CATEGORY_STAFF,
     CATEGORY_WAREHOUSE,
     PRIORITY_CRITICAL,
     PRIORITY_HIGH,
-    emit_notification,
+    tell_leads,
 )
 
 _VARIANCE_MIN_UNITS = Decimal("2")
@@ -71,59 +71,47 @@ async def maybe_notify_stock_variance(
     db: AsyncSession,
     *,
     business_id: uuid.UUID,
-    item_id: uuid.UUID,
+    item: CatalogItem,
     adjustment_type: str,
+    old_qty: Decimal,
     new_qty: Decimal,
-    triggered_by_user_id: uuid.UUID | None = None,
-) -> tuple[Decimal | None, Decimal | None]:
-    """If verification/correction diverges from last purchase qty, queue notifications."""
-    if adjustment_type not in ("verification", "correction", "manual"):
-        return None, None
-    expected = await _last_purchase_expected_qty(db, business_id, item_id)
-    if expected is None:
-        return None, None
-    if not _is_material_variance(expected, new_qty):
-        return None, None
-
-    delta = new_qty - expected
-    ir = await db.execute(
-        select(CatalogItem).where(
-            CatalogItem.id == item_id,
-            CatalogItem.business_id == business_id,
-        )
+    actor_user_id: uuid.UUID,
+    actor_display: str,
+) -> bool:
+    """System stock was set to what somebody found. Told to the owner, admin and managers, never to staff or to the one who did it."""
+    if adjustment_type not in ("verification", "correction", "manual") or not _is_material_variance(old_qty, new_qty):
+        return False
+    await _tell_system_change(
+        db, business_id=business_id, kind="stock_variance", item_id=item.id, item_name=item.name, unit=item.stock_unit or item.default_unit or "",
+        old_qty=old_qty, new_qty=new_qty, actor_user_id=actor_user_id, actor_display=actor_display, priority=PRIORITY_CRITICAL, category=CATEGORY_WAREHOUSE,
     )
-    item = ir.scalar_one_or_none()
-    if not item:
-        return None, None
+    return True
 
-    unit = item.stock_unit or item.default_unit or ""
-    day = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-    await emit_notification(
+
+async def _tell_system_change(db: AsyncSession, *, business_id, kind, item_id, item_name, unit, old_qty: Decimal, new_qty: Decimal, actor_user_id, actor_display: str, priority: str, category: str) -> None:
+    from app.services.agent_reports import amount
+    from app.services.stock_count_alerts import clock
+
+    u, delta = (unit or "").strip(), new_qty - old_qty
+    how = f"{amount(abs(delta), u)} {'less' if delta < 0 else 'more'}"
+    await tell_leads(
         db,
         business_id=business_id,
-        kind="stock_variance",
-        title="Stock mismatch detected",
-        body=(
-            f"{item.name}: expected {_fmt(expected)} {unit}, "
-            f"found {_fmt(new_qty)} {unit} ({_fmt(delta)} diff)"
-        ),
-        priority=PRIORITY_CRITICAL,
-        category=CATEGORY_WAREHOUSE,
-        dedupe_key=f"stock_variance:{item_id}:{day}",
+        kind=kind,
+        title=f"System stock {how}: {item_name}",
+        body=f"{actor_display} changed System stock from {amount(old_qty, u)} to {amount(new_qty, u)} at {clock()}.",
+        priority=priority,
+        category=category,
+        dedupe_key=f"{kind}:{item_id}:{actor_user_id}:{_fmt(old_qty)}:{_fmt(new_qty)}:{business_today().isoformat()}",
         action_route=f"/catalog/item/{item_id}",
-        triggered_by_user_id=triggered_by_user_id,
+        triggered_by_user_id=actor_user_id,
+        not_to=actor_user_id,
         related_item_id=item_id,
         payload={
-            "item_id": str(item_id),
-            "item_name": item.name,
-            "expected_qty": float(expected),
-            "found_qty": float(new_qty),
-            "variance_delta": float(delta),
-            "unit": unit,
+            "item_id": str(item_id), "item_name": item_name, "expected_qty": float(old_qty), "found_qty": float(new_qty), "variance_delta": float(delta),
+            "old_qty": float(old_qty), "new_qty": float(new_qty), "unit": u, "from_user_name": actor_display,
         },
-        owner_only=False,
     )
-    return expected, delta
 
 
 def _fmt(v: Decimal) -> str:
@@ -151,31 +139,7 @@ async def maybe_notify_staff_system_stock_edit(
         return
     if abs(new_qty - old_qty) < Decimal("0.001"):
         return
-    day = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-    u = (unit or "").strip()
-    await emit_notification(
-        db,
-        business_id=business_id,
-        kind="staff_system_stock_edit",
-        title="Staff updated system stock",
-        body=(
-            f"{actor_display} set {item_name} "
-            f"from {_fmt(old_qty)} to {_fmt(new_qty)}"
-            f"{f' {u}' if u else ''}"
-        ),
-        priority=PRIORITY_HIGH,
-        category=CATEGORY_STAFF,
-        dedupe_key=f"staff_system_stock:{item_id}:{actor_user_id}:{day}",
-        action_route=f"/catalog/item/{item_id}",
-        triggered_by_user_id=actor_user_id,
-        related_item_id=item_id,
-        owner_only=True,
-        payload={
-            "item_id": str(item_id),
-            "item_name": item_name,
-            "old_qty": float(old_qty),
-            "new_qty": float(new_qty),
-            "unit": u,
-            "from_user_name": actor_display,
-        },
+    await _tell_system_change(
+        db, business_id=business_id, kind="staff_system_stock_edit", item_id=item_id, item_name=item_name, unit=unit, old_qty=old_qty, new_qty=new_qty,
+        actor_user_id=actor_user_id, actor_display=actor_display, priority=PRIORITY_HIGH, category=CATEGORY_STAFF,
     )

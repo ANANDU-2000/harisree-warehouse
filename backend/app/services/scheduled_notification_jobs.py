@@ -115,34 +115,30 @@ async def run_due_soon_payment_scan(db: AsyncSession, *, within_days: int = 3) -
     return inserted
 
 
-async def run_evening_physical_count_reminder(db: AsyncSession) -> int:
-    """Daily owner reminder to verify physical stock (18:00 IST job)."""
-    now = datetime.now(timezone.utc)
-    day = now.strftime("%Y-%m-%d")
+async def run_evening_summary(db: AsyncSession) -> int:
+    """One message in the evening for the owner, admin and managers: everything that was not serious enough to tell at once."""
+    import logging
 
-    biz_rows = (await db.execute(select(Business.id))).all()
-    if not biz_rows:
-        return 0
+    from app.services.business_time import business_today
+    from app.services.day_summary import day_facts, words
+    from app.services.notification_emitter import tell_leads
 
-    inserted = 0
-    for (business_id,) in biz_rows:
-        n = await emit_notification(
-            db,
-            business_id=business_id,
-            kind="physical_count_reminder",
-            title="Evening stock check",
-            body="Review physical counts on the warehouse floor before closing",
-            priority=PRIORITY_MEDIUM,
-            category=CATEGORY_WAREHOUSE,
-            dedupe_key=f"evening_physical:{business_id}:{day}",
-            action_route="/stock",
-            owner_only=True,
-        )
-        inserted += n
-
-    if inserted:
-        await db.commit()
-    return inserted
+    today, sent = business_today(), 0
+    for (business_id,) in (await db.execute(select(Business.id))).all():
+        try:
+            facts = await day_facts(db, business_id, today, today)
+            if not facts["any_stock"]:
+                continue
+            body, money = words(facts)
+            sent += await tell_leads(
+                db, business_id=business_id, kind="evening_summary", title="Today in the warehouse", body=body, money=money, priority=PRIORITY_MEDIUM,
+                category=CATEGORY_WAREHOUSE, dedupe_key=f"evening_summary:{business_id}:{today.isoformat()}", action_route="/home/activity",
+            )
+            await db.commit()
+        except Exception as e:  # noqa: BLE001 - one business must not stop the others
+            logging.getLogger(__name__).warning("evening summary failed for %s: %s", business_id, e)
+            await db.rollback()
+    return sent
 
 
 async def run_daily_summary(db: AsyncSession, *, today: date | None = None) -> int:

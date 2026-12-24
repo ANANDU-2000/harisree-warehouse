@@ -253,12 +253,12 @@ async def lifespan(app: FastAPI):
 
         async def _evening_physical_tick() -> None:
             from app.services.scheduled_notification_jobs import (
-                run_evening_physical_count_reminder,
+                run_evening_summary,
             )
 
             try:
                 async with async_session_factory() as sess:
-                    n = await run_evening_physical_count_reminder(sess)
+                    n = await run_evening_summary(sess)
                     if n:
                         logger.info("evening_physical_reminder: %s notifications", n)
             except Exception as e:  # noqa: BLE001
@@ -342,8 +342,8 @@ async def lifespan(app: FastAPI):
         scheduler.add_job(
             _once(_evening_physical_tick, "evening_physical_reminder"),
             "cron",
-            hour=18,
-            minute=0,
+            hour=19,
+            minute=30,
             id="evening_physical_reminder",
             replace_existing=True,
         )
