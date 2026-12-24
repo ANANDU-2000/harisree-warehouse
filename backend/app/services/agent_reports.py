@@ -21,8 +21,10 @@ from app.services.staff_view import should_redact_financials
 from app.services.stock_in_hand import in_hand_map
 from app.services.tool_registry import ToolContext, ToolError
 
-TOPICS = ("purchases", "item", "sellers", "suppliers", "brokers", "stock", "low_stock", "sold", "not_checked", "deliveries", "prices")
+TOPICS = ("purchases", "item", "sellers", "suppliers", "brokers", "stock", "low_stock", "sold", "not_checked", "deliveries", "prices", "staff", "alerts", "status")
 MONEY_TOPICS = frozenset({"purchases", "suppliers", "brokers", "prices"})
+# Answers about some days, with the days they show when none are said. The screen offers other dates for these.
+DATED = {"purchases": "month", "suppliers": "month", "brokers": "month", "sold": "today", "not_checked": "today", "staff": "today", "alerts": "week", "status": "today"}
 PERIODS = ("today", "yesterday", "week", "last_week", "month", "last_month", "year")
 MAX_ROWS = 8
 _PLURAL = {"bag": "bags", "box": "boxes", "tin": "tins", "piece": "pieces"}
@@ -238,7 +240,7 @@ async def _purchases(ctx: ToolContext, args: dict[str, Any], today: date) -> dic
             _metric("Average bill", round(total / deals, 2) if deals else 0, "money"),
         ],
         "trend": {"title": "Spend over time", "kind": "money", "points": await _by_day(ctx, a, b, *extra)} if deals and a != b else None,
-        "bars": {"title": "Biggest items", "tab": "Items", "kind": "money", "items": items} if items else None,
+        "bars": {"title": "Biggest items", "tab": "Items", "kind": "money", "total": total, "items": items} if items else None,
         "rows": [{"id": s["id"], "title": s["label"], "sub": f"{s['deals']} {'purchase' if s['deals'] == 1 else 'purchases'}", "value": s["value"], "kind": "money"} for s in sups],
         "rows_title": "Suppliers" if sups else None,
         "bills": bills or None, "bills_more": max(0, deals - len(bills)), "open": "bills" if args.get("show") == "bills" else None,
@@ -260,7 +262,7 @@ async def _who(ctx: ToolContext, args: dict[str, Any], today: date, by: str) -> 
     return {
         "title": f"{word.title()}s", "period": _span(a, b), "say": {"en": en, "ml": ml},
         "metrics": [_metric("Total", total, "money"), _metric("Purchases", deals), _metric(f"{word.title()}s", len(top))],
-        "bars": {"title": f"Spend by {word}", "tab": f"{word.title()}s", "kind": "money", "items": top} if top else None,
+        "bars": {"title": f"Spend by {word}", "tab": f"{word.title()}s", "kind": "money", "total": total, "items": top} if top else None,
         "rows": [], "action": {"label": "Open full report", "to": f"/reports?tab={'suppliers' if by == 'supplier' else 'overview'}&from={a.isoformat()}&to={b.isoformat()}"},
     }
 
@@ -630,12 +632,35 @@ async def run_report(ctx: ToolContext, args: dict[str, Any]) -> dict[str, Any]:
     if topic in MONEY_TOPICS and (should_redact_financials(ctx.role) or not (ctx.role == "owner" or ctx.permissions.get("reports_access"))):
         raise ToolError("forbidden", "This person may not see purchase amounts or prices.")
     today = business_today()
+    from app.services import agent_reports_work as W
+
     if topic in ("suppliers", "brokers"):
         out = await _who(ctx, args, today, topic[:-1])
     else:
-        fn = {"purchases": _purchases, "item": _item, "sellers": _sellers, "stock": _stock, "low_stock": _low, "sold": _sold, "not_checked": _not_checked, "deliveries": _deliveries, "prices": _prices}[topic]
+        fn = {"purchases": _purchases, "item": _item, "sellers": _sellers, "stock": _stock, "low_stock": _low, "sold": _sold, "not_checked": _not_checked, "deliveries": _deliveries, "prices": _prices, "staff": W.staff, "alerts": W.alerts, "status": W.status}[topic]
         out = await fn(ctx, args, today)
+    if topic in DATED:
+        key, a, b, _, _ = resolve_period(args, today, DATED[topic])
+        out["dates"] = {"key": key, "from": a.isoformat(), "to": b.isoformat()}
+        out["again"] = {"topic": topic, **{k: args[k] for k in ("name", "show") if args.get(k)}}
+    _chart(out, str(args.get("chart") or "").strip().lower())
     return {"topic": topic, **{k: v for k, v in out.items() if v is not None}}
+
+
+def _chart(out: dict[str, Any], asked: str) -> None:
+    """The chart that suits the figures: bars to compare, a pie for shares of one whole, a line for a price. What was asked for wins only when it makes sense."""
+    bars, trend = out.get("bars"), out.get("trend")
+    if bars and not (bars.get("total") and len(bars["items"]) > 1):
+        bars.pop("total", None)
+        bars.pop("chart", None)
+    if asked == "pie" and bars and bars.get("total"):
+        bars["chart"], out["open"] = "pie", "bars"
+    elif asked in ("bar", "bars") and (bars or trend):
+        if bars:
+            bars.pop("chart", None)
+        out["open"] = "bars" if bars else "trend"
+    elif asked == "line" and trend:
+        trend["chart"], out["open"] = "line", "trend"
 
 
 def say(result: dict[str, Any], lang: str) -> str:

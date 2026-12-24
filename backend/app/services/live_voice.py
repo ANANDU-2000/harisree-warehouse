@@ -101,14 +101,14 @@ _S, _N = {"type": "STRING"}, {"type": "NUMBER"}
 
 
 def tools_for(can_buy: bool, can_count: bool, money: bool) -> list[dict[str, Any]]:
-    topics = ["item", "sellers", "stock", "low_stock", "sold", "not_checked", "deliveries"] + (["purchases", "suppliers", "brokers", "prices"] if money else [])
+    topics = ["item", "sellers", "stock", "low_stock", "sold", "not_checked", "deliveries", "staff", "alerts", "status"] + (["purchases", "suppliers", "brokers", "prices"] if money else [])
     out = [
         _fn(
             "report",
             "Any figure about the business. The app shows it as a report on the screen. item = one item's stock (name = the item); sellers = who sells an item or kind of item, or to call a supplier or broker: the screen shows a Call button (name = the item, kind or person); stock = whole warehouse; low_stock = low and what to order; "
-            "sold = what went down since the last count (sold or missing); not_checked = not counted lately; deliveries = goods still to come"
+            "sold = what went down since the last count (sold or missing); not_checked = not counted lately; deliveries = goods still to come; staff = what people did, who has not counted, last active (name = one person, or me); alerts = what went wrong; status = how the shop is doing, all in one"
             + ("; purchases = spend and bills in a period (name = one supplier); suppliers; brokers; prices = price changes." if money else "."),
-            {"topic": {"type": "STRING", "enum": topics}, "name": _S, "period": {"type": "STRING", "enum": ["today", "yesterday", "week", "last_week", "month", "last_month", "year"]}, "show": {"type": "STRING", "enum": ["bills"], "description": "for recent purchases or bills"}},
+            {"topic": {"type": "STRING", "enum": topics}, "name": _S, "period": {"type": "STRING", "enum": ["today", "yesterday", "week", "last_week", "month", "last_month", "year"]}, "date_from": {"type": "STRING", "description": "YYYY-MM-DD, for exact dates like 1 to 15 December"}, "date_to": _S, "chart": {"type": "STRING", "enum": ["bar", "pie", "line"], "description": "only when they ask for one"}, "show": {"type": "STRING", "enum": ["bills"], "description": "for recent purchases or bills"}},
             ["topic"],
         )
     ]
@@ -157,7 +157,7 @@ def instructions(*, name: str, role: str, items: list[str], suppliers: list[str]
         "'Same as last time' for one of them: send only same_rate or only same_selling_rate; for both, send both. 'No selling rate', 'skip it', 'later': send no_selling_rate. Never send same_rate, same_selling_rate or no_selling_rate unless the person said so. "
         "If the result says needs_tap, tell them why and ask them to press Save on the screen. Never say something is saved until save_now says saved.",
         "COUNTING: 'there are 12 bags of rice' is count_stock; follow read_back in the same way. You cannot delete, pay, record sales or change System stock by voice: tell them which page does it.",
-        "WHICH REPORT: 'what should I order today', 'what do we need', 'എന്തൊക്കെ ഓർഡർ ചെയ്യണം' (still to be done) is always low_stock, never purchases. The last price or rate of an item is topic item with its name, never purchases. 'Who sells it', 'who did we get it from', 'call the rice supplier', 'ആരാണ് തരുന്നത്' is sellers; you cannot dial, so say the Call button is on the screen. 'What did we buy / order' is purchases. 'What is coming' is deliveries.",
+        "WHICH REPORT: 'what should I order today', 'what do we need', 'എന്തൊക്കെ ഓർഡർ ചെയ്യണം' (still to be done) is always low_stock, never purchases. The last price or rate of an item is topic item with its name, never purchases. 'Who sells it', 'who did we get it from', 'call the rice supplier', 'ആരാണ് തരുന്നത്' is sellers; you cannot dial, so say the Call button is on the screen. 'What did we buy / order' is purchases. 'What is coming' is deliveries. 'What did Ravi do', 'who has not counted' is staff. 'What went wrong', 'any problem' is alerts. 'How is the shop', 'status' is status.",
         "HOW TO, when asked where something is done: new supplier or broker = More, Contacts, plus button; new item = plus button, Add item; new purchase = plus button, Add purchase, or just tell you; "
         "goods arrived = Purchases, open the bill, Receive; count stock = Stock, tap the number under Physical, or tell you; labels = plus button, Print labels. Not in this list: say you are not sure and to ask the owner.",
         "THE SCREEN: for 'this', 'this one', 'here', 'why is it red', 'what do I do here', 'എന്താണ് ഇത്', 'ഇത്' call look_at_screen first, every time, because people scroll and change pages. Then use its item or supplier name in report if a figure is needed. A line in brackets that starts with 'Screen now' is only a fact: never answer it.",

@@ -185,6 +185,37 @@ test('a report answer shows its sentence once, big numbers, a chart, bars and ro
   await expect(page.getByTestId('report-say')).toHaveText(REPORT.say.en)
 })
 
+test('a report opens for other days without AI, and the shares can be seen as a pie', async ({ page }) => {
+  const asked: Record<string, unknown>[] = []
+  const long = { ...REPORT, dates: { key: 'month', from: '2026-12-01', to: '2026-12-24' }, again: { topic: 'purchases' }, open: 'bars', bars: { ...REPORT.bars, tab: 'Items', total: 105000 } }
+  await page.route('**/agent/chat', (r) => r.fulfill({ status: 200, contentType: 'application/x-ndjson', body: ndjson([{ type: 'tool', tool: 'report' }, { type: 'data', tool: 'report', data: long }, { type: 'text', text: REPORT.say.en }, { type: 'done' }]) }))
+  await page.route('**/agent/tools/report/call', (r) => {
+    const { args } = r.request().postDataJSON() as { args: Record<string, string> }
+    asked.push(args)
+    const key = args.period ?? 'custom'
+    return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ status: 'ok', result: { ...long, period: key, dates: { ...long.dates, key }, say: { en: `Answer for ${key}.`, ml: 'x' } } }) })
+  })
+  await page.addInitScript((t) => localStorage.setItem('hx.refresh', t), s.owner.refresh)
+  await page.goto('/assistant')
+  await page.getByTestId('assistant-suggestions').getByRole('button').first().click()
+  const card = page.getByTestId('report')
+  await expect(card.getByRole('button', { name: 'Month', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await card.getByRole('button', { name: 'Pie', exact: true }).click()
+  await expect(card.getByRole('img', { name: /Biggest items.*86%.*JAYA RICE 14%/ })).toBeVisible()
+  await expect(card.getByTestId('report-bars')).toContainText('14%')
+  await card.getByRole('button', { name: 'Today', exact: true }).click()
+  await expect(card.getByTestId('report-say')).toHaveText('Answer for today.')
+  await card.getByRole('button', { name: 'Choose days' }).click()
+  await page.getByLabel('From').fill('2026-12-01')
+  await page.getByLabel('To', { exact: true }).fill('2026-12-15')
+  await page.getByRole('button', { name: 'Show', exact: true }).click()
+  await expect(card.getByTestId('report-say')).toHaveText('Answer for custom.')
+  expect(asked).toEqual([{ topic: 'purchases', period: 'today' }, { topic: 'purchases', date_from: '2026-12-01', date_to: '2026-12-15' }])
+  const wide = await page.evaluate(() => { const d = (globalThis as unknown as { document: { documentElement: { scrollWidth: number; clientWidth: number } } }).document.documentElement; return d.scrollWidth - d.clientWidth })
+  expect(wide).toBeLessThanOrEqual(0)
+  await page.screenshot({ path: `test-results/report-${test.info().project.name}.png` })
+})
+
 test('a stock answer is drawn as a card with the numbers from the server', async ({ page }) => {
   await page.route('**/agent/chat', (r) =>
     r.fulfill({ status: 200, contentType: 'application/x-ndjson', body: ndjson([

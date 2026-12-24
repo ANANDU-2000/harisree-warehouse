@@ -2,10 +2,10 @@
 import { useSession } from '@/auth/session'
 
 export function suggestionsFor(role: string, hour: number): string[] {
-  if (role === 'staff') return ['What is low on stock?', 'What is not checked yet?', 'Which deliveries are pending?']
+  if (role === 'staff') return ['What is low on stock?', 'What is not checked yet?', 'What did I do today?']
   if (hour < 12) return ['What should we order today?', 'Which deliveries are pending?', 'Purchases this month']
   if (hour < 17) return ["Today's purchases", 'What is low on stock?', 'Show price changes']
-  return ['Sold or missing today', "Today's purchases", 'What should we order?']
+  return ['How is the shop today?', 'Sold or missing today', 'What did the staff do today?']
 }
 
 export function SuggestedPrompts({ onAsk, busy }: { onAsk: (text: string) => void; busy: boolean }) {

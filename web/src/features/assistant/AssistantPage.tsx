@@ -523,7 +523,7 @@ export default function AssistantPage() {
         )}
         {msgs.map((m) =>
           m.role === 'data' && m.tool === 'report' ? (
-            <ReportBlocks key={m.id} report={m.data as unknown as Report} said={m.said} folded={m.id !== lastReport} onRead={m.said && live === null ? () => void speak(m.said!) : undefined} />
+            <ReportBlocks key={m.id} report={m.data as unknown as Report} said={m.said} folded={m.id !== lastReport} onRead={m.said && live === null ? (t) => void speak(t) : undefined} />
           ) : m.role === 'data' ? (
             <BusinessActionCard key={m.id} tool={m.tool} data={m.data} />
           ) : m.role === 'card' ? (

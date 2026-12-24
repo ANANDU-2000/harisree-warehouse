@@ -397,7 +397,7 @@ async function runTool(s: Session, name: string, args: Record<string, unknown>):
       const { result } = await post<{ result: Report }>(s.bid, 'tools/report/call', { args })
       set({ report: result, open: true })
       addLogReport(s, result)
-      return { say: result.say, metrics: result.metrics, rows: (result.rows ?? []).slice(0, 5).map((r) => ({ name: r.title, value: r.value, unit: r.unit, note: r.sub })), bills: (result.bills ?? []).slice(0, 4).map((r) => ({ supplier: r.title, total: r.value, note: r.sub })) }
+      return { say: result.say, metrics: result.metrics, rows: (result.rows ?? []).slice(0, 5).map((r) => ({ name: r.title, value: r.text ?? r.value, unit: r.unit, note: r.sub })), bills: (result.bills ?? []).slice(0, 4).map((r) => ({ supplier: r.title, total: r.value, note: r.sub })) }
     }
     if (name === 'purchase_form') return { ...(await fill(s, get().card && !args.start_new ? draftOf(get().card!) : {}, args)) }
     if (name === 'count_stock') {

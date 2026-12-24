@@ -1,38 +1,46 @@
 /** One answer drawn as a small report. Every number, word and comparison comes finished from the server; this file only lays it out.
  * It always fits one phone screen: the parts share one place behind small tabs, and long lists open full screen. */
 import { clsx } from 'clsx'
+import { api, bizPath } from '@/api/client'
+import { useSession } from '@/auth/session'
 import { ArrowDown, ArrowUp, ChevronRight, Share2, Volume2 } from '@/ui/icons'
 import { lazy, Suspense, useId, useState } from 'react'
 import { Link } from 'react-router'
 import { CallButton } from '@/features/learning/CallButton'
-import { formatMoney, formatQty, Sheet, toast } from '@/ui'
+import { Button, formatMoney, formatQty, Input, Sheet, toast } from '@/ui'
 
 type Kind = 'money' | 'count' | 'qty'
 type Tone = 'good' | 'warn' | 'bad' | 'info'
 interface Metric { label: string; value: number; kind: Kind; unit?: string; tone?: Tone; change?: number; was?: number; hint?: string }
 interface BarItem { id?: string | null; label: string; value: number; to?: string }
-interface Row { id: string; title: string; sub?: string; value: number; unit?: string; kind: Kind; tone?: Tone; status?: string | null; max?: number; to?: string }
+interface Row { id: string; title: string; sub?: string; value: number; /** shown in place of the number, such as a time */ text?: string; unit?: string; kind: Kind; tone?: Tone; status?: string | null; max?: number; to?: string }
 export interface Report {
   topic: string
   title: string
   period?: string
   say: { en: string; ml: string }
   metrics: Metric[]
-  trend?: { title: string; kind: Kind; points: { label: string; value: number }[] }
-  bars?: { title: string; tab?: string; kind: Kind; items: BarItem[] }
+  trend?: { title: string; kind: Kind; chart?: 'line'; points: { label: string; value: number }[] }
+  /** `total` = these are parts of one whole, so a pie makes sense too */
+  bars?: { title: string; tab?: string; kind: Kind; items: BarItem[]; total?: number; chart?: 'pie' }
   rows?: Row[]
   rows_title?: string
   more?: number
   bills?: Row[]
   bills_more?: number
   /** the part to show first */
-  open?: 'bills'
+  open?: 'bills' | 'rows' | 'bars' | 'trend'
+  /** the days shown, and what to ask the server again for other days */
+  dates?: { key: string; from: string; to: string }
+  again?: Record<string, string>
   /** people to ring, with a Call button */
   calls?: { role: 'Supplier' | 'Broker'; id: string; name: string; phone: string | null }[]
   action?: { label: string; to: string }
 }
 
 const TrendChart = lazy(() => import('./TrendChart'))
+const SharePie = lazy(() => import('./SharePie'))
+const DATES = [['today', 'Today'], ['week', 'Week'], ['month', 'Month']] as const
 const INK: Record<Tone, string> = { good: 'text-success', warn: 'text-warning', bad: 'text-error', info: 'text-text' }
 const FILL: Record<Tone, string> = { good: 'bg-success', warn: 'bg-accent', bad: 'bg-error', info: 'bg-primary' }
 const CHIP: Record<Tone, string> = { good: 'bg-success-bg text-success', warn: 'bg-warning-bg text-warning', bad: 'bg-error-bg text-error', info: 'bg-surface2 text-text' }
@@ -73,7 +81,7 @@ function RowList({ rows }: { rows: Row[] }) {
             {x.sub && <span className="block truncate text-[13px] text-muted">{x.sub}</span>}
             {x.max ? <span className="mt-1 block h-1 max-w-64 rounded-full bg-surface2" aria-hidden><span className={clsx('bar-grow block h-1 rounded-full', FILL[tone])} style={{ width: `${Math.max(2, Math.min(100, (x.value / x.max) * 100))}%` }} /></span> : null}
           </span>
-          <span className={clsx('shrink-0 text-right text-[15px] font-bold', tone === 'bad' ? 'text-error' : 'text-text')}>{show(x.value, x.kind)}{x.unit && <span className="text-[13px] font-semibold"> {x.unit}</span>}</span>
+          <span className={clsx('shrink-0 text-right text-[15px] font-bold', tone === 'bad' ? 'text-error' : 'text-text')}>{x.text ?? show(x.value, x.kind)}{x.unit && <span className="text-[13px] font-semibold"> {x.unit}</span>}</span>
         </>
       )
       const cls = 'flex min-h-[52px] items-center gap-3 py-1.5'
@@ -97,13 +105,62 @@ function BarList({ items, kind }: { items: BarItem[]; kind: Kind }) {
   )
 }
 
+/** The same figures as another chart, only where both make sense. */
+function Switch({ value, options, onPick }: { value: string; options: [string, string][]; onPick: (v: string) => void }) {
+  return <div role="group" aria-label="Chart type" className="mb-1 flex justify-end gap-3">{options.map(([k, l]) => <button key={k} type="button" aria-pressed={value === k} onClick={() => onPick(k)} className={clsx('min-h-9 border-b-2 px-1 text-[14px] font-semibold', value === k ? 'border-primary text-primary' : 'border-transparent text-muted')}>{l}</button>)}</div>
+}
+
+function TrendPart({ t, price }: { t: NonNullable<Report['trend']>; price: boolean }) {
+  const [as, setAs] = useState<string>(t.chart ?? 'bar')
+  return (
+    <>
+      {!price && <Switch value={as} options={[['bar', 'Bars'], ['line', 'Line']]} onPick={setAs} />}
+      <Suspense fallback={<div className="h-36" />}><TrendChart points={t.points} money={t.kind === 'money'} line={price || as === 'line'} title={t.title} /></Suspense>
+    </>
+  )
+}
+
+function BarsPart({ b, all }: { b: NonNullable<Report['bars']>; all: boolean }) {
+  const [as, setAs] = useState<string>(b.chart ?? 'bar')
+  const pie = !!b.total && b.items.length > 1
+  return (
+    <>
+      {pie && !all && <Switch value={as} options={[['bar', 'Bars'], ['pie', 'Pie']]} onPick={setAs} />}
+      {pie && !all && as === 'pie' ? <Suspense fallback={<div className="h-32" />}><SharePie items={b.items} total={b.total!} title={b.title} show={(v) => show(v, b.kind)} /></Suspense> : <BarList items={all ? b.items : b.items.slice(0, 4)} kind={b.kind} />}
+    </>
+  )
+}
+
+/** Today, Week, Month or chosen days: asks the server for the same answer again. No AI is used. */
+function DateRow({ dates, busy, onPick }: { dates: NonNullable<Report['dates']>; busy: boolean; onPick: (a: Record<string, string>) => void }) {
+  const [open, setOpen] = useState(false)
+  const [from, setFrom] = useState(dates.from)
+  const [to, setTo] = useState(dates.to)
+  const known = DATES.some(([k]) => k === dates.key)
+  const cls = (on: boolean) => clsx('min-h-11 min-w-0 rounded-full border px-1 text-[14px] font-semibold whitespace-nowrap', on ? 'border-primary bg-primary-soft text-primary' : 'border-border text-text')
+  return (
+    <div role="group" aria-label="Days" aria-busy={busy} className={clsx('grid grid-cols-[1fr_1fr_1fr_1.45fr] gap-1.5 tablet:max-w-md', busy && 'opacity-60')} data-testid="report-dates">
+      {DATES.map(([k, l]) => <button key={k} type="button" disabled={busy} aria-pressed={dates.key === k} onClick={() => onPick({ period: k })} className={cls(dates.key === k)}>{l}</button>)}
+      <button type="button" disabled={busy} aria-pressed={!known} onClick={() => { setFrom(dates.from); setTo(dates.to); setOpen(true) }} className={cls(!known)}>Choose days</button>
+      {open && (
+        <Sheet open onClose={() => setOpen(false)} title="Choose days">
+          <div className="grid gap-4 pb-4">
+            <div className="grid grid-cols-2 gap-3"><Input label="From" type="date" value={from} max={to} onChange={(e) => setFrom(e.target.value)} /><Input label="To" type="date" value={to} min={from} onChange={(e) => setTo(e.target.value)} /></div>
+            <Button disabled={!from || !to || to < from} onClick={() => { setOpen(false); onPick({ date_from: from, date_to: to }) }}>Show</Button>
+          </div>
+        </Sheet>
+      )}
+    </div>
+  )
+}
+
 type Part = { key: string; tab: string; title: string; count: number; more: number; fits: number; draw: (all: boolean) => React.ReactNode }
 
 function partsOf(r: Report): Part[] {
   const out: Part[] = []
   const t = r.trend, b = r.bars
-  if (t && t.points.length > 1) out.push({ key: 'trend', tab: 'Chart', title: t.title, count: 0, more: 0, fits: 0, draw: () => <Suspense fallback={<div className="h-36" />}><TrendChart points={t.points} money={t.kind === 'money'} line={r.topic === 'item' || r.topic === 'prices'} title={t.title} /></Suspense> })
-  if (b && b.items.length > 0) out.push({ key: 'bars', tab: b.tab ?? b.title, title: b.title, count: b.items.length, more: 0, fits: 4, draw: (all) => <BarList items={all ? b.items : b.items.slice(0, 4)} kind={b.kind} /> })
+  if (t && t.points.length > 1) out.push({ key: 'trend', tab: 'Chart', title: t.title, count: 0, more: 0, fits: 0, draw: () => <TrendPart t={t} price={r.topic === 'item' || r.topic === 'prices'} /> })
+  if (b && b.items.length > 0) out.push({ key: 'bars', tab: b.tab ?? b.title, title: b.title, count: b.items.length, more: 0, fits: 4, draw: (all) => <BarsPart b={b} all={all} /> })
   const list = (key: string, title: string, rows: Row[] | undefined, more = 0) => { if (rows?.length) out.push({ key, tab: title, title, count: rows.length, more, fits: 3, draw: (all) => <RowList rows={all ? rows : rows.slice(0, 3)} /> }) }
   list('rows', r.rows_title ?? r.title, r.rows, r.more)
   list('bills', 'Bills', r.bills, r.bills_more)
@@ -111,18 +168,29 @@ function partsOf(r: Report): Part[] {
 }
 
 /** `folded` = an older answer: one line, opens again with a tap, so the chat stays short. */
-export function ReportBlocks({ report: r, said, onRead, folded = false }: { report: Report; said?: string; onRead?: () => void; folded?: boolean }) {
+export function ReportBlocks({ report, said, onRead, folded = false }: { report: Report; said?: string; onRead?: (text: string) => void; folded?: boolean }) {
   const id = useId()
+  const bid = useSession((s) => s.business?.id)
+  const [other, setOther] = useState<Report | null>(null) // the same question for other days
+  const [busy, setBusy] = useState(false)
+  const r = other ?? report
   const parts = partsOf(r)
   const [tab, setTab] = useState<string>(r.open ?? parts[0]?.key ?? '')
   const [all, setAll] = useState(false)
   const [reopened, setReopened] = useState(false)
   const now = parts.find((x) => x.key === tab) ?? parts[0]
-  const text = said || r.say?.en || ''
+  const text = other ? other.say[/[\u0D00-\u0D7F]/.test(said ?? '') ? 'ml' : 'en'] : said || r.say?.en || ''
+  const otherDays = async (when: Record<string, string>) => {
+    setBusy(true)
+    try {
+      const { result } = await api<{ result: Report }>(bizPath(bid!, '/agent/tools/report/call'), { method: 'POST', body: { args: { ...r.again, ...when } } })
+      setOther(result)
+    } catch { toast.error('Could not load these days. Try again.') } finally { setBusy(false) }
+  }
   const names = [r.title, ...(r.rows ?? []).map((x) => x.title), ...(r.bars?.items ?? []).map((x) => x.label)]
   const rest = now ? Math.max(0, now.count - now.fits) + now.more : 0
   const share = async () => {
-    const lines = [`${r.title}${r.period ? ` (${r.period})` : ''}`, text, ...(r.metrics ?? []).map((m) => `${m.label}: ${show(m.value, m.kind)}${m.unit ? ` ${m.unit}` : ''}`), ...(r.rows ?? []).map((x) => `${x.title}: ${show(x.value, x.kind)}${x.unit ? ` ${x.unit}` : ''}`)]
+    const lines = [`${r.title}${r.period ? ` (${r.period})` : ''}`, text, ...(r.metrics ?? []).map((m) => `${m.label}: ${show(m.value, m.kind)}${m.unit ? ` ${m.unit}` : ''}`), ...(r.rows ?? []).map((x) => `${x.title}: ${x.text ?? show(x.value, x.kind)}${x.unit ? ` ${x.unit}` : ''}`)]
     try {
       if (navigator.share) await navigator.share({ title: r.title, text: lines.join('\n') })
       else { await navigator.clipboard.writeText(lines.join('\n')); toast.success('Copied. Paste it anywhere.') }
@@ -145,6 +213,8 @@ export function ReportBlocks({ report: r, said, onRead, folded = false }: { repo
         <p className="pt-0.5 text-base leading-6 text-text" data-testid="report-say"><Highlight text={text} names={names} /></p>
       </div>
 
+      {bid && r.dates && r.again && <DateRow dates={r.dates} busy={busy} onPick={(a) => void otherDays(a)} />}
+
       {r.metrics?.length > 0 && <dl className="flex flex-wrap justify-between gap-x-4 gap-y-2 border-y border-border py-2.5 tablet:justify-start tablet:gap-x-12" data-testid="report-metrics">{r.metrics.map((m) => <Figure key={m.label} m={m} />)}</dl>}
 
       {!!r.calls?.length && <div className="grid grid-cols-[minmax(0,1fr)] gap-2 tablet:grid-cols-2" data-testid="report-calls">{r.calls.map((c) => <CallButton key={c.id} wide role={c.role} person={c} />)}</div>}
@@ -156,7 +226,7 @@ export function ReportBlocks({ report: r, said, onRead, folded = false }: { repo
       )}
 
       {now && (
-        <div id={`${id}-panel`} role={parts.length > 1 ? 'tabpanel' : undefined} aria-labelledby={parts.length > 1 ? `${id}-${now.key}` : undefined} data-testid={`report-${now.key}`} className={parts.length > 1 ? 'min-h-[156px]' : undefined}>
+        <div key={`${r.period}-${now.key}`} id={`${id}-panel`} role={parts.length > 1 ? 'tabpanel' : undefined} aria-labelledby={parts.length > 1 ? `${id}-${now.key}` : undefined} data-testid={`report-${now.key}`} className={parts.length > 1 ? 'min-h-[156px]' : undefined}>
           {now.draw(false)}
         </div>
       )}
@@ -165,7 +235,7 @@ export function ReportBlocks({ report: r, said, onRead, folded = false }: { repo
         {r.action && <Link to={r.action.to} data-testid="report-action" className="inline-flex min-h-11 items-center gap-1 rounded-xl bg-primary px-4 text-[15px] font-semibold whitespace-nowrap text-white active:bg-primary-pressed">{r.action.label}</Link>}
         {now && rest > 0 && <button type="button" onClick={() => setAll(true)} data-testid="report-all" className="min-h-11 rounded-xl px-3 text-[15px] font-semibold whitespace-nowrap text-link">See all {now.count + now.more}</button>}
         <span className="flex-1" />
-        {onRead && <button type="button" onClick={onRead} aria-label="Read aloud" className="grid size-11 shrink-0 place-items-center rounded-full text-muted hover:bg-surface2"><Volume2 className="size-5" aria-hidden /></button>}
+        {onRead && <button type="button" onClick={() => onRead(text)} aria-label="Read aloud" className="grid size-11 shrink-0 place-items-center rounded-full text-muted hover:bg-surface2"><Volume2 className="size-5" aria-hidden /></button>}
         <button type="button" onClick={() => void share()} aria-label="Share" className="-mr-2 grid size-11 shrink-0 place-items-center rounded-full text-muted hover:bg-surface2"><Share2 className="size-5" aria-hidden /></button>
       </div>
 
