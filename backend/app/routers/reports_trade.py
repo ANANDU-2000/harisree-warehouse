@@ -38,6 +38,7 @@ from app.services import trade_mapping as trade_map
 from app.services import trade_query as tq
 from app.services import trade_purchase_service as tps
 from app.services.home_operational_bundle import build_home_operational_bundle
+from app.services.stock_in_hand import in_hand_qty
 from app.services.stock_inventory import compute_inventory_summary
 
 logger = logging.getLogger(__name__)
@@ -1586,6 +1587,7 @@ async def _reports_item_bundle_body(
         "stock_unit": item.stock_unit or item.default_unit or "",
         "rack_location": item.rack_location or "",
         "current_stock": float(item.current_stock or 0),
+        "in_hand": float(await in_hand_qty(db, business_id, catalog_item_id)),
         "reorder_level": float(item.reorder_level or 0),
         "physical_stock_qty": phys_qty,
         "physical_stock_counted_at": phys_at,

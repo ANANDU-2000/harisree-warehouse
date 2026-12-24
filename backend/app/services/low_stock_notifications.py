@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models import CatalogItem, Membership
 from app.routers.stock import _fetch_low_stock_candidates
 from app.services.low_stock_priority import compute_low_stock_priority
+from app.services.stock_in_hand import in_hand_expr
 from app.services.notification_emitter import (
     CATEGORY_WAREHOUSE,
     PRIORITY_HIGH,
@@ -32,7 +33,7 @@ async def run_low_stock_notification_scan(db: AsyncSession) -> int:
             CatalogItem.id,
             CatalogItem.business_id,
             CatalogItem.name,
-            CatalogItem.current_stock,
+            in_hand_expr(),
             CatalogItem.reorder_level,
             CatalogItem.stock_unit,
             CatalogItem.default_unit,
@@ -41,8 +42,7 @@ async def run_low_stock_notification_scan(db: AsyncSession) -> int:
             CatalogItem.archived_at.is_(None),
             CatalogItem.reorder_level.isnot(None),
             CatalogItem.reorder_level > 0,
-            CatalogItem.current_stock.isnot(None),
-            CatalogItem.current_stock < CatalogItem.reorder_level,
+            in_hand_expr() < CatalogItem.reorder_level,
         )
     )
     low_rows = q.all()
@@ -68,7 +68,7 @@ async def run_low_stock_notification_scan(db: AsyncSession) -> int:
             user_ids=user_ids,
             kind="low_stock",
             title=f"Low stock: {name}",
-            body=f"{cur} {unit} left (reorder at {reorder})",
+            body=f"{max(0.0, float(cur or 0)):g} {unit} left (reorder at {reorder})",
             priority=PRIORITY_HIGH,
             category=CATEGORY_WAREHOUSE,
             dedupe_key=f"low_stock:{item_id}:{day}",
@@ -76,7 +76,7 @@ async def run_low_stock_notification_scan(db: AsyncSession) -> int:
             related_item_id=item_id,
             payload={
                 "item_id": str(item_id),
-                "current_stock": float(cur) if cur is not None else None,
+                "in_hand": max(0.0, float(cur or 0)),
                 "reorder_level": float(reorder) if reorder is not None else None,
             },
         )
@@ -129,7 +129,7 @@ async def run_low_stock_notification_scan(db: AsyncSession) -> int:
                     business_id=business_id,
                     kind="stock_mismatch",
                     title=f"Stock mismatch: {getattr(it, 'name', '')}",
-                    body=f"Physical/system difference: {diff_f:+.2f}",
+                    body=f"Counted {diff_f:g} more than System. Check for a purchase that was not received in the app.",
                     priority=PRIORITY_CRITICAL,
                     category=CATEGORY_WAREHOUSE,
                     dedupe_key=f"stock_mismatch:{it.id}:{day}",

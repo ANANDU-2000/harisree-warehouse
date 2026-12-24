@@ -15,11 +15,12 @@ from sqlalchemy import and_, case, desc, func, literal, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.services.business_time import day_end_utc, day_start_utc
+from app.services.business_time import business_today, day_end_utc, day_start_utc
 from app.database import get_db
 from app.deps import get_current_user, require_membership, require_permission, require_role
 from app.services.staff_audit import log_staff_activity, log_staff_activity_best_effort
 from app.services.notification_emitter import CATEGORY_STAFF, publish_notification_changed
+from app.services.stock_in_hand import in_hand_expr, period_reconciliation
 from app.services.stock_inventory import (
     catalog_reorder,
     catalog_stock_qty,
@@ -277,6 +278,57 @@ def _physical_count_feed_row(
         updated_by_name=entry.counted_by_name,
         updated_at=entry.counted_at,
     )
+
+
+@router.get("/physical-counts/summary")
+async def physical_counts_summary(
+    business_id: uuid.UUID,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _m: Annotated[Membership, Depends(require_membership)],
+    date_from: date | None = Query(None, alias="from"),
+    date_to: date | None = Query(None, alias="to"),
+):
+    """What the shelf counts say for a period (default today): opening + received - sold + extra + other = closing.
+
+    Quantities only, no money, so staff may read it.
+    """
+    start, end = day_start_utc(date_from or business_today()), day_end_utc(date_to or business_today())
+    rec = await period_reconciliation(db, business_id, start, end)
+    items = (
+        await db.execute(
+            select(CatalogItem, in_hand_expr()).where(
+                CatalogItem.business_id == business_id, CatalogItem.deleted_at.is_(None)
+            )
+        )
+    ).all()
+    rows, not_counted = [], []
+    for item, hand in items:
+        r = rec.get(item.id)
+        unit = catalog_stock_unit(item)
+        base = {"item_id": str(item.id), "name": item.name, "item_code": item.item_code, "unit": unit}
+        counted = bool(r and r["last_count"])
+        if not counted and Decimal(str(hand or 0)) > 0:
+            not_counted.append({**base, "in_hand": float(hand)})
+        if r:
+            last = r["last_count"]
+            rows.append(
+                {
+                    **base,
+                    **{k: float(r[k]) for k in ("opening", "received", "sold", "extra", "other", "closing")},
+                    "counted": float(last.counted) if last else None,
+                    "counted_at": last.counted_at.isoformat() if last else None,
+                }
+            )
+    rows.sort(key=lambda x: (-x["extra"], -x["sold"], x["name"].lower()))
+    not_counted.sort(key=lambda x: x["name"].lower())
+    return {
+        "items_counted": sum(1 for x in rows if x["counted"] is not None),
+        "items_sold": sum(1 for x in rows if x["sold"] > 0),
+        "items_extra": sum(1 for x in rows if x["extra"] > 0),
+        "items_not_counted": len(not_counted),
+        "items": rows,
+        "not_counted": not_counted,
+    }
 
 
 @router.get("/physical-counts/recent", response_model=list[PhysicalStockCountRecentOut])

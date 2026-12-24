@@ -14,6 +14,7 @@ from app.schemas.stock import StockAlertsSummaryOut
 from app.models.stock_physical_count import StockPhysicalCount
 from app.models.stock_adjustment import StockAdjustmentLog
 from app.models.stock_movement import StockMovement
+from app.services.stock_in_hand import in_hand_expr
 from app.services.unit_normalization import (
     catalog_stock_unit,
     fetch_catalog_items_map,
@@ -85,7 +86,7 @@ async def compute_stock_alerts_summary(
     business_id: uuid.UUID,
 ) -> StockAlertsSummaryOut:
     """Single-query stock alert rollups (replaces per-row Python loop)."""
-    cur = func.coalesce(CatalogItem.current_stock, 0)
+    cur = in_hand_expr()
     ro = func.coalesce(CatalogItem.reorder_level, 0)
     half_ro = ro * literal(0.5)
 
@@ -294,7 +295,7 @@ async def compute_inventory_summary(
     business_id: uuid.UUID,
 ) -> dict[str, float | int]:
     """
-    Point-in-time warehouse totals: sum(current_stock * landing rate) and unit buckets.
+    Point-in-time warehouse totals: sum(in hand * landing rate) and unit buckets.
     Items without a landing rate still count toward unit buckets but not total_value_inr.
     """
     unit_expr = func.lower(
@@ -305,7 +306,7 @@ async def compute_inventory_summary(
             "",
         )
     )
-    qty = func.coalesce(CatalogItem.current_stock, 0)
+    qty = in_hand_expr()
     rate = case(
         (
             func.coalesce(CatalogItem.default_landing_cost, 0) > 0,

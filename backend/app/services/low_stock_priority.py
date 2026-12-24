@@ -42,7 +42,7 @@ def is_never_stocked(item: StockListItemOut) -> bool:
 
     Mirrors the SQL ``is_active_out`` rule in stock_inventory.compute_stock_alerts_summary.
     """
-    if _to_float(item.current_stock) > 0.0:
+    if _to_float(item.in_hand) > 0.0:
         return False
     opening = _to_float(item.opening_stock_qty)
     return opening <= 0.0 and item.last_purchase_at is None
@@ -55,7 +55,7 @@ def compute_low_stock_priority(
 ) -> LowStockPriority:
     """Compute priority score & band for one stock list row."""
 
-    cur = _to_float(item.current_stock)
+    cur = _to_float(item.in_hand)
     reorder = _to_float(item.reorder_level)
     period_usage = _to_float(item.period_usage_qty)
 
@@ -66,7 +66,8 @@ def compute_low_stock_priority(
     delayed_flag = has_pending and pending_days >= delayed_threshold_days
 
     phys_diff = _to_float(item.physical_stock_difference_qty)
-    mismatch_flag = abs(phys_diff) > 0.001
+    # Counting less than System is normal: goods were sold. More than System means something was not entered.
+    mismatch_flag = phys_diff > 0.001
 
     needs_verification = bool(item.needs_verification)
 
@@ -81,7 +82,7 @@ def compute_low_stock_priority(
 
     # - mismatch_norm in [0..1] relative to an "actionable" diff.
     # The backend verification threshold is ~2 units, so we normalize against 2.
-    mismatch_norm = abs(phys_diff) / 2.0
+    mismatch_norm = max(0.0, phys_diff) / 2.0
     mismatch_norm = max(0.0, min(1.0, mismatch_norm))
 
     # - usage_boost uses log1p so large usage doesn't dominate

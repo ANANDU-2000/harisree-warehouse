@@ -45,6 +45,7 @@ from app.schemas.operations import (
     UsageTodayOut,
 )
 from app.services.staff_audit import log_staff_activity
+from app.services.stock_in_hand import in_hand_map
 from app.services.stock_inventory import catalog_stock_qty
 from app.services.stock_movement_service import apply_stock_movement
 from app.services.unit_normalization import line_qty_in_stock_unit
@@ -739,8 +740,9 @@ async def operational_reports_summary(
         "fast": 0,
         "no_activity": 0,
     }
+    hand = await in_hand_map(db, business_id, [item.id for item, _ in rows])
     for item, cat_name in rows:
-        cur = catalog_stock_qty(item)
+        cur = hand[item.id]
         u = usage_7d.get(item.id, Decimal("0"))
         u30 = usage_30d.get(item.id, Decimal("0"))
         idle_days = _idle_days_for_item(item, last_adj.get(item.id), u)

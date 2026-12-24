@@ -32,6 +32,7 @@ from app.schemas.stock import (
     RecentPurchaseOut,
     StockListItemOut,
 )
+from app.services.stock_in_hand import in_hand_expr, in_hand_map
 from app.services.stock_inventory import (
     hand_stocked_exists,
     catalog_reorder,
@@ -125,6 +126,7 @@ def _item_to_list_row(
     subcategory_name: str | None,
     supplier_name: str | None,
     *,
+    in_hand: Decimal,
     period_purchased_qty: Decimal | None = None,
     period_usage_qty: Decimal | None = None,
     period_variance_qty: Decimal | None = None,
@@ -172,13 +174,14 @@ def _item_to_list_row(
         category_name=category_name,
         subcategory_name=subcategory_name,
         current_stock=cur,
+        in_hand=in_hand,
         reorder_level=ro,
         unit=unit,
         stock_unit=unit,
         current_stock_kg=kg_equiv,
         rack_location=item.rack_location,
         supplier_name=supplier_name,
-        stock_status=stock_status(cur, ro),
+        stock_status=stock_status(in_hand, ro),
         last_stock_updated_at=item.last_stock_updated_at,
         last_stock_updated_by=item.last_stock_updated_by,
         last_movement_at=last_movement_at,
@@ -191,7 +194,7 @@ def _item_to_list_row(
         purchased_today_qty=purchased_today_qty,
         usage_today_qty=usage_today_qty,
         days_since_last_purchase=_days_since_last_purchase(item),
-        needs_eviction=_needs_eviction(item, is_perishable=is_perishable, current=cur),
+        needs_eviction=_needs_eviction(item, is_perishable=is_perishable, current=in_hand),
         is_perishable=is_perishable,
         missing_barcode=not (getattr(item, "barcode", None) and str(item.barcode).strip()),
         missing_item_code=not (item.item_code and str(item.item_code).strip()),
@@ -614,7 +617,7 @@ def _sort_stock_rows(
 
 
 def _catalog_stock_sql_exprs():
-    cur = func.coalesce(CatalogItem.current_stock, 0)
+    cur = in_hand_expr()
     ro = func.coalesce(CatalogItem.reorder_level, 0)
     return cur, ro
 
@@ -771,10 +774,11 @@ async def fetch_low_stock_top_rows(
         return []
     items_dict = {item.id: item for item, _, _ in rows}
     sup_map = await _supplier_names_bulk(db, items_dict)
+    hand = await in_hand_map(db, business_id, list(items_dict))
     return [
-        _item_to_list_row(item, cat_name, type_name, sup_map.get(item.id)).model_dump(
-            mode="json"
-        )
+        _item_to_list_row(
+            item, cat_name, type_name, sup_map.get(item.id), in_hand=hand[item.id]
+        ).model_dump(mode="json")
         for item, cat_name, type_name in rows
     ]
 

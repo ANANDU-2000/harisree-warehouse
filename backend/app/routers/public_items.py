@@ -1,17 +1,15 @@
 import html
 import uuid
+from decimal import Decimal
 
 from fastapi import APIRouter, HTTPException, Query, Request, status
-from sqlalchemy import String, desc, func, select
+from sqlalchemy import String, func, select
 from starlette.responses import HTMLResponse, JSONResponse
 
 from app.database import async_session_factory
 from app.models import Business, CatalogItem, ItemCategory
-from app.models.stock_physical_count import StockPhysicalCount
-from app.services.stock_inventory import (
-    movement_delivered_qty_map,
-    stock_status,
-)
+from app.services.stock_in_hand import in_hand_qty
+from app.services.stock_inventory import stock_status
 from app.middleware.rate_limit import SlidingWindowLimiter, client_ip
 
 router = APIRouter(prefix="/public/items", tags=["public-items"])
@@ -27,66 +25,24 @@ def _enforce_public_rate_limit(request: Request) -> None:
         )
 
 
-async def _latest_physical_qty(
-    db,
-    business_id,
-    item_id,
-) -> tuple[float | None, str | None]:
-    r = await db.execute(
-        select(StockPhysicalCount)
-        .where(
-            StockPhysicalCount.business_id == business_id,
-            StockPhysicalCount.item_id == item_id,
-        )
-        .order_by(desc(StockPhysicalCount.counted_at))
-        .limit(1)
-    )
-    row = r.scalar_one_or_none()
-    if row is None:
-        return None, None
-    when = (
-        row.counted_at.isoformat()
-        if row.counted_at
-        else None
-    )
-    return float(row.counted_qty or 0), when
-
-
-def _safe_item_payload(
-    item: CatalogItem,
-    category_name: str | None,
-    *,
-    delivered_qty: float | None = None,
-    physical_qty: float | None = None,
-    physical_counted_at: str | None = None,
-) -> dict:
-    """Public QR payload — stock/location only; never rates or supplier (no auth)."""
-    current = float(item.current_stock or 0)
-    unit = item.stock_unit or item.default_unit or item.selling_unit or "unit"
-    opening = float(getattr(item, "opening_stock_qty", None) or 0)
-    delivered = delivered_qty if delivered_qty is not None else 0.0
+def _safe_item_payload(item: CatalogItem, category_name: str | None, in_hand: Decimal) -> dict:
+    """What anyone scanning a label may see (no auth): never rates, suppliers, staff names or book figures."""
     return {
         "name": item.name,
         "category": category_name,
         "item_code": item.item_code,
         "barcode": item.barcode,
-        "current_stock": current,
-        "opening_stock_qty": opening,
-        "total_delivered_qty": delivered,
-        "stock_unit": unit,
-        "status": stock_status(item.current_stock, item.reorder_level),
+        "in_hand": float(in_hand),
+        "stock_unit": item.stock_unit or item.default_unit or item.selling_unit or "unit",
+        "status": stock_status(in_hand, item.reorder_level),
         "rack_location": item.rack_location,
-        "last_stock_updated_at": item.last_stock_updated_at.isoformat()
-        if item.last_stock_updated_at
-        else None,
-        "physical_stock_qty": physical_qty,
-        "physical_stock_counted_at": physical_counted_at,
+        "last_stock_updated_at": item.last_stock_updated_at.isoformat() if item.last_stock_updated_at else None,
     }
 
 
 async def _load_public_item(
     token: str,
-) -> tuple[CatalogItem, str | None, float, float | None, str | None]:
+) -> dict:
     clean = token.strip()
     if not clean or len(clean) > 64:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Item not found")
@@ -112,12 +68,7 @@ async def _load_public_item(
                 detail="Item not found — scan the QR on the label",
             )
         item, category_name = row[0], row[1]
-        delivered_map = await movement_delivered_qty_map(
-            db, item.business_id, [item.id]
-        )
-        delivered = float(delivered_map.get(item.id, 0))
-        phys_qty, phys_at = await _latest_physical_qty(db, item.business_id, item.id)
-        return item, category_name, delivered, phys_qty, phys_at
+        return _safe_item_payload(item, category_name, await in_hand_qty(db, item.business_id, item.id))
 
 
 async def _resolve_business_id(db, business: str) -> str:
@@ -141,17 +92,10 @@ async def _resolve_business_id(db, business: str) -> str:
 @router.get("/{token}.json")
 async def public_item_json(token: str, request: Request) -> JSONResponse:
     _enforce_public_rate_limit(request)
-    item, category_name, delivered, phys_qty, phys_at = await _load_public_item(token)
-    payload = _safe_item_payload(
-        item,
-        category_name,
-        delivered_qty=delivered,
-        physical_qty=phys_qty,
-        physical_counted_at=phys_at,
-    )
+    payload = await _load_public_item(token)
     return JSONResponse(
         payload,
-        headers={"Cache-Control": "public, max-age=60"},
+        headers={"Cache-Control": "no-store"},
     )
 
 
@@ -179,32 +123,16 @@ async def public_lookup(
         if len(rows) != 1:
             raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Item not found")
         item, category_name = rows[0][0], rows[0][1]
-        delivered_map = await movement_delivered_qty_map(db, item.business_id, [item.id])
-        delivered = float(delivered_map.get(item.id, 0))
-        phys_qty, phys_at = await _latest_physical_qty(db, item.business_id, item.id)
-        payload = _safe_item_payload(
-            item,
-            category_name,
-            delivered_qty=delivered,
-            physical_qty=phys_qty,
-            physical_counted_at=phys_at,
-        )
-    return JSONResponse(payload, headers={"Cache-Control": "public, max-age=60"})
+        payload = _safe_item_payload(item, category_name, await in_hand_qty(db, item.business_id, item.id))
+    return JSONResponse(payload, headers={"Cache-Control": "no-store"})
 
 
 @router.get("/{token}", response_class=HTMLResponse)
 async def public_item_page(token: str, request: Request) -> HTMLResponse:
     _enforce_public_rate_limit(request)
-    item, category_name, delivered, phys_qty, phys_at = await _load_public_item(token)
-    payload = _safe_item_payload(
-        item,
-        category_name,
-        delivered_qty=delivered,
-        physical_qty=phys_qty,
-        physical_counted_at=phys_at,
-    )
+    payload = await _load_public_item(token)
     status_label = str(payload["status"]).replace("_", " ").title()
-    stock_qty = payload["current_stock"]
+    stock_qty = payload["in_hand"]
     body = f"""
 <!doctype html>
 <html lang="en">
@@ -229,7 +157,7 @@ async def public_item_page(token: str, request: Request) -> HTMLResponse:
     <h1>{html.escape(payload["name"])}</h1>
     <div class="muted">{html.escape(payload.get("category") or "Catalog item")}</div>
     <div class="stock">
-      <div class="muted">System stock</div>
+      <div class="muted">In stock</div>
       <div class="qty">{stock_qty:g} {html.escape(str(payload["stock_unit"]).upper())}</div>
       <div class="status">{html.escape(status_label)}</div>
     </div>

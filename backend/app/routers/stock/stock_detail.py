@@ -18,6 +18,8 @@ from app.database import get_db
 from app.deps import get_current_user, require_membership, require_permission, require_role
 from app.services.staff_audit import log_staff_activity, log_staff_activity_best_effort
 from app.services.notification_emitter import CATEGORY_STAFF, publish_notification_changed
+from app.services.stock_count_alerts import notify_odd_count
+from app.services.stock_in_hand import count_effects, in_hand_qty
 from app.services.stock_inventory import (
     catalog_reorder,
     catalog_stock_qty,
@@ -266,6 +268,7 @@ async def _activity_stock_item_header(
         category_name,
         subcategory_name,
         supplier_name,
+        in_hand=await in_hand_qty(db, business_id, item_id),
         physical_stock_qty=phys_qty,
         physical_stock_difference_qty=spec_diff,
         physical_stock_counted_at=phys.counted_at if phys else None,
@@ -417,6 +420,7 @@ async def get_stock_intelligence(
     supplier_name = await sh._supplier_name(db, item)
     cur = catalog_stock_qty(item)
     ro = catalog_reorder(item)
+    hand = await in_hand_qty(db, business_id, item_id)
     unit = item.stock_unit or item.default_unit or item.selling_unit
     purchased = Decimal("0")
     period_usage = Decimal("0")
@@ -463,9 +467,10 @@ async def get_stock_intelligence(
         last_stock_updated_at=getattr(item, "last_stock_updated_at", None),
         last_stock_updated_by=getattr(item, "last_stock_updated_by", None),
         current_stock=cur,
+        in_hand=hand,
         reorder_level=ro,
         unit=unit,
-        stock_status=stock_status(cur, ro),
+        stock_status=stock_status(hand, ro),
         period_purchased_qty=purchased,
         period_usage_qty=period_usage,
         period_variance_qty=ledger_var,
@@ -506,6 +511,7 @@ async def get_stock_item_summary(
     return {
         "id": str(item.id),
         "current_stock": float(cur),
+        "in_hand": float(await in_hand_qty(db, business_id, item_id)),
         "physical_stock_qty": float(phys_qty) if phys_qty is not None else None,
         "physical_stock_difference_qty": float(spec_diff) if spec_diff is not None else None,
         "physical_stock_counted_at": phys.counted_at.isoformat() if phys and phys.counted_at else None,
@@ -623,6 +629,7 @@ async def get_stock_item(
         cat_name,
         type_name,
         sup,
+        in_hand=await in_hand_qty(db, business_id, item_id),
         period_purchased_qty=purchased,
         period_usage_qty=usage,
         ledger_variance_qty=ledger_var,
@@ -648,7 +655,18 @@ async def get_stock_item(
             p.model_copy(update={"rate": None}) if hasattr(p, "model_copy") else p
             for p in purchases
         ]
-    return StockDetailOut(**base.model_dump(), recent_purchases=purchases)
+    effect = None
+    if phys is not None:
+        effect = next(
+            (e for e in reversed((await count_effects(db, business_id, [item_id])).get(item_id, [])) if e.count_id == phys.id),
+            None,
+        )
+    return StockDetailOut(
+        **base.model_dump(),
+        recent_purchases=purchases,
+        last_count_expected_qty=effect.expected if effect else None,
+        last_count_gap_qty=effect.gap if effect else None,
+    )
 def _physical_count_out(
     item: CatalogItem,
     entry: StockPhysicalCount,
@@ -826,6 +844,10 @@ async def record_physical_stock_count(
             "difference_qty": float(counted - system_qty),
         },
     )
+    effects = (await count_effects(db, business_id, [item_id])).get(item_id, [])
+    await notify_odd_count(
+        db, business_id=business_id, item=item, effects=effects, counted_by=display, actor_id=user.id
+    )
     await db.commit()
     await db.refresh(entry)
     publish_business_event(
@@ -849,7 +871,43 @@ async def record_physical_stock_count(
             "count_id": str(entry.id),
         },
     )
-    return _physical_count_out(item, entry)
+    out = _physical_count_out(item, entry)
+    mine = next((e for e in effects if e.count_id == entry.id), None)
+    if mine:
+        out.expected_qty, out.gap_qty = mine.expected, mine.gap
+    return out
+@router.delete("/{item_id}/physical-count/{count_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def undo_physical_stock_count(
+    business_id: uuid.UUID,
+    item_id: uuid.UUID,
+    count_id: uuid.UUID,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    user: Annotated[User, Depends(get_current_user)],
+    _membership: Annotated[Membership, Depends(require_permission("stock_edit"))],
+):
+    """Undo your own count within 15 minutes (the same window as undo-last)."""
+    cutoff = datetime.now(timezone.utc) - timedelta(minutes=15)
+    entry = (
+        await db.execute(
+            select(StockPhysicalCount).where(
+                StockPhysicalCount.id == count_id,
+                StockPhysicalCount.item_id == item_id,
+                StockPhysicalCount.business_id == business_id,
+                StockPhysicalCount.counted_by == user.id,
+                StockPhysicalCount.counted_at >= cutoff,
+            )
+        )
+    ).scalar_one_or_none()
+    if entry is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="This count can no longer be undone. Count again instead.")
+    counted = float(entry.counted_qty)
+    await db.delete(entry)
+    await log_staff_activity_best_effort(
+        db, business_id=business_id, user=user, action_type="STOCK_UPDATE", item_id=item_id,
+        before_data={"counted_qty": counted}, after_data={"undone": True},
+    )
+    await db.commit()
+    publish_business_event(business_id, "stock.changed", {"item_id": str(item_id), "kind": "physical_floor"})
 @router.post("/{item_id}/physical-update", response_model=StockPhysicalUpdateOut)
 async def update_physical_stock(
     business_id: uuid.UUID,
@@ -946,6 +1004,7 @@ async def update_physical_stock(
                 notes=body.notes.strip() if body.notes else None,
                 counted_by=user.id,
                 counted_by_name=display,
+                counted_at=result.movement.created_at,
             )
         )
     await db.commit()

@@ -30,6 +30,7 @@ def _item(
         stock_status=stock_status,
         stock_unit="bag",
         current_stock=Decimal(current_stock),
+        in_hand=Decimal(current_stock),
         reorder_level=Decimal(reorder_level),
         has_pending_order=has_pending_order,
         pending_order_days=pending_order_days,
@@ -91,7 +92,12 @@ def test_mismatch_is_higher_than_verification_only():
         stock_status="low",
         needs_verification=False,
         period_usage_qty="10",
-        physical_stock_difference_qty="-2",
+        physical_stock_difference_qty="2",
     )
     assert compute_low_stock_priority(mismatch).score > compute_low_stock_priority(verification_only).score
+
+
+def test_counting_less_than_system_is_sales_not_a_mismatch():
+    sold = _item(current_stock="9", reorder_level="10", stock_status="low", physical_stock_difference_qty="-2")
+    assert not compute_low_stock_priority(sold).mismatch_flag
 

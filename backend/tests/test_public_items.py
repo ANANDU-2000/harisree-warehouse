@@ -61,8 +61,7 @@ def test_public_item_json_stock_only_no_financials():
     assert pub.status_code == 200, pub.text
     body = pub.json()
     for key in (
-        "current_stock",
-        "physical_stock_qty",
+        "in_hand",
         "stock_unit",
         "status",
         "item_code",

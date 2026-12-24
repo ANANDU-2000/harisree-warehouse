@@ -20,6 +20,7 @@ from app.database import get_db
 from app.deps import get_current_user, require_membership, require_permission, require_role
 from app.services.staff_audit import log_staff_activity, log_staff_activity_best_effort
 from app.services.notification_emitter import CATEGORY_STAFF, publish_notification_changed
+from app.services.stock_in_hand import in_hand_map, in_hand_qty
 from app.services.stock_inventory import (
     catalog_reorder,
     catalog_stock_qty,
@@ -227,6 +228,7 @@ async def _query_opening_setup_items(
         )
 
     rows = (await db.execute(stmt)).all()
+    hand = await in_hand_map(db, business_id, [item.id for item, _, _ in rows])
     out: list[tuple[CatalogItem, str | None, str | None]] = []
     for item, cat_name, type_name in rows:
         is_pending = item.opening_stock_set_at is None
@@ -238,9 +240,8 @@ async def _query_opening_setup_items(
             continue
         if missing_item_code and (item.item_code and str(item.item_code).strip()):
             continue
-        cur = catalog_stock_qty(item)
         ro = catalog_reorder(item)
-        st = stock_status(cur, ro)
+        st = stock_status(hand[item.id], ro)
         if stock_status_val != "all" and st != stock_status_val:
             continue
         out.append((item, cat_name, type_name))
@@ -254,8 +255,9 @@ def _opening_setup_item_row(
     cat_name: str | None,
     type_name: str | None,
     supplier_name: str | None,
+    in_hand: Decimal,
 ) -> OpeningStockSetupItemOut:
-    base = sh._item_to_list_row(item, cat_name, type_name, supplier_name)
+    base = sh._item_to_list_row(item, cat_name, type_name, supplier_name, in_hand=in_hand)
     is_pending = item.opening_stock_set_at is None
     missing_bc = not (getattr(item, "barcode", None) and str(item.barcode).strip())
     data = base.model_dump()
@@ -302,9 +304,10 @@ async def list_opening_stock_setup(
     items: list[OpeningStockSetupItemOut] = []
     items_dict = {item.id: item for item, _, _ in rows}
     sup_map = await sh._supplier_names_bulk(db, items_dict)
+    hand = await in_hand_map(db, business_id, list(items_dict))
     for item, cat_name, type_name in rows:
         sup = sup_map.get(item.id)
-        items.append(_opening_setup_item_row(item, cat_name, type_name, sup))
+        items.append(_opening_setup_item_row(item, cat_name, type_name, sup, hand[item.id]))
     return OpeningStockSetupOut(
         summary=summary,
         items=items,
@@ -464,6 +467,7 @@ async def list_reorder_entries(
     rows = (await db.execute(q)).all()
     items_dict = {item.id: item for _, item in rows}
     sup_map = await sh._supplier_names_bulk(db, items_dict)
+    hand = await in_hand_map(db, business_id, list(items_dict))
     items: list[ReorderListEntryOut] = []
     for entry, item in rows:
         cur = catalog_stock_qty(item)
@@ -479,6 +483,7 @@ async def list_reorder_entries(
                 item_name=item.name,
                 item_code=item.item_code,
                 current_stock=cur,
+                in_hand=hand[item.id],
                 reorder_level=ro,
                 unit=item.default_unit,
                 status=entry.status,
@@ -520,6 +525,7 @@ async def patch_reorder_entry(
         item_name=item.name,
         item_code=item.item_code,
         current_stock=catalog_stock_qty(item),
+        in_hand=await in_hand_qty(db, business_id, item.id),
         reorder_level=catalog_reorder(item),
         unit=item.default_unit,
         status=entry.status,
@@ -574,8 +580,9 @@ async def missing_opening_stock(
     )
     items_dict = {item.id: item for item, _, _ in rows}
     sup_map = await sh._supplier_names_bulk(db, items_dict)
+    hand = await in_hand_map(db, business_id, list(items_dict))
     items = [
-        sh._item_to_list_row(item, cat_name, type_name, sup_map.get(item.id))
+        sh._item_to_list_row(item, cat_name, type_name, sup_map.get(item.id), in_hand=hand[item.id])
         for item, cat_name, type_name in rows
     ]
     return OpeningStockMissingOut(

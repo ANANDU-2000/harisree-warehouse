@@ -20,6 +20,7 @@ from app.database import get_db
 from app.deps import get_current_user, require_membership, require_permission, require_role
 from app.services.staff_audit import log_staff_activity, log_staff_activity_best_effort
 from app.services.notification_emitter import CATEGORY_STAFF, publish_notification_changed
+from app.services.stock_in_hand import in_hand_map
 from app.services.stock_inventory import (
     catalog_reorder,
     catalog_stock_qty,
@@ -249,6 +250,7 @@ async def _list_stock_page(
     physical_meta = await sh._latest_physical_count_map(db, business_id, item_ids)
     movement_delivered = await movement_delivered_qty_map(db, business_id, item_ids)
     movement_at_map = await sh._last_movement_at_map(db, business_id, item_ids)
+    hand = await in_hand_map(db, business_id, item_ids)
     items_dict = {item.id: item for item, _, _ in rows}
     sup_map = await sh._supplier_names_bulk(db, items_dict)
     items: list[StockListItemOut] = []
@@ -289,6 +291,7 @@ async def _list_stock_page(
                 cat_name,
                 type_name,
                 sup,
+                in_hand=hand[item.id],
                 period_purchased_qty=purchased,
                 period_usage_qty=usage,
                 ledger_variance_qty=ledger_var,
@@ -1166,7 +1169,7 @@ async def low_stock_operations(
         passing.append(it)
 
     if sort == "stock_asc":
-        passing.sort(key=lambda x: float(x.current_stock))
+        passing.sort(key=lambda x: float(x.in_hand))
     elif sort == "name":
         passing.sort(key=lambda x: (x.name or "").lower())
     else:
@@ -1186,7 +1189,7 @@ async def low_stock_operations(
     out_cnt = sum(
         1
         for it in passing
-        if it.stock_status.lower() == "out" or float(it.current_stock) <= 0
+        if it.stock_status.lower() == "out" or float(it.in_hand) <= 0
     )
     pending_cnt = sum(1 for it in passing if it.has_pending_order)
     delayed_cnt = sum(

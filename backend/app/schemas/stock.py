@@ -113,7 +113,9 @@ class StockListItemOut(BaseModel):
     last_stock_updated_by: str | None = None
     last_movement_at: datetime | None = None
     last_trade_purchase_id: uuid.UUID | None = None
+    # current_stock is System (the book). in_hand is what is really on the shelf; stock_status follows it.
     current_stock: Decimal
+    in_hand: Decimal
     reorder_level: Decimal
     unit: str | None
     rack_location: str | None
@@ -294,6 +296,9 @@ class RecentPurchaseOut(BaseModel):
 
 
 class StockDetailOut(StockListItemOut):
+    # From the last count: what was expected on the shelf, and expected - counted (sold or missing; negative = extra).
+    last_count_expected_qty: Decimal | None = None
+    last_count_gap_qty: Decimal | None = None
     recent_purchases: list[RecentPurchaseOut] = Field(default_factory=list)
 
 
@@ -339,6 +344,8 @@ class PhysicalStockCountOut(BaseModel):
     system_qty: Decimal
     counted_qty: Decimal
     difference_qty: Decimal
+    expected_qty: Decimal | None = None
+    gap_qty: Decimal | None = None
     purchased_qty: Decimal | None = None
     stock_unit: str | None = None
     period_start: str | None = None
@@ -435,6 +442,7 @@ class StockIntelligenceOut(BaseModel):
     category_name: str | None
     subcategory_name: str | None
     current_stock: Decimal
+    in_hand: Decimal
     reorder_level: Decimal
     unit: str | None
     stock_status: str
@@ -467,6 +475,7 @@ class BarcodeLookupOut(BaseModel):
     item_code: str | None
     barcode: str | None = None
     current_stock: Decimal
+    in_hand: Decimal
     reorder_level: Decimal
     unit: str | None
     last_purchase_date: datetime | None = None
@@ -506,6 +515,7 @@ class BarcodeIndexOut(BaseModel):
 
 class BarcodeLabelOut(BaseModel):
     id: uuid.UUID
+    public_token: str | None = None
     barcode: str | None = None
     item_code: str | None
     item_name: str
@@ -533,6 +543,7 @@ class ReorderListEntryOut(BaseModel):
     item_name: str
     item_code: str | None
     current_stock: Decimal
+    in_hand: Decimal
     reorder_level: Decimal
     unit: str | None
     status: str

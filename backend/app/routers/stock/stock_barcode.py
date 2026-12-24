@@ -18,6 +18,7 @@ from app.database import get_db
 from app.deps import get_current_user, require_membership, require_permission, require_role
 from app.services.staff_audit import log_staff_activity, log_staff_activity_best_effort
 from app.services.notification_emitter import CATEGORY_STAFF, publish_notification_changed
+from app.services.stock_in_hand import in_hand_expr
 from app.services.stock_inventory import (
     catalog_reorder,
     catalog_stock_qty,
@@ -188,15 +189,17 @@ async def barcode_lookup(
     if cached is not None:
         return _redact_barcode_model(BarcodeLookupOut(**cached), _m.role)
 
-    # One indexed query for barcode OR item_code; barcode matches win over item_code.
+    # One indexed query for barcode, item_code or the label link's token; barcode matches win over item_code.
     r = await db.execute(
-        select(CatalogItem).where(
+        select(CatalogItem, in_hand_expr()).where(
             CatalogItem.business_id == business_id,
             CatalogItem.deleted_at.is_(None),
-            or_(CatalogItem.barcode == code_s, CatalogItem.item_code == code_s),
+            or_(CatalogItem.barcode == code_s, CatalogItem.item_code == code_s, CatalogItem.public_token == code_s),
         )
     )
-    matches = list(r.scalars().all())
+    found = r.all()
+    matches = [i for i, _ in found]
+    hand = {i.id: max(Decimal(0), Decimal(str(q or 0))) for i, q in found}
     barcode_matches = [i for i in matches if getattr(i, "barcode", None) == code_s]
     if len(barcode_matches) > 1:
         raise HTTPException(
@@ -231,6 +234,7 @@ async def barcode_lookup(
         item_code=item.item_code,
         barcode=getattr(item, "barcode", None),
         current_stock=catalog_stock_qty(item),
+        in_hand=hand[item.id],
         reorder_level=catalog_reorder(item),
         unit=item.stock_unit or item.default_unit,
         last_purchase_date=lp.purchase_date if lp else None,
@@ -329,6 +333,7 @@ async def _barcode_label(
     bc = getattr(item, "barcode", None) or item.item_code
     return BarcodeLabelOut(
         id=item.id,
+        public_token=getattr(item, "public_token", None),
         barcode=bc,
         item_code=item.item_code,
         item_name=item.name,
@@ -420,6 +425,7 @@ def _barcode_label_from_parts(
     bc = getattr(item, "barcode", None) or item.item_code
     return BarcodeLabelOut(
         id=item.id,
+        public_token=getattr(item, "public_token", None),
         barcode=bc,
         item_code=item.item_code,
         item_name=item.name,

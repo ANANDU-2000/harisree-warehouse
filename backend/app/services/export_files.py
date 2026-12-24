@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.models import CatalogItem, CategoryType, ItemCategory, Supplier, TradePurchase, TradePurchaseLine
+from app.services.stock_in_hand import in_hand_map
 from app.services.stock_inventory import catalog_reorder, catalog_stock_qty, stock_status
 from app.services import trade_query as tq
 
@@ -48,6 +49,7 @@ async def fetch_stock_inventory_rows(
         sup_names = {row[0]: (row[1] or "") for row in sr.all()}
 
     out: list[dict[str, str | float | None]] = []
+    hand = await in_hand_map(db, business_id, [item.id for item, _, _ in rows])
     for item, cat_name, type_name in rows:
         cur = catalog_stock_qty(item)
         ro = catalog_reorder(item)
@@ -66,9 +68,10 @@ async def fetch_stock_inventory_rows(
                 "supplier": (sup or "").strip(),
                 "unit": unit,
                 "current_stock": float(cur),
+                "in_hand": float(hand[item.id]),
                 "opening_stock": opening,
                 "reorder_level": float(ro),
-                "stock_status": stock_status(cur, ro),
+                "stock_status": stock_status(hand[item.id], ro),
                 "rack_location": (item.rack_location or "").strip(),
                 "barcode": (getattr(item, "barcode", None) or "").strip(),
                 "last_updated": updated,
@@ -108,6 +111,7 @@ def build_stock_inventory_xlsx(rows: list[dict[str, str | float | None]]) -> byt
                 r.get("subcategory"),
                 r.get("supplier"),
                 r.get("unit"),
+                r.get("in_hand"),
                 r.get("current_stock"),
                 r.get("opening_stock"),
                 r.get("reorder_level"),

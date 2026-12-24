@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import uuid
-from decimal import Decimal
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -22,7 +21,7 @@ def derive_lifecycle_stage(
     has_open_dispute: bool,
 ) -> str:
     """Map existing trade/reorder/audit signals to a UI lifecycle enum."""
-    cur = float(item.current_stock or 0)
+    cur = float(item.in_hand or 0)
     if cur <= 0 or item.stock_status.lower() == "out":
         return "out"
     if item.has_pending_order:
@@ -115,8 +114,5 @@ def item_is_disputed(
     if item.id in open_disputes:
         return True
     if item.id in rejected_audits:
-        return True
-    phys = item.physical_stock_difference_qty
-    if phys is not None and abs(Decimal(phys)) > Decimal("0.001"):
         return True
     return False

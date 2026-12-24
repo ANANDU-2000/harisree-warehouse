@@ -53,16 +53,21 @@ async def _stock_of(ctx: ToolContext, args: dict[str, Any]) -> Any:
         .order_by(CatalogItem.name)
         .limit(5)
     )
+    from app.services.stock_in_hand import in_hand_map
+
+    items = r.scalars().all()
+    hand = await in_hand_map(ctx.db, uuid.UUID(ctx.business_id), [i.id for i in items])
     return {
         "items": [
             {
                 "id": str(i.id),
                 "name": i.name,
-                "current_stock": float(i.current_stock or 0),
+                "current_stock": float(hand[i.id]),
+                "system_stock": float(i.current_stock or 0),
                 "unit": i.stock_unit or i.default_unit,
                 "reorder_level": float(i.reorder_level or 0),
             }
-            for i in r.scalars().all()
+            for i in items
         ]
     }
 
@@ -178,7 +183,7 @@ def build_registry() -> ToolRegistry:
     reg.register(
         Tool(
             "adjust_stock",
-            "ADD or REMOVE stock of an item (changes the real system stock, unlike record_physical_count which only notes a shelf count). "
+            "ADD or REMOVE stock of an item (changes stock by a quantity, unlike record_physical_count which records how many are on the shelf). "
             "change is the quantity to add (positive) or remove (negative); item_id is the item's id or exact name.",
             {"item_id": str, "change": float},
             A.run_adjust_stock,
@@ -192,7 +197,7 @@ def build_registry() -> ToolRegistry:
     reg.register(
         Tool(
             "record_physical_count",
-            "Record a physical count for an item (observation only; system stock unchanged). "
+            "Record a physical count for an item: what is in hand becomes the counted quantity (System, the purchase book, is unchanged). "
             "item_id is the item's id from search_items OR its exact name.",
             {"item_id": str, "counted_qty": float},
             _record_count,

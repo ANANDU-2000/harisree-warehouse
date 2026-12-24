@@ -21,6 +21,7 @@ from sqlalchemy import delete, func, select
 
 from app.models import CatalogItem, ItemCategory, TradePurchase
 from app.models.contacts import Supplier
+from app.services.stock_in_hand import in_hand_expr, in_hand_map, in_hand_qty
 from app.services.tool_registry import ToolContext, ToolError
 
 UNITS = ("kg", "box", "piece", "bag", "tin")
@@ -161,14 +162,15 @@ async def prepare_count(ctx: ToolContext, args: dict[str, Any]) -> dict[str, Any
         "item_name": item.name,
         "unit": item.stock_unit or item.default_unit or "",
         "system_qty": float(item.current_stock or 0),
+        "expected_qty": float(await in_hand_qty(ctx.db, _bid(ctx), item.id)),
     }
 
 
 def summarize_count(a: dict[str, Any]) -> str:
     name = a.get("item_name") or f"item {a.get('item_id')}"
     unit = f" {a['unit']}" if a.get("unit") else ""
-    sys = f" (system shows {a['system_qty']:g}{unit})" if "system_qty" in a else ""
-    return f"Record a count of {a['counted_qty']:g}{unit} for {name}{sys}. This is an observation; system stock is not changed."
+    exp = f" (expected {a['expected_qty']:g}{unit})" if "expected_qty" in a else ""
+    return f"Record a count of {a['counted_qty']:g}{unit} for {name}{exp}. In hand becomes {a['counted_qty']:g}; System stock is not changed."
 
 
 # ---------------------------------------------------------------- adjust stock (changes system stock)
@@ -178,7 +180,7 @@ async def prepare_adjust(ctx: ToolContext, args: dict[str, Any]) -> dict[str, An
     if delta == 0 or abs(delta) > 10_000_000:
         raise ToolError("bad_argument", "change: give the quantity to add (positive) or remove (negative), not zero")
     item = await resolve_item(ctx, str(args["item_id"]))
-    before = float(item.current_stock or 0)
+    before = float(await in_hand_qty(ctx.db, _bid(ctx), item.id))
     after = round(before + delta, 3)
     if after < 0:
         raise ToolError("negative_stock", f"{item.name} has {before:g}; removing {abs(delta):g} would go below zero. Tell the user the current stock.")
@@ -200,31 +202,29 @@ def summarize_adjust(a: dict[str, Any]) -> str:
     unit = f" {a['unit']}" if a.get("unit") else ""
     verb = "Add" if a["change"] > 0 else "Remove"
     prep = "to" if a["change"] > 0 else "from"
-    return f"{verb} {abs(a['change']):g}{unit} {prep} {a['item_name']}: system stock goes from {a['before']:g} to {a['after']:g}{unit}. This changes real stock."
+    return f"{verb} {abs(a['change']):g}{unit} {prep} {a['item_name']}: stock in hand goes from {a['before']:g} to {a['after']:g}{unit}. This changes real stock."
 
 
 async def run_adjust_stock(ctx: ToolContext, args: dict[str, Any]) -> Any:
-    from app.routers.stock.stock_detail import update_physical_stock
-    from app.schemas.stock import StockPhysicalUpdateIn
+    from app.services.realtime_events import publish_business_event
+    from app.services.stock_movement_service import NegativeStockError, StaleStockVersionError, apply_stock_movement
 
-    body = StockPhysicalUpdateIn(
-        counted_qty=Decimal(str(args["after"])),
-        adjustment_type="correction",
-        reason=str(args["reason"])[:255],
-        notes="Changed by the assistant after the user confirmed",
-        last_seen_stock_version=int(args["version"]),
-        idempotency_key="agent:" + uuid.uuid4().hex,
-    )
+    # Add or remove a quantity (not "set to"), so the last shelf count still applies to in hand.
+    item_id = uuid.UUID(args["item_id"])
     try:
-        out = await update_physical_stock(
-            _bid(ctx), uuid.UUID(args["item_id"]), body, ctx.db, ctx.user, ctx.membership, force=False
+        out = await apply_stock_movement(
+            ctx.db, business_id=_bid(ctx), item_id=item_id, user=ctx.user, movement_kind="correction", mode="delta",
+            qty=Decimal(str(args["change"])), reason=str(args["reason"])[:255],
+            notes="Changed by the assistant after the user confirmed", source_type="assistant",
+            idempotency_key="agent:" + uuid.uuid4().hex, last_seen_stock_version=int(args["version"]),
         )
-    except HTTPException as e:
-        d = e.detail
-        if e.status_code == 409:
-            raise ToolError("stock_changed", "Stock changed while you were confirming. Ask again to use the latest number.") from e
-        raise ToolError("stock_not_changed", d.get("message") if isinstance(d, dict) else str(d)) from e
-    return {"item": args["item_name"], "stock_after": float(out.movement.qty_after)}
+    except StaleStockVersionError as e:
+        raise ToolError("stock_changed", "Stock changed while you were confirming. Ask again to use the latest number.") from e
+    except (NegativeStockError, ValueError) as e:
+        raise ToolError("stock_not_changed", str(e)) from e
+    await ctx.db.commit()
+    publish_business_event(_bid(ctx), "stock.changed", {"item_id": str(item_id), "kind": "correction"})
+    return {"item": args["item_name"], "stock_after": float(await in_hand_qty(ctx.db, _bid(ctx), item_id))}
 
 
 # ---------------------------------------------------------------- create item
@@ -528,12 +528,13 @@ async def run_low_stock(ctx: ToolContext, args: dict[str, Any]) -> Any:
 
 async def low_stock_snapshot(db, business_id: uuid.UUID, limit: int = 15) -> dict[str, Any]:
     """Items at or under their reorder level (reorder level must be set), worst first."""
-    stock = func.coalesce(CatalogItem.current_stock, 0)
+    stock = in_hand_expr()
     level = func.coalesce(CatalogItem.reorder_level, 0)
     base = [CatalogItem.business_id == business_id, CatalogItem.deleted_at.is_(None), level > 0, stock <= level]
     total = (await db.execute(select(func.count()).select_from(CatalogItem).where(*base))).scalar_one()
     out_n = (await db.execute(select(func.count()).select_from(CatalogItem).where(*base, stock <= 0))).scalar_one()
     rows = (await db.execute(select(CatalogItem).where(*base).order_by((stock / level).asc(), CatalogItem.name).limit(max(1, min(limit, 50))))).scalars().all()
+    hand = await in_hand_map(db, business_id, [i.id for i in rows])
     return {
         "count": int(total),
         "out_of_stock": int(out_n),
@@ -541,10 +542,10 @@ async def low_stock_snapshot(db, business_id: uuid.UUID, limit: int = 15) -> dic
             {
                 "id": str(i.id),
                 "name": i.name,
-                "current_stock": float(i.current_stock or 0),
+                "current_stock": float(hand[i.id]),
                 "reorder_level": float(i.reorder_level or 0),
                 "unit": i.stock_unit or i.default_unit,
-                "out": float(i.current_stock or 0) <= 0,
+                "out": hand[i.id] <= 0,
             }
             for i in rows
         ],

@@ -110,6 +110,7 @@ def test_derive_lifecycle_stage_ordered():
         category_name="Grains",
         subcategory_name="Rice",
         current_stock=Decimal("5"),
+        in_hand=Decimal("5"),
         reorder_level=Decimal("10"),
         unit="bag",
         rack_location=None,
