@@ -140,7 +140,8 @@ const rowScore = (i: HomeActivityItem) =>
 function parseAt(raw: unknown): Date | null {
   if (raw == null) return null
   const s = String(raw)
-  const d = /^\d{4}-\d{2}-\d{2}$/.test(s) ? new Date(`${s}T00:00:00`) : new Date(s)
+  // A bare day is a day here. A time without a zone is the server's, and the server keeps UTC.
+  const d = /^\d{4}-\d{2}-\d{2}$/.test(s) ? new Date(`${s}T00:00:00`) : new Date(/T\d/.test(s) && !/(?:Z|[+-]\d{2}:?\d{2})$/i.test(s) ? `${s}Z` : s)
   return Number.isNaN(d.getTime()) ? null : d
 }
 const auditAt = (row: Obj) => {
