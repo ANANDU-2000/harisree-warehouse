@@ -13,6 +13,7 @@ import { hasHistory } from '@/shell/titleHooks'
 import { useStartTalk } from '@/features/advisor/AdvisorHost'
 import { clearLog, closePanel, useTalk } from '@/features/advisor/liveTalk'
 import { Orb } from '@/features/advisor/Orb'
+import { screenBefore } from '@/features/advisor/screenFacts'
 import { Button, Input, toast, useBreakpoint } from '@/ui'
 import { PurchaseCard, type Card } from './PurchaseCard'
 import { BusinessActionCard, FollowUps } from './BusinessActionCard'
@@ -285,7 +286,7 @@ export default function AssistantPage() {
     cancelRecording()
     setText('')
     push({ role: 'user', text: message })
-    await runTurn(bizPath(bid, '/agent/chat'), { message, history: historyRef.current }, false, beginTurn('Thinking'))
+    await runTurn(bizPath(bid, '/agent/chat'), { message, history: historyRef.current, screen: screenBefore() }, false, beginTurn('Thinking'))
   }
 
   /** Copy a supplier's last purchase into a fresh card for today. No AI is involved. */

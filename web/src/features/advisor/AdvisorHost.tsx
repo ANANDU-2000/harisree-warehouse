@@ -6,12 +6,12 @@ import { Link, useLocation, useNavigate } from 'react-router'
 import { api, bizPath } from '@/api/client'
 import { useBusinessId, useSession } from '@/auth/session'
 import { createVoicePlayer } from '@/features/assistant/voicePlayer'
-import { draftNow } from '@/features/purchase/wizard/store'
 import { toast, useBreakpoint } from '@/ui'
 import { Phone, Volume2, X } from '@/ui/icons'
-import { endTalk, startTalk, useTalk, type Screen } from './liveTalk'
+import { endTalk, startTalk, tellPage, useTalk } from './liveTalk'
 import { LivePanel, STATE_ORB, STATE_WORD } from './LivePanel'
 import { Orb } from './Orb'
+import { rememberScreen, screenNow } from './screenFacts'
 
 interface Tip { key: string; text: string; label?: string; to?: string }
 const today = () => new Date().toLocaleDateString('en-CA')
@@ -23,17 +23,6 @@ const spoken = new Set<string>()
 /** Read tips aloud by themselves: off until someone turns it on in Settings. */
 export const tipsAloud = () => localStorage.getItem(ALOUD) === '1'
 export const setTipsAloud = (on: boolean) => localStorage.setItem(ALOUD, on ? '1' : '0')
-
-/** Only what this page is about: its name, its address and, on the purchase form, what is typed. */
-export function screenNow(path: string): Screen {
-  const h1 = document.querySelector('main h1')?.textContent?.trim() ?? ''
-  const s: Screen = { page: h1.slice(0, 120), route: path.slice(0, 200) }
-  if (path.startsWith('/purchase/new')) {
-    const d = draftNow()
-    s.form = { supplier: d.supplierName, items: d.lines.slice(0, 12).map((l) => ({ item: l.itemName, qty: l.qty, unit: l.unit })) }
-  }
-  return s
-}
 
 /** Start talking from anywhere. Where live voice is not possible the assistant page takes over with record-and-send. */
 export function useStartTalk() {
@@ -84,6 +73,14 @@ export function AdvisorHost({ hidden }: { hidden: boolean }) {
   // Gone to another page on a phone: the page is shown, the talk goes on in the small circle.
   const was = useRef(path)
   useEffect(() => { if (was.current !== path) { was.current = path; if (bp === 'phone' && !waiting) useTalk.setState({ open: false }) } }, [path, bp, waiting])
+  // The voice is told about a new page once the page has its name.
+  useEffect(() => { if (!talking) return; const t = window.setTimeout(() => tellPage(screenNow(path)), 700); return () => window.clearTimeout(t) }, [path, talking])
+  // Leaving for the assistant's page: what was on the screen is kept for the typed question.
+  useEffect(() => {
+    const keep = (e: Event) => { if ((e.target as Element | null)?.closest?.('a,button')) rememberScreen(path) }
+    document.addEventListener('click', keep, true)
+    return () => document.removeEventListener('click', keep, true)
+  }, [path])
   useEffect(() => () => { if (useTalk.getState().phase !== 'off') endTalk() }, []) // signed out
 
   // The circle can be moved up or down, and to the other side.

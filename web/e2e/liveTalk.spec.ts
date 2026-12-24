@@ -228,6 +228,24 @@ test('a broken line is opened again by itself: the form stays, the old yes does 
   await expect(panel(page)).toHaveAttribute('data-phase', 'listening', { timeout: 10_000 })
 })
 
+test('it is told quietly about a new page, and can look at the rows in view after a search and a scroll', async ({ page }, info) => {
+  const v = await prepare(page)
+  await page.goto('/home')
+  await talk(page)
+  if (info.project.name === 'phone') await page.getByRole('button', { name: 'Make small, keep talking' }).click()
+  await page.getByRole('link', { name: 'Stock' }).first().click()
+  await expect(page).toHaveURL(/\/stock$/)
+  const note = () => JSON.stringify(v.got.filter((m) => m.clientContent).at(-1) ?? '')
+  await expect.poll(note, { timeout: 8000 }).toContain('/stock')
+  expect(note()).toContain('"turnComplete":false')
+  await page.getByPlaceholder(/search/i).first().fill(item.split(' ')[0]!)
+  await expect(page.getByText(item).first()).toBeVisible()
+  await expect.poll(async () => JSON.stringify(await v.tool('look_at_screen'))).toContain(item)
+  const seen = await v.tool('look_at_screen')
+  expect(JSON.stringify(seen)).not.toMatch(/\d{10}/)
+  expect((seen.facts as string[]).length).toBeLessThanOrEqual(20)
+})
+
 test('noise that stops the voice: it goes on, the hold button is offered, and nothing on the screen moves', async ({ page }) => {
   const v = await prepare(page)
   await page.goto('/home')

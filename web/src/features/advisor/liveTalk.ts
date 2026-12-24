@@ -8,6 +8,7 @@ import { holdSounds } from '@/lib/feedback'
 import { friendlyApiError } from '@/lib/friendlyApiError'
 import { draftOf, type Card, type Draft } from '@/features/assistant/purchaseDraft'
 import { createGate, crossings } from './noiseGate'
+import { screenNow, type Screen } from './screenFacts'
 import { malayalamNumber, malayalamNumbers } from './malayalamNumber'
 import type { Report } from '@/features/assistant/ReportBlocks'
 import { openMicStream } from '@/features/assistant/useRecorder'
@@ -15,7 +16,6 @@ import { createStreamPlayer, type StreamPlayer } from '@/features/assistant/voic
 
 export type TalkPhase = 'off' | 'starting' | 'listening' | 'thinking' | 'speaking'
 export interface CountForm { item_id: string; item: string; qty: number; unit: string; was: number; tap_code: string; needsTap?: string }
-export interface Screen { page: string; route: string; facts?: string[]; form?: Record<string, unknown> }
 export type LogEntry = { role: 'user' | 'bot'; text: string } | { role: 'report'; report: Report }
 
 interface Tell { read_back?: { en: string; ml: string }; needs_tap?: string; [k: string]: unknown }
@@ -63,6 +63,7 @@ interface Session {
   ready: boolean; active: number; heardAt: number; floor: number
   turn: string; replied: boolean; busy: number; made: boolean
   code: string | null; read: boolean; leaving: boolean; skip: boolean
+  page: string; told: string
   gate: ReturnType<typeof createGate>; kept: ArrayBuffer[]; waiting: ArrayBuffer[]; cut: number; cuts: number; handle: string; joining: boolean; used: Used
 }
 let now: Session | null = null
@@ -117,7 +118,7 @@ async function begin(bid: string, screen: Screen): Promise<'live' | 'fallback' |
   if (!key.on) return fail('fallback')
   if (!mic || 'error' in mic) return fail('no', mic && 'error' in mic ? mic.error : '')
   set({ open: true, secondsLeft: key.seconds_left })
-  s = { bid, ws: openLine(key), player, mic, id: key.session_id, timers: [], ready: false, active: Date.now(), heardAt: Date.now(), floor: 0.01, turn: '', replied: false, busy: 0, made: false, code: null, read: false, leaving: false, skip: false, gate: createGate(), kept: [], waiting: [], cut: 0, cuts: 0, handle: '', joining: false, used: { text_in: 0, audio_in: 0, text_out: 0, audio_out: 0 } }
+  s = { bid, ws: openLine(key), player, mic, id: key.session_id, timers: [], ready: false, active: Date.now(), heardAt: Date.now(), floor: 0.01, turn: '', replied: false, busy: 0, made: false, code: null, read: false, leaving: false, skip: false, page: '', told: `${screen.page}|${screen.route}`, gate: createGate(), kept: [], waiting: [], cut: 0, cuts: 0, handle: '', joining: false, used: { text_in: 0, audio_in: 0, text_out: 0, audio_out: 0 } }
   const it = s
   now = it
   const ok = await connect(it, it.ws, key.model)
@@ -179,7 +180,7 @@ async function again(s: Session) {
     if (pause) await new Promise((r) => setTimeout(r, pause))
     if (now !== s) return
     let key: Key
-    try { key = await post<Key>(s.bid, 'live-token', { session_id: s.id, resume: s.handle || undefined, screen: { page: document.title.slice(0, 120), route: location.pathname.slice(0, 200) } }) } catch (e) {
+    try { key = await post<Key>(s.bid, 'live-token', { session_id: s.id, resume: s.handle || undefined, screen: screenNow() }) } catch (e) {
       if (detail(e)?.code === 'live_limit') { if (now === s) endTalk(detail(e)!.message ?? ''); return }
       continue
     }
@@ -262,6 +263,10 @@ function onMic(s: Session, pcm: ArrayBuffer, rms: number) {
   } else { s.kept = []; s.gate.reset(); sendAudio(s, pcm) }
   if (phase === 'listening') glow(hold && !held ? 0 : rms * 9)
 }
+/** The person went to another page. Told quietly, at a moment when nobody is speaking: it would cut the voice off. */
+export function tellPage(screen: Screen) {
+  if (now) now.page = `${screen.page}|${screen.route}` === now.told ? '' : JSON.stringify(screen)
+}
 function onVoice(s: Session, on: boolean) {
   s.active = Date.now()
   if (s.joining) return
@@ -273,6 +278,12 @@ function tick(s: Session) {
   const { phase, secondsLeft, card, count } = get()
   if (phase === 'speaking') { s.active = Date.now(); glow(s.player.level() * 5) }
   if (s.cut && Date.now() - s.cut > NO_WORDS_MS) falseStop(s)
+  if (s.page && s.ready && phase === 'listening' && !s.busy && !s.code && Date.now() - s.heardAt > 1200 && Date.now() - s.active > 600) {
+    const p = JSON.parse(s.page) as Screen
+    s.told = `${p.page}|${p.route}`
+    send(s, { clientContent: { turns: [{ role: 'user', parts: [{ text: `[Screen now: ${s.page}. Only a fact. Do not answer this.]` }] }], turnComplete: false } })
+    s.page = ''
+  }
   if (secondsLeft === 0) return endTalk('Your live voice time for today is used. You can still type.')
   if (s.leaving && s.player.left() === 0) return closePanel()
   if (!s.busy && !s.joining && Date.now() - s.active > (card || count ? SILENCE_WITH_FORM_MS : SILENCE_MS)) endTalk(card || count ? 'I stopped listening. Tap the circle to go on.' : '')
@@ -399,6 +410,7 @@ async function runTool(s: Session, name: string, args: Record<string, unknown>):
     }
     if (name === 'save_now') return await saveBySpokenYes(s)
     if (name === 'close_form') { s.code = null; set({ card: null, count: null, needsTap: '' }); return { closed: true } }
+    if (name === 'look_at_screen') return { ...screenNow(location.pathname, true) }
     if (name === 'end_talk') { s.leaving = true; return { ok: true } }
     return { error: 'That is not possible by voice.' }
   } catch (e) {
