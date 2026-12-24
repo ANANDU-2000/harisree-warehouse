@@ -6,6 +6,7 @@ import { Fragment, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { ApiError, api, bizPath } from '@/api/client'
 import { friendlyApiError } from '@/lib/friendlyApiError'
+import { useWord } from '@/features/advisor/talkWords'
 import { Button, Input, Select, formatMoney, formatQty } from '@/ui'
 
 type Value = string | number | boolean | null | undefined
@@ -38,6 +39,8 @@ export function ChangeCard({ bid, initial, onSaved, onDismiss, live, cancel = 'C
   const nav = useNavigate()
   const qc = useQueryClient()
   const [card, setCard] = useState(initial)
+  const word = useWord()
+  const w = live ? word : (x: string) => x
   const [state, setState] = useState<'open' | 'checking' | 'saving' | 'saved'>('open')
   const [error, setError] = useState('')
   const seq = useRef(0)
@@ -98,7 +101,7 @@ export function ChangeCard({ bid, initial, onSaved, onDismiss, live, cancel = 'C
     const err = issue(f.key)
     const old = f.was !== null && f.was !== undefined && f.was !== '' && f.value !== f.was ? `Now ${shown(f, f.was)}` : ''
     const small = f.kind === 'number' || f.kind === 'money' || f.kind === 'select' || f.key === 'hsn' || f.key === 'rack'
-    const common = { label: f.kind === 'money' ? `${f.label} ₹` : f.label, error: err, hint: [old, f.hint].filter(Boolean).join(' ') || undefined, disabled: busy, 'data-testid': `change-${f.key.startsWith('got:') ? 'got' : f.key.startsWith('bad:') ? 'bad' : f.key}` }
+    const common = { label: f.kind === 'money' ? `${w(f.label)} ₹` : w(f.label), error: err, hint: [old, f.hint].filter(Boolean).join(' ') || undefined, disabled: busy, 'data-testid': `change-${f.key.startsWith('got:') ? 'got' : f.key.startsWith('bad:') ? 'bad' : f.key}` }
     return (
       <Fragment key={f.key}>
       {f.title && <p className="col-span-2 -mb-1 text-base leading-5 font-semibold break-words text-text">{f.title}</p>}
@@ -137,7 +140,7 @@ export function ChangeCard({ bid, initial, onSaved, onDismiss, live, cancel = 'C
       {error && <p role="alert" className="text-sm font-semibold text-error" data-testid="change-card-error">{error}</p>}
       <div className="flex items-center gap-2 border-t border-border pt-3">
         <p className="min-w-0 flex-1 text-[13px] text-muted" aria-live="polite">{state === 'checking' ? 'Checking…' : ''}</p>
-        <Button variant="secondary" onClick={onDismiss} disabled={busy} className="min-h-12 px-4">{danger ? 'Keep the bill' : cancel}</Button>
+        <Button variant="secondary" onClick={onDismiss} disabled={busy} className="min-h-12 px-4">{w(danger ? 'Keep the bill' : cancel)}</Button>
         <Button variant={danger ? 'danger' : undefined} onClick={() => void save()} disabled={busy || state === 'checking' || !card.ready} data-testid="change-card-save" className="min-h-12 px-6">{busy ? 'Saving…' : danger ? 'Cancel bill' : 'Save'}</Button>
       </div>
     </div>

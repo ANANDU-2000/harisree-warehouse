@@ -437,6 +437,7 @@ async def build_card(ctx: ToolContext, draft: dict[str, Any]) -> tuple[dict[str,
                 line_issues.append(_issue(i, field, msg))
             else:
                 rows.append(row)
+                c["wire"] = {k: v for k, v in row.items() if k not in A._DISPLAY_ONLY}  # what the New purchase page puts on its own line
                 c["unit"] = row["unit"]
                 bag = row["unit"] == "bag"
                 per_kg = bag and row.get("rate_basis") == "per kg"

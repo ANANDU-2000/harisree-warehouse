@@ -135,3 +135,20 @@ def test_how_many_there_really_are():
 
     for text in ("how many suppliers do we have", "How many brokers?", "how many items are there in the shop"):
         assert quick_plan(text)["args"]["topic"] == "lists", text
+
+
+def test_one_useful_fact_before_saving_only_from_real_bills_and_said_once():
+    h, bid, sup, _sid, name, _b = _shop()
+    r = _say(h, bid, None, **_basic(sup, name), no_extras=True)
+    assert "tip" not in r["tell"]  # never bought: nothing to compare with
+    time.sleep(1.1)  # a yes in the same moment does not count
+    saved = client.post(f"/v1/businesses/{bid}/agent/live/yes", headers=h, json={"code": r["code"], "heard": "yes save", "draft": _draft(r["card"])})
+    assert saved.status_code == 200, saved.text
+    dearer = _say(h, bid, None, **_basic(sup, name, qty=7, rate=1200), no_extras=True)
+    assert "₹200 more than last time" in dearer["tell"]["tip"]["en"] and "കൂടുതൽ" in dearer["tell"]["tip"]["ml"]
+    assert "read_back" in dearer["tell"] and dearer["code"]
+    draft = {**_draft(dearer["card"]), "tip": dearer["card"]["tip"]}
+    more = client.post(f"/v1/businesses/{bid}/agent/live/purchase", headers=h, json={"draft": draft, "said": {"payment_days": 5}}).json()
+    assert "tip" not in more["tell"] and more["card"]["tip"]  # said already, still on the screen
+    same = _say(h, bid, None, **_basic(sup, name, qty=7), no_extras=True)
+    assert "10 bags" in same["tell"]["tip"]["en"] and "still on the way" in same["tell"]["tip"]["en"]

@@ -13,6 +13,8 @@ import { readPhotos, withSaved, type PhotoStep } from '@/features/assistant/phot
 import { createGate, crossings } from './noiseGate'
 import { screenNow, type Screen } from './screenFacts'
 import { malayalamNumber, malayalamNumbers } from './malayalamNumber'
+import { fromPage, hasContent, toPage, voiceKnowsAll } from '@/features/purchase/wizard/fromCard'
+import { draftNow, pageOpen, setDraft, usePageForm, useWizardDraft } from '@/features/purchase/wizard/store'
 import { useGuide } from '@/features/guide/guide'
 import type { Report } from '@/features/assistant/ReportBlocks'
 import { openMicStream } from '@/features/assistant/useRecorder'
@@ -47,6 +49,10 @@ interface State {
   saved: { text: string; undo?: string; until: number } | null
   secondsLeft: number | null
   note: string
+  /** Goes up when words (not a hand) changed the purchase: a phone then shows that step of the page. */
+  spoken: number
+  /** a spoken yes is being saved right now */
+  savingByVoice: boolean
   /** The microphone is heard only while the button is pressed: for a noisy shop. */
   hold: boolean
   held: boolean
@@ -55,7 +61,7 @@ interface State {
   /** What was said, for the chat page to keep. */
   log: LogEntry[]
 }
-const IDLE: State = { phase: 'off', open: false, level: 0, heard: '', reply: '', card: null, items: null, change: null, waiting: null, queue: [], reading: false, needsTap: '', count: null, report: null, saved: null, secondsLeft: null, note: '', hold: false, held: false, offerHold: false, log: [] }
+const IDLE: State = { phase: 'off', open: false, level: 0, heard: '', reply: '', card: null, items: null, change: null, waiting: null, queue: [], reading: false, needsTap: '', count: null, report: null, saved: null, secondsLeft: null, note: '', spoken: 0, savingByVoice: false, hold: false, held: false, offerHold: false, log: [] }
 export const useTalk = create<State>(() => IDLE)
 const set = useTalk.setState
 const get = useTalk.getState
@@ -142,7 +148,7 @@ async function begin(bid: string, screen: Screen): Promise<'live' | 'fallback' |
   liveKnown = true
   try { localStorage.setItem(KNOWN, '1') } catch { /* private mode */ }
   it.active = it.heardAt = Date.now()
-  if (get().card || get().items || get().change) await refill(it) // a form was waiting: give the voice what is on it, and a fresh code
+  if (formOpen()) await refill(it) // a form was waiting: give the voice what is on it, and a fresh code
   it.ready = true
   if (!get().hold) for (const pcm of early.splice(0)) sendAudio(it, pcm)
   if (get().phase === 'starting') set({ phase: 'listening' })
@@ -206,7 +212,7 @@ async function again(s: Session) {
     if (now !== s) { s.ws.onclose = s.ws.onerror = null; s.ws.close(); return }
     if (!ok) { s.ws.onclose = s.ws.onerror = null; s.ws.close(); s.handle = ''; continue } // a talk too old to go on: start a fresh one, the form is still here
     s.active = Date.now()
-    if (get().card) await refill(s)
+    if (formOpen()) await refill(s)
     if (now !== s) return
     s.joining = false
     s.ready = true
@@ -237,7 +243,7 @@ export function endTalk(note = '') {
   set((x) => ({ phase: 'off', level: 0, held: false, offerHold: false, note, open: !!(x.card || x.count || x.items || x.change || x.saved || note) && x.open }))
 }
 /** Close the panel. Unsaved forms are dropped. */
-export function closePanel() { endTalk(); set((s) => ({ ...IDLE, log: s.log })) }
+export function closePanel() { round++; endTalk(); set((s) => ({ ...IDLE, log: s.log })) }
 export const clearLog = () => set({ log: [] })
 
 if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (document.hidden && now) endTalk('Stopped, because the app was not in front. Tap the circle to talk again.') })
@@ -379,13 +385,36 @@ async function onServer(s: Session, m: ServerMsg) {
 }
 
 interface FormReply { card: Card; tell: Tell; code?: string }
-async function fill(s: Session, draft: Draft | Record<string, never>, said: Record<string, unknown>): Promise<Tell> {
+/** Counts up when a purchase is saved or closed, so an answer still on its way cannot bring it back. */
+let round = 0
+let synced: unknown = null
+const putOnPage = (card: Card) => { setDraft((d) => toPage(card, d)); synced = draftNow() }
+/** Is this the draft the voice itself put there? */
+export const isSynced = (draft: unknown) => draft === synced
+const formOpen = () => !!(get().card || get().items || get().change || (pageOpen() && hasContent(draftNow())))
+/** The purchase as it is on the screen: on the page, or in the panel. */
+const purchaseNow = (): Draft | Record<string, never> => {
+  const c = get().card ?? get().waiting?.card ?? null
+  return pageOpen() && (c || hasContent(draftNow())) ? fromPage(draftNow(), c) : c ? draftOf(c) : {}
+}
+async function fill(s: Session, draft: Draft | Record<string, never>, said: Record<string, unknown>, tries = 0): Promise<Tell> {
   s.code = null
   s.read = false
+  const at = round
+  const page = pageOpen() ? draftNow() : null
   const r = await post<FormReply>(s.bid, 'live/purchase', { draft, said, heard: s.turn.slice(-600) })
-  if (now !== s) return r.tell
+  if (now !== s || at !== round) return { note: 'That purchase is not open any more.' } // saved or closed in the meantime
+  if (page && pageOpen() && draftNow() !== page && tries < 3) return fill(s, fromPage(draftNow(), get().card), said, tries + 1) // changed by hand while this was checked: the hand wins, and what was said is added to it
   s.code = r.code ?? null
-  set({ card: r.card, waiting: null, needsTap: r.tell.needs_tap ?? '', count: null, items: null, change: null, report: null, saved: null, open: true })
+  if (pageOpen()) {
+    putOnPage(r.card)
+    if (r.card.ready && !voiceKnowsAll(r.card, draftNow())) {
+      s.code = null
+      r.tell.needs_tap ??= 'The page has details that I cannot read out. Check it, then press Save on the page.'
+      delete r.tell.read_back
+    }
+  }
+  set((x) => ({ card: r.card, waiting: null, spoken: x.spoken + (Object.keys(said).length ? 1 : 0), needsTap: r.tell.needs_tap ?? '', count: null, items: null, change: null, report: null, saved: null, open: true }))
   return r.tell
 }
 async function fillItems(s: Session, draft: ItemDraft | Record<string, never>, said: Record<string, unknown>): Promise<Tell> {
@@ -427,6 +456,7 @@ function comeBack(made?: { id: string; name: string }) {
   const w = get().waiting
   if (!w) return false
   const card = withNew(w, made)
+  if (pageOpen()) putOnPage(card)
   set({ card, waiting: null, items: null, change: null, count: null, open: true })
   const s = now
   if (s) void refill(s, made ? `${made.name} is saved and is on the purchase now` : 'The purchase is open again')
@@ -436,8 +466,8 @@ function comeBack(made?: { id: string; name: string }) {
 let lastBid = ''
 /** The open form, checked again as it is on the screen. */
 const recheck = (s: Session): Promise<Tell> | null => {
-  const { card, items, change } = get()
-  return card ? fill(s, draftOf(card), {}) : items ? fillItems(s, itemDraftOf(items), {}) : change ? fillChange(s, change.action, change.values, {}) : null
+  const { items, change } = get()
+  return get().card || (pageOpen() && !items && !change && hasContent(draftNow())) ? fill(s, purchaseNow(), {}) : items ? fillItems(s, itemDraftOf(items), {}) : change ? fillChange(s, change.action, change.values, {}) : null
 }
 async function refill(s: Session, why = 'The form on the screen now, changed by hand') {
   const saved = get().saved
@@ -466,7 +496,10 @@ async function runTool(s: Session, name: string, args: Record<string, unknown>):
       addLogReport(s, result)
       return { say: result.say, metrics: result.metrics, rows: (result.rows ?? []).slice(0, 5).map((r) => ({ name: r.title, value: r.text ?? r.value, unit: r.unit, note: r.sub })), bills: (result.bills ?? []).slice(0, 4).map((r) => ({ supplier: r.title, total: r.value, note: r.sub })) }
     }
-    if (name === 'purchase_form') { const c = get().card ?? get().waiting?.card; return { ...(await fill(s, c && !args.start_new ? draftOf(c) : {}, args)) } }
+    if (name === 'purchase_form') {
+      if (args.start_new && pageOpen() && hasContent(draftNow())) return { error: 'A purchase is open on the page. Ask the person to save it or clear it first.' }
+      return { ...(await fill(s, args.start_new ? {} : purchaseNow(), args)) }
+    }
     if (name === 'item_form') return { ...(await fillItems(s, get().items && !args.start_new ? itemDraftOf(get().items!) : {}, args)) }
     if (name === 'change_form') {
       const { action, start_new, ...said } = args as { action: string; start_new?: boolean }
@@ -503,6 +536,7 @@ async function saveBySpokenYes(s: Session): Promise<Record<string, unknown>> {
   const code = s.code
   s.code = null
   s.read = false
+  set({ savingByVoice: true })
   try {
     const r = await post<SaveReply>(s.bid, 'live/yes', { code, heard: s.turn.slice(-400), draft: card ? draftOf(card) : items ? itemDraftOf(items) : change ? change.values : null })
     onSaved(r)
@@ -512,12 +546,14 @@ async function saveBySpokenYes(s: Session): Promise<Record<string, unknown>> {
     if (d?.needs_tap) { set({ needsTap: d.message ?? 'Please check the form, then press Save.' }); return { saved: false, message: d.message, needs_tap: true } }
     if (d?.code === 'not_a_yes' && !card && !items && !change) return { saved: false, message: d.message }
     return readAgain(d?.message ?? friendlyApiError(e))
-  }
+  } finally { set({ savingByVoice: false }) }
 }
 
 interface SaveReply { say: { en: string; ml: string }; id?: string; undo_code?: string; items?: SavedItem[] }
 function onSaved(r: SaveReply) {
   const made = madeBy(r.id, r.items)
+  round++
+  if (get().card && pageOpen()) { useWizardDraft.getState().reset(); usePageForm.setState((p) => ({ voiceSaved: p.voiceSaved + 1 })) }
   set({ card: null, items: null, change: null, count: null, needsTap: '', saved: { text: r.say.en, undo: r.undo_code, until: Date.now() + 10_000 } })
   void queryClient.invalidateQueries()
   if (!comeBack(made)) nextFromPhoto(r.items)
@@ -535,8 +571,11 @@ function madeBy(id?: string, items?: SavedItem[]) {
 
 /** A field was changed by hand. Same draft as the voice, so they cannot disagree. */
 export async function editForm(bid: string, draft: Draft): Promise<void> {
+  const at = round
   if (now) { const tell = await fill(now, draft, {}); if (now) send(now, { realtimeInput: { text: `[The person changed the form by hand. It now says:] ${JSON.stringify(tell)}` } }); return }
   const card = await post<Card>(bid, 'purchase-card', draft)
+  if (at !== round) return
+  if (pageOpen()) putOnPage(card)
   set({ card })
 }
 export async function editItems(bid: string, draft: ItemDraft): Promise<void> {
@@ -546,6 +585,47 @@ export async function editItems(bid: string, draft: ItemDraft): Promise<void> {
 export async function editChange(bid: string, action: string, draft: ChangeCardData['values']): Promise<void> {
   if (now) { const tell = await fillChange(now, action, draft, {}); if (now) send(now, { realtimeInput: { text: `[The person changed the form by hand. It now says:] ${JSON.stringify(tell)}` } }); return }
   set({ change: await post<ChangeCardData>(bid, 'change-card', { action, draft }) })
+}
+/** The New purchase page was changed by hand while a talk is on. */
+export async function pageChanged(bid: string): Promise<void> {
+  if (!now && !get().card) return
+  if (!hasContent(draftNow()) && !get().card) return
+  await editForm(bid, fromPage(draftNow(), get().card))
+}
+/** The New purchase page opens: a purchase begun by voice moves onto it. */
+export function pageOpens(): boolean {
+  window.clearTimeout(closing)
+  usePageForm.setState({ on: true })
+  const { card } = get()
+  if (!card) return false
+  putOnPage(card)
+  return true
+}
+/** The page is left: its purchase is a saved draft there, or was dropped. It must not live on in the panel as a second copy. */
+export function pageCloses() {
+  usePageForm.setState({ on: false })
+  window.clearTimeout(closing)
+  closing = window.setTimeout(dropPage, 0)
+}
+let closing: number | undefined
+function dropPage() {
+  if (!get().card && !get().waiting) return
+  round++
+  if (now) { now.code = null; send(now, { realtimeInput: { text: '[The person left the purchase page. That purchase is not open any more and was not saved.]' } }) }
+  set({ card: null, waiting: null, needsTap: '' })
+}
+/** Save was pressed on the page: a yes to an older read-back no longer counts. False while a spoken yes is being saved. */
+export function pageSaves(): boolean {
+  if (get().savingByVoice) return false
+  if (now) now.code = null
+  return true
+}
+/** The page saved its purchase: nothing of it is left for the voice. */
+export function pageSaved() {
+  if (get().phase === 'off' && !get().card && !get().waiting) return
+  round++
+  if (now) send(now, { realtimeInput: { text: '[The person pressed Save on the page. The purchase is saved.]' } })
+  set({ card: null, waiting: null, needsTap: '' })
 }
 /** "New broker: Ravi" on the form. */
 export async function makeNew(bid: string, what: Named, name: string): Promise<void> {
@@ -587,12 +667,14 @@ function nextFromPhoto(saved?: SavedItem[]) {
 }
 export function skipForm() {
   if (!get().card && comeBack()) return
+  round++
   if (now) { now.code = null; send(now, { realtimeInput: { text: '[The person skipped this form. It is not saved.]' } }) }
   set({ card: null, items: null, change: null, needsTap: '' })
   nextFromPhoto()
 }
 export function savedByTap(text: string, undo?: string, items?: SavedItem[], id?: string) {
   const made = madeBy(id, items)
+  round++
   if (now) { now.code = null; send(now, { realtimeInput: { text: '[The person pressed Save on the screen. It is saved.]' } }) }
   set({ card: null, items: null, change: null, needsTap: '', saved: { text, undo, until: Date.now() + 10_000 } })
   if (!comeBack(made)) nextFromPhoto(items)

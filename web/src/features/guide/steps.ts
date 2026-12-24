@@ -61,6 +61,7 @@ export const TOPICS: Topic[] = [
       { at: '[data-testid=supplier-field]', en: 'Type the first letters of the supplier and pick the name.', ml: 'സപ്ലയറുടെ പേരിന്റെ ആദ്യ അക്ഷരങ്ങൾ ടൈപ്പ് ചെയ്ത് പേര് തിരഞ്ഞെടുക്കുക.' },
       { at: '[data-testid=broker-field]', en: 'The last broker is filled in by itself. Change it if it is different this time.', ml: 'കഴിഞ്ഞ തവണത്തെ ബ്രോക്കർ തനിയെ വരും. ഇത്തവണ വേറെ ആണെങ്കിൽ മാറ്റാം.' },
       { at: 'footer', en: 'Go on to add items. Nothing is saved until you press Save at the end.', ml: 'തുടർന്ന് ഐറ്റം ചേർക്കാം. അവസാനം സേവ് അമർത്തുന്നതു വരെ ഒന്നും സേവ് ആകില്ല.' },
+      { at: '[data-testid=wizard-talk]', en: 'Or tap here and say it: supplier, item, bags, rates, broker, payment days. This page fills itself while you talk.', ml: 'അല്ലെങ്കിൽ ഇവിടെ തൊട്ട് പറഞ്ഞാൽ മതി. സപ്ലയർ, ഐറ്റം, എത്ര ബാഗ്, വില, ബ്രോക്കർ, പേയ്മെന്റ് ദിവസം. പറയുന്നതിനൊപ്പം പേജ് തനിയെ നിറയും.' },
     ],
   },
   {
@@ -130,6 +131,7 @@ export const TOPICS: Topic[] = [
       { en: 'It knows the page you are on. Ask: what is this? Or: why is this red?', ml: 'നിങ്ങൾ ഏത് പേജിലാണെന്ന് അതിന് അറിയാം. ഇത് എന്താണ്, ഇത് എന്താ ചുവപ്പ്, എന്നൊക്കെ ചോദിക്കാം.' },
       { en: 'Say: new item, Kolam rice, 25 kilo bag. It asks only what is missing, then reads it back.', ml: 'പുതിയ ഐറ്റം, കോലം അരി, 25 കിലോ ബാഗ്, എന്ന് പറഞ്ഞാൽ മതി. ബാക്കി വേണ്ടത് മാത്രം ചോദിക്കും. എന്നിട്ട് വായിച്ചു കേൾപ്പിക്കും.' },
       { en: 'If the shop is noisy, press Hold to talk. It hears you only while you press.', ml: 'കടയിൽ ശബ്ദം കൂടുതലാണെങ്കിൽ ഹോൾഡ് ടു ടോക്ക് അമർത്തുക. അമർത്തിപ്പിടിക്കുമ്പോൾ മാത്രമേ കേൾക്കൂ.' },
+      { en: 'You can also say: this is the new number of Ravi broker. Or: what happened today?', ml: 'രവി ബ്രോക്കറുടെ പുതിയ നമ്പർ ഇതാണ്, എന്നും പറയാം. ഇന്ന് എന്തൊക്കെ നടന്നു, എന്നും ചോദിക്കാം.' },
     ],
   },
   {

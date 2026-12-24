@@ -270,9 +270,12 @@ async def _lists(ctx: ToolContext, args: dict[str, Any], today: date) -> dict[st
 
     subs = int((await ctx.db.execute(select(func.count()).select_from(CategoryType).join(ItemCategory, ItemCategory.id == CategoryType.category_id).where(ItemCategory.business_id == _bid(ctx)))).scalar_one())
     got = [("Items", await n(CatalogItem, CatalogItem.deleted_at.is_(None))), ("Suppliers", await n(Supplier)), ("Brokers", await n(Broker)), ("Categories", await n(ItemCategory)), ("Subcategories", subs)]
+    def _one(k: str) -> str:
+        return {"Categories": "category", "Subcategories": "subcategory"}.get(k, k.lower().rstrip("s"))
+
     ml = ("ഐറ്റം", "supplier", "broker", "category", "subcategory")
     return {
-        "title": "In the shop's lists", "period": "Now", "say": {"en": "The shop has " + ", ".join(f"{v} {k.lower()}" for k, v in got) + ".", "ml": "കടയിൽ " + ", ".join(f"{v} {w}" for (_, v), w in zip(got, ml)) + " ഉണ്ട്."},
+        "title": "In the shop's lists", "period": "Now", "say": {"en": "The shop has " + ", ".join(f"{v} {_one(k) if v == 1 else k.lower()}" for k, v in got) + ".", "ml": "കടയിൽ " + ", ".join(f"{v} {w}" for (_, v), w in zip(got, ml)) + " ഉണ്ട്."},
         "metrics": [_metric(k, v) for k, v in got], "rows": [], "action": {"label": "Open Contacts", "to": "/contacts"},
     }
 

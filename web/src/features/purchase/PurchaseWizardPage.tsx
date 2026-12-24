@@ -4,7 +4,7 @@
  * Totals: POST /trade-purchases/preview-lines (server SSOT).
  */
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft } from '@/ui/icons'
+import { ArrowLeft, Mic } from '@/ui/icons'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useBlocker, useNavigate, useParams, useSearchParams } from 'react-router'
 import { ApiError } from '@/api/client'
@@ -26,7 +26,11 @@ import { GuideButton } from '@/features/guide/GuideButton'
 import { ItemEntrySheet } from './wizard/ItemEntrySheet'
 import { ItemsList, ReviewStep, SavedSheet, SummaryStrip, type SavedChoice } from './wizard/ItemsReview'
 import { PartyStep, TermsStep } from './wizard/PartyTerms'
-import { draftNow, setDraft, useWizardDraft } from './wizard/store'
+import { TalkLines } from './wizard/TalkLines'
+import { unfinished } from './wizard/fromCard'
+import { draftNow, setDraft, usePageForm, useWizardDraft } from './wizard/store'
+import { useStartTalk } from '@/features/advisor/AdvisorHost'
+import { isSynced, pageChanged, pageCloses, pageOpens, pageSaved, pageSaves, useTalk } from '@/features/advisor/liveTalk'
 import {
   createTradePurchase, getBroker, getSupplier, listBrokers, listCatalogItems, listSuppliers, nextTradeHumanId, previewTradePurchaseLines,
   tradeLastSupplierAutofill, updateTradePurchase, validateTradePurchase,
@@ -135,7 +139,8 @@ function Wizard({ purchaseId }: { purchaseId: string | null }) {
           if (d) { useWizardDraft.getState().replace(d); setChip('saved') }
         } else setNotice({ label: local.label })
       }
-      return
+      if (pageOpens()) setNotice(null) // begun by voice on another page: it goes on here
+      return pageCloses
     }
     const ctrl = new AbortController()
     let left = false
@@ -179,6 +184,35 @@ function Wizard({ purchaseId }: { purchaseId: string | null }) {
     setChip('saved')
     toast.success('Draft saved on this device')
   }, [bid, isEdit])
+
+  /* ---- live talk: the voice fills this page, a change by hand is told to the voice ---- */
+  const startTalk = useStartTalk()
+  const talkOn = useTalk((s) => s.phase !== 'off')
+  const talking = useTalk((s) => s.phase !== 'off' || !!s.card)
+  const spoken = useTalk((s) => s.spoken)
+  const voiceSaved = usePageForm((s) => s.voiceSaved)
+  useEffect(() => {
+    if (isEdit || !talking || saving || saved || isSynced(draft)) return
+    const t = setTimeout(() => void pageChanged(bid).catch(() => undefined), 900)
+    return () => clearTimeout(t)
+  }, [draft, talking, isEdit, bid, saving, saved])
+  const firstSpoken = useRef(spoken)
+  useEffect(() => {
+    const c = useTalk.getState().card
+    if (isEdit || !phone || !c || spoken === firstSpoken.current) return
+    setSheet((x) => (x.open ? x : { open: false, index: null }))
+    setStep(!c.supplier.id ? 0 : !c.ready ? 1 : 2)
+  }, [spoken, phone, isEdit])
+  const firstSaved = useRef(voiceSaved)
+  const refetchId = nextId.refetch
+  useEffect(() => {
+    if (isEdit || voiceSaved === firstSaved.current) return
+    firstSaved.current = voiceSaved
+    clearLocalDraft(bid)
+    setBaseline(sig(draftNow()))
+    setChip(null); setStep(0); setInlineError(null); setNotice(null)
+    void refetchId()
+  }, [voiceSaved, isEdit, bid, refetchId])
 
   /* ---- exit guard ---- */
   const guardOn = !isEdit && dirty && !saving && !saved
@@ -267,10 +301,14 @@ function Wizard({ purchaseId }: { purchaseId: string | null }) {
     if (!draft.supplierId) { toast.error('Choose a supplier first.'); if (phone) setStep(0); return }
     if (!catalog.data) { toast.info('Catalog is still loading. Wait a moment and try again.'); return }
     if (index != null && !draft.lines[index]) { toast.error('That line is no longer available — add a new item.'); return }
+    editedId.current = index == null ? null : draft.lines[index]?.catalogItemId ?? null
     setSheet({ open: true, index })
   }
+  const editedId = useRef<string | null>(null)
   const commitLine = (line: LineDraft, close: boolean) => {
-    const idx = sheet.index
+    // The voice may have moved the lines while the sheet was open: the line is found again by its item.
+    const at = sheet.index != null && editedId.current ? draftNow().lines.findIndex((l) => l.catalogItemId === editedId.current) : sheet.index
+    const idx = at === -1 ? null : at
     setDraft((d) => ({ ...d, lines: idx != null ? d.lines.map((l, i) => (i === idx ? line : l)) : [...d.lines, line] }))
     setJustAdded(idx == null ? line.itemName : null)
     setInlineError(null)
@@ -298,6 +336,8 @@ function Wizard({ purchaseId }: { purchaseId: string | null }) {
   const save = async (force = false) => {
     if (saving) return
     const d = draftNow()
+    const open = isEdit ? undefined : unfinished(useTalk.getState().card)[0]
+    if (open) { setInlineError(`${open.l.item.name || `Item ${open.i + 1}`} is not finished. Say or fill what is missing, or remove it.`); if (phone) setStep(1); return }
     const v = saveValidation(d)
     if (v.errorMessage) {
       if (!d.supplierId) { setSupplierError(v.errorMessage); if (phone) setStep(0) }
@@ -317,6 +357,7 @@ function Wizard({ purchaseId }: { purchaseId: string | null }) {
       })
       if (!ok) return
     }
+    if (!isEdit && !pageSaves()) return
     setSaving(true); setInlineError(null)
     try {
       const body = draftToBody(d, force)
@@ -329,7 +370,7 @@ function Wizard({ purchaseId }: { purchaseId: string | null }) {
       }
       const row = isEdit ? await updateTradePurchase(bid, purchaseId!, body) : await createTradePurchase(bid, body)
       void invalidatePurchases(qc, bid)
-      if (!isEdit) clearLocalDraft(bid)
+      if (!isEdit) { clearLocalDraft(bid); pageSaved() }
       const fallback = { supplier: d.supplierName, date: d.purchaseDate }
       useWizardDraft.getState().reset()
       setBaseline(sig(draftNow()))
@@ -417,8 +458,11 @@ function Wizard({ purchaseId }: { purchaseId: string | null }) {
       onBrokerPick={(id, l) => void onBrokerPick(id, l)} onChanged={() => setInlineError(null)} />
   )
   const items = (
-    <ItemsList preview={preview.data} onAdd={() => openItemSheet(null)} onEdit={(i) => openItemSheet(i)}
-      justAdded={justAdded} onDismissJustAdded={() => setJustAdded(null)} />
+    <div className="flex flex-col gap-3">
+      <ItemsList preview={preview.data} onAdd={() => openItemSheet(null)} onEdit={(i) => openItemSheet(i)}
+        justAdded={justAdded} onDismissJustAdded={() => setJustAdded(null)} />
+      {!isEdit && <TalkLines />}
+    </div>
   )
   const chipText = chip === 'dirty' ? 'Unsaved changes' : chip === 'saving' ? 'Saving…' : chip === 'saved' ? 'Saved' : null
 
@@ -439,11 +483,12 @@ function Wizard({ purchaseId }: { purchaseId: string | null }) {
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 pb-28" data-testid="purchase-wizard">
+    <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 pr-[var(--talk-side,0px)] pb-[calc(7rem+var(--talk-dock,0px))]" data-testid="purchase-wizard">
       <header data-keep-back className="flex items-center gap-2 max-tablet:sticky max-tablet:top-0 max-tablet:z-20 max-tablet:-mx-4 max-tablet:-mt-2 max-tablet:min-h-12 max-tablet:gap-1 max-tablet:border-b max-tablet:border-border max-tablet:bg-card max-tablet:px-1 max-tablet:pr-3">
         <button type="button" aria-label="Back" disabled={saving} onClick={onBack} className="flex size-11 items-center justify-center gap-1.5 rounded-full text-[15px] font-semibold hover:bg-surface2 tablet:w-auto tablet:px-3"><ArrowLeft className="size-5" /><span className="max-tablet:hidden">Back</span></button>
         <h1 className="min-w-0 flex-1 truncate text-[17px] font-bold leading-tight text-text tablet:text-[1.375rem]">{title}</h1>
         <GuideButton topic="purchase-new" className="grid size-11 shrink-0 place-items-center rounded-full text-body hover:bg-surface2 tablet:hidden" />
+        {!isEdit && !isStaff && !talkOn && <button type="button" onClick={() => void startTalk()} aria-label="Fill this page by voice" data-testid="wizard-talk" className="flex size-11 shrink-0 items-center justify-center gap-1.5 rounded-full bg-primary-soft text-[15px] font-semibold text-primary tablet:w-auto tablet:px-3"><Mic className="size-5" aria-hidden /><span className="max-tablet:hidden">Speak</span></button>}
         {!isEdit && (
           <>
             {chipText && <span className="sr-only tablet:not-sr-only max-w-[6.5rem] truncate rounded-full bg-surface2 px-2.5 py-1 text-xs font-semibold text-body" data-testid="draft-chip">{chipText}</span>}
@@ -500,7 +545,7 @@ function Wizard({ purchaseId }: { purchaseId: string | null }) {
 
       {inlineError && <p role="alert" className="rounded-md bg-error-bg px-3 py-2 font-semibold text-error" data-testid="wizard-error">{inlineError}</p>}
 
-      <footer className="fixed inset-x-0 bottom-0 z-20 border-t border-white/60 bg-card p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-xl md:static md:border-0 md:bg-transparent md:p-0">
+      <footer className="fixed inset-x-0 bottom-[var(--talk-dock,0px)] z-20 border-t border-white/60 bg-card p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-xl md:static md:border-0 md:bg-transparent md:p-0">
         <div className="mx-auto flex max-w-5xl flex-col gap-3">
           {!phone && <SummaryStrip preview={preview.data} loading={preview.loading} />}
           <div className="flex gap-2">

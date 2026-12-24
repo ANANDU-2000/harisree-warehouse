@@ -417,6 +417,31 @@ def _same(a: dict[str, Any], b: dict[str, Any]) -> bool:
     return {k: v for k, v in a.items() if k not in drop} == {k: v for k, v in b.items() if k not in drop}
 
 
+async def _buying_tip(ctx: ToolContext, card: dict[str, Any]) -> dict[str, str] | None:
+    """One fact worth knowing before this purchase is saved, from real bills only: a price that moved, or the same goods still on the way."""
+    from app.models import TradePurchase, TradePurchaseLine
+    from app.services.trade_purchase_service import pending_delivery_filters
+
+    moved = []
+    for ln in card["lines"]:
+        h, rate = ln.get("hint") or {}, ln.get("rate")
+        if h.get("rate_from") == "bill" and h.get("rate") and rate and h.get("basis") == ln.get("rate_basis_key") and abs(rate / h["rate"] - 1) >= 0.03:
+            moved.append((abs(rate / h["rate"] - 1), ln["item"]["name"], rate - h["rate"], h["rate"]))
+    if moved:
+        _, name, diff, last = max(moved)
+        en = f"{name} is {_rs(abs(diff))} {'more' if diff > 0 else 'less'} than last time, which was {_rs(last)}."
+        return {"en": en, "ml": f"{name}: കഴിഞ്ഞ തവണ {num(last)} രൂപ ആയിരുന്നു, ഇപ്പോൾ {num(abs(round(diff, 2)))} രൂപ {'കൂടുതൽ' if diff > 0 else 'കുറവ്'}."}
+    ids = [uuid.UUID(ln["item"]["id"]) for ln in card["lines"] if ln["item"].get("id")]
+    row = (await ctx.db.execute(
+        select(TradePurchaseLine.item_name, TradePurchaseLine.qty, TradePurchaseLine.unit, TradePurchase.purchase_date).join(TradePurchase, TradePurchase.id == TradePurchaseLine.trade_purchase_id)
+        .where(TradePurchase.business_id == uuid.UUID(str(ctx.business_id)), TradePurchaseLine.catalog_item_id.in_(ids), *pending_delivery_filters()).order_by(TradePurchase.purchase_date.desc()).limit(1)
+    )).first()
+    if not row:
+        return None
+    much = amount(float(row.qty), (row.unit or "").lower())
+    return {"en": f"{much} of {row.item_name} ordered on {row.purchase_date:%d %b} are still on the way.", "ml": f"{row.item_name} {much} ഓർഡർ ചെയ്തത് ഇനിയും എത്തിയിട്ടില്ല."}
+
+
 @router.post("/live/purchase")
 async def live_purchase(business_id: uuid.UUID, body: FormIn, m: Member, user: Me, db: Db):
     """Put what was said on the form. When everything is there: the sentence to read out, and the code a yes will use."""
@@ -440,6 +465,9 @@ async def live_purchase(business_id: uuid.UUID, body: FormIn, m: Member, user: M
         return out
     if _no_sell(card):
         return out
+    if (tip := await _buying_tip(ctx, card)) and tip["en"] != body.draft.get("tip"):
+        out["tell"]["tip"] = tip
+    card["tip"] = tip["en"] if tip else None
     if once := _ask_once(card):
         card["extras_asked"] = True
         out["tell"]["ask_once"] = once

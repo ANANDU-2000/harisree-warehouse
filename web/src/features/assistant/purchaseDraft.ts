@@ -26,6 +26,8 @@ export interface CardLine {
   issues: Issue[]
   /** the word that was not understood; remembered for the item that is picked */
   heard?: string | null
+  /** the finished line exactly as it would be saved: what the New purchase page shows */
+  wire?: Record<string, unknown> | null
   /** read from a photo: which line of it, and what could not be read there */
   ref?: string
   check?: string[]
@@ -68,6 +70,8 @@ export interface Card {
   /** a discount said in rupees, until the bill is complete enough to turn it into percent */
   discount_rupees?: number | null
   discount_money?: number | null
+  /** one fact from real bills, said and shown once: a price that moved, or goods still on the way */
+  tip?: string | null
   /** a bill saved lately with the same supplier, items and amount */
   similar?: { id: string; bill: string; date: string; total: number } | null
   /** read from a photo: the total written there, and whether it had a date */
@@ -110,6 +114,7 @@ export function draftOf(c: Card, freshTerms = false) {
     extras_asked: (!freshTerms && c.extras_asked) || undefined,
     commission_said: freshTerms ? undefined : c.commission_said ?? undefined,
     discount_rupees: freshTerms ? undefined : c.discount_rupees ?? undefined,
+    tip: c.tip ?? undefined,
     photo: c.photo,
   }
 }
