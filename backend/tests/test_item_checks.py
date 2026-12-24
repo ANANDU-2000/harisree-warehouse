@@ -1,0 +1,103 @@
+"""Items named like a bag but kept in kg, and prices that must never be invented from them."""
+import uuid
+
+from fastapi.testclient import TestClient
+
+from app.main import app
+from tests.test_staff_financial_redaction import _owner_and_business, _staff_headers
+from tests.test_trade_purchases import _catalog_item_id, _supplier_id
+
+client = TestClient(app)
+
+
+def _setup():
+    h, bid = _owner_and_business()
+    sid, iid = _supplier_id(h, bid), _catalog_item_id(h, bid)
+    cat = client.get(f"/v1/businesses/{bid}/catalog-items/{iid}", headers=h).json()["category_id"]
+    sup = next(s["name"] for s in client.get(f"/v1/businesses/{bid}/suppliers", headers=h).json() if s["id"] == sid)
+    return h, bid, sup, sid, cat
+
+
+def _kg_item(h, bid, sid, cat, name, price):
+    r = client.post(f"/v1/businesses/{bid}/catalog-items", headers=h, json={"category_id": cat, "name": name, "default_unit": "kg", "default_landing_cost": price, "default_supplier_ids": [sid]})
+    assert r.status_code == 201, r.text
+    iid = r.json()["id"]
+    r = client.patch(f"/v1/businesses/{bid}/catalog-items/{iid}", headers=h, json={"default_unit": "kg", "default_landing_cost": price})
+    assert r.status_code == 200, r.text
+    return iid
+
+
+def _buy(h, bid, sup, item, **line):
+    return client.post(f"/v1/businesses/{bid}/agent/live/purchase", headers=h, json={"draft": {}, "said": {"supplier": sup, "lines": [{"item": item, "qty": 100, "unit": "bag", **line}]}}).json()
+
+
+def test_a_saved_price_that_may_be_for_a_bag_is_never_multiplied_or_called_last():
+    h, bid, sup, sid, cat = _setup()
+    name = f"SUGAR{uuid.uuid4().hex[:5].upper()} 50 KG"
+    _kg_item(h, bid, sid, cat, name, 1857.5)
+    out = _buy(h, bid, sup, name)
+    hint = out["card"]["lines"][0]["hint"]
+    assert hint["rate"] is None and hint["rate_from"] is None and hint["saved_doubt"] == 1857.5
+    assert "92,875" not in str(out) and "92875" not in str(out)
+    assert "Last time" not in str(out["tell"])
+
+
+def test_bags_of_an_item_kept_in_kg_say_why_and_offer_the_same_in_kg():
+    h, bid, sup, sid, cat = _setup()
+    name = f"BELLAM{uuid.uuid4().hex[:5].upper()} 30 KG"
+    _kg_item(h, bid, sid, cat, name, 52.67)
+    out = _buy(h, bid, sup, name, rate=1580, rate_basis="per_bag")
+    ln = out["card"]["lines"][0]
+    assert ln["unit_help"] == {"kg_per_bag": 30, "kg": 3000, "can_fix": True}
+    assert "keeps" in ln["issues"][0]["message"] and "3,000 kg" in out["tell"]["kept_in_kg"]["en"]
+
+
+def test_the_list_shows_the_new_price_and_fix_makes_bags_of_them():
+    h, bid, sup, sid, cat = _setup()
+    tag = uuid.uuid4().hex[:5].upper()
+    sugar, bellam, loose, small = (_kg_item(h, bid, sid, cat, n, p) for n, p in ((f"SUGAR{tag} 50 KG", 1857.5), (f"BELLAM{tag} 30 KG", 52.67), (f"RICE{tag} 50 KG LOOSE", 40), (f"ATTA{tag} 5 KG", 40)))
+    url = f"/v1/businesses/{bid}/learning/units"
+    got = {x["id"]: x for x in client.get(url, headers=h).json()["items"]}
+    assert loose not in got and small not in got
+    assert (got[sugar]["price_is"], got[sugar]["bag_price"]["bag"]) == ("bag", 1857.5)
+    assert (got[bellam]["price_is"], got[bellam]["bag_price"]["kg"]) == ("kg", 1580.1)
+    r = client.post(url + "/fix", headers=h, json={"items": [{"id": sugar}, {"id": bellam}, {"id": loose}]}).json()
+    assert len(r["fixed"]) == 2 and r["left"] == 1
+    it = client.get(f"/v1/businesses/{bid}/catalog-items/{sugar}", headers=h).json()
+    assert (it["default_unit"], it["default_kg_per_bag"], it["default_landing_cost"]) == ("bag", 50, 1857.5)
+    out = _buy(h, bid, sup, f"BELLAM{tag} 30 KG", rate=1600, rate_basis="per_bag", no_selling_rate=True)
+    ln = out["card"]["lines"][0]
+    assert out["card"]["ready"] and out["card"]["total"] == 160000 and out["code"], out["tell"]
+    assert (ln["hint"]["rate"], ln["hint"]["rate_from"]) == (1580.1, "saved")
+    asked = _buy(h, bid, sup, f"BELLAM{tag} 30 KG")
+    assert "Saved on the item, not from a bill: purchase rate ₹1,580.10 per bag" in asked["tell"]["lines"][0]["last_time"]["en"]
+    assert _buy(h, bid, sup, f"BELLAM{tag} 30 KG", same_rate=True)["card"]["lines"][0]["rate"] is None  # "same as last time" needs a real bill
+    odd = _buy(h, bid, sup, f"BELLAM{tag} 30 KG", rate=80000, rate_basis="per_bag", no_selling_rate=True)
+    assert "code" not in odd and "saved price" in odd["tell"]["needs_tap"]
+    assert sugar not in {x["id"] for x in client.get(url, headers=h).json()["items"]}
+
+
+def test_items_in_use_are_left_out_of_fix_all_and_only_the_owner_may_fix():
+    h, bid, _sup, sid, cat = _setup()
+    tag = uuid.uuid4().hex[:5].upper()
+    a, b = _kg_item(h, bid, sid, cat, f"DAL{tag} 30 KG", 90), _kg_item(h, bid, sid, cat, f"GRAM{tag} 30 KG", 80)
+    client.patch(f"/v1/businesses/{bid}/catalog-items/{a}", headers=h, json={"reorder_level": 10})
+    url = f"/v1/businesses/{bid}/learning/units"
+    r = client.post(url + "/fix", headers=h, json={"items": [{"id": a}, {"id": b}]}).json()
+    assert [x["id"] for x in r["fixed"]] == [b]
+    assert [x["id"] for x in client.post(url + "/fix", headers=h, json={"items": [{"id": a}]}).json()["fixed"]] == [a]
+    staff = _staff_headers(h, bid)
+    assert client.get(url, headers=staff).status_code == 403
+    assert client.post(url + "/fix", headers=staff, json={"items": [{"id": a}]}).status_code == 403
+
+
+def test_kept_in_kg_is_said_before_a_price_is_asked_for():
+    h, bid, sup, sid, cat = _setup()
+    name = f"GREENPEAS{uuid.uuid4().hex[:5].upper()} 50 KG"
+    _kg_item(h, bid, sid, cat, name, 60)
+    out = _buy(h, bid, sup, name)
+    issues = out["card"]["lines"][0]["issues"]
+    assert [x["field"] for x in issues] == ["qty"] and "in kg, not in bags" in issues[0]["message"]
+    loose = f"RICE{uuid.uuid4().hex[:5].upper()} 50 KG LOOSE"
+    _kg_item(h, bid, sid, cat, loose, 40)
+    assert _buy(h, bid, sup, loose)["card"]["lines"][0]["unit_help"]["can_fix"] is False  # loose is right in kg

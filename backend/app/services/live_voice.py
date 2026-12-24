@@ -10,12 +10,12 @@ import logging
 import re
 import uuid
 from datetime import datetime, timedelta, timezone
-from typing import Any
+from typing import Any, NamedTuple
 
 import httpx
 from sqlalchemy import func, select
 
-from app.models import CatalogItem, Supplier
+from app.models import Broker, CatalogItem, Supplier, TradePurchase
 from app.models.owner_ops import AiUsageLog
 from app.services.business_time import business_today, day_start_utc
 
@@ -31,7 +31,8 @@ PAISE_PER_MINUTE = 500  # used until Google's own counts arrive
 PAISE_RANGE = (45, 1500)  # per minute. The counts come through the phone, so they are kept within what a talk can cost.
 # US dollars for a million tokens, at 90 rupees a dollar: paise for one token.
 _PAISE = {k: v * 9000 / 1_000_000 for k, v in {"text_in": 0.75, "audio_in": 3.0, "text_out": 4.5, "audio_out": 12.0}.items()}
-MAX_NAMES = 220
+MAX_NAMES = 800
+MAX_PEOPLE = 300
 
 
 def _who(user_id: uuid.UUID) -> str:
@@ -82,15 +83,39 @@ async def beat(db: Any, user_id: uuid.UUID, session_id: uuid.UUID, used: dict[st
     return True
 
 
-async def _names(db: Any, business_id: uuid.UUID, with_suppliers: bool) -> tuple[list[str], list[str]]:
+class Names(NamedTuple):
+    items: list[str]
+    suppliers: list[str]
+    brokers: list[str]
+
+
+async def _names(db: Any, business_id: uuid.UUID, with_suppliers: bool) -> Names:
+    """Every name of the shop, the ones bought lately first."""
     items = (await db.execute(
         select(CatalogItem.name).where(CatalogItem.business_id == business_id, CatalogItem.deleted_at.is_(None))
-        .order_by(CatalogItem.last_trade_purchase_id.is_(None), CatalogItem.name).limit(MAX_NAMES)
+        .order_by(CatalogItem.last_purchase_at.is_(None), CatalogItem.last_purchase_at.desc(), CatalogItem.name).limit(MAX_NAMES)
     )).scalars().all()
     if not with_suppliers:
-        return list(items), []
-    sups = (await db.execute(select(Supplier.name).where(Supplier.business_id == business_id).order_by(Supplier.name).limit(80))).scalars().all()
-    return list(items), list(sups)
+        return Names(list(items), [], [])
+
+    async def people(m: Any, col: Any) -> list[str]:
+        last = select(col.label("id"), func.max(TradePurchase.purchase_date).label("at")).where(TradePurchase.business_id == business_id).group_by(col).subquery()
+        q = select(m.name).outerjoin(last, last.c.id == m.id).where(m.business_id == business_id).order_by(last.c.at.is_(None), last.c.at.desc(), m.name).limit(MAX_PEOPLE)
+        return list((await db.execute(q)).scalars().all())
+
+    return Names(list(items), await people(Supplier, TradePurchase.supplier_id), await people(Broker, TradePurchase.broker_id))
+
+
+_SIZE = re.compile(r"^(.*?\S)\s*(\d+(?:\.\d+)?\s*(?:KGS?|GMS?|GRAMS?|LTRS?|ML|L|G))$", re.I)
+
+
+def short_list(items: list[str]) -> str:
+    """The names with the sizes of one item together: "RICE CYCLE 26 KG, 50 KG". Every word heard costs money, so nothing is said twice."""
+    out: dict[str, list[str]] = {}
+    for n in items:
+        m = _SIZE.match(n.strip())
+        out.setdefault((m.group(1) if m else n).strip(), []).extend([m.group(2)] if m else [])
+    return "; ".join(f"{k} {', '.join(dict.fromkeys(v))}".strip() for k, v in out.items())
 
 
 def _fn(name: str, description: str, props: dict[str, Any], required: list[str] | None = None) -> dict[str, Any]:
@@ -175,7 +200,7 @@ def tools_for(can_buy: bool, can_count: bool, money: bool, can_add: bool = False
     return out
 
 
-def instructions(*, name: str, role: str, items: list[str], suppliers: list[str], money: bool, screen: dict[str, Any] | None, malayalam: bool = False) -> str:
+def instructions(*, name: str, role: str, items: list[str], suppliers: list[str], brokers: list[str] = [], money: bool, screen: dict[str, Any] | None, malayalam: bool = False) -> str:
     today = business_today()
     parts = [
         f"You are Harisree, the warm, sharp advisor of a wholesale grocery warehouse in Kerala. You are talking aloud with {name or 'a colleague'} ({role}). Today is {today:%A, %d %B %Y}.",
@@ -185,6 +210,8 @@ def instructions(*, name: str, role: str, items: list[str], suppliers: list[str]
         "Keep the usual English words (bag, stock, rate, order, bill, supplier) and say item names as they are. Say every number exactly as the tool gives it, word for word; never round, re-count or re-word a figure.",
         "LENGTH: one or two short sentences. Lead with the answer, then one useful suggestion if there is one. The screen shows the details, so do not read lists: name the top one or two. No greetings after the first, no 'let me check'.",
         "TRUTH: every figure comes from a tool result in this talk. If you have no result, call the tool. Never estimate a number, price or name. If a tool says no or fails, say so plainly.",
+        "NAMES: put what you heard into the tool, even if you are not sure; the app knows sounds and Malayalam words and finds the item. Never say an item does not exist before the tool says so, and never ask the person to spell. "
+        "When choose_from comes back, ask once and name at most two: the screen shows all of them as buttons. Never ask the same question twice: if the answer was not clear, ask them to tap the name on the screen.",
         "BUYING: call purchase_form at once. Then follow its result: when something is missing, ask for all of it in ONE short question; when names are offered, ask which one. "
         "When it gives read_back, say read_back completely, with its question, then stop and wait. When the person then says yes, call save_now. If they change anything, call purchase_form again. "
         "TWO PRICES: rate is what we pay (purchase rate, buying rate, വാങ്ങുന്ന വില, or just 'rate'). selling_rate is what we sell at (selling rate, sale price, വിൽക്കുന്ന വില, വിൽപന വില). One price alone is the purchase rate. Always ask for both when missing, in the same question, and say last_time if it is given, so they can answer 'same'. "
@@ -203,9 +230,11 @@ def instructions(*, name: str, role: str, items: list[str], suppliers: list[str]
     if not money:
         parts.append("This person may not know prices, rates, spend, supplier amounts or profit. You do not have them; say the owner can see that.")
     if items:
-        parts.append("ITEM NAMES in this business (what you hear is most likely one of these; use the exact spelling in tools): " + "; ".join(items))
+        parts.append("ITEM NAMES in this business (what you hear is most likely one of these; names are Indian words in English letters, also when said in Malayalam; put the name and size in tools): " + short_list(items))
     if suppliers:
         parts.append("SUPPLIERS: " + "; ".join(suppliers))
+    if brokers:
+        parts.append("BROKERS (a broker is not a supplier): " + "; ".join(brokers))
     if screen:
         import json
 
@@ -225,7 +254,7 @@ def setup(model: str, voice: str, system: str, tools: list[dict[str, Any]], resu
         # A shop is loud: only clear speech starts a turn, and a short pause does not end it.
         "realtimeInputConfig": {"automaticActivityDetection": {"startOfSpeechSensitivity": "START_SENSITIVITY_LOW", "prefixPaddingMs": 200, "silenceDurationMs": 700}},
         # Every answer is charged for the whole talk so far, so only the recent part is kept.
-        "contextWindowCompression": {"triggerTokens": "20000", "slidingWindow": {"targetTokens": "10000"}},
+        "contextWindowCompression": {"triggerTokens": "32000", "slidingWindow": {"targetTokens": "18000"}},
         "sessionResumption": {"handle": resume} if resume else {},
     }
 
@@ -279,6 +308,8 @@ def merge_draft(draft: dict[str, Any] | None, said: dict[str, Any]) -> dict[str,
     """What the person just said, put on top of what is already on the screen."""
     out = {} if said.get("start_new") else {k: v for k, v in (draft or {}).items()}
     if said.get("supplier"):
+        if out.get("supplier_id") and isinstance(out.get("heard"), dict):
+            out["heard"] = {**out["heard"], "supplier": None}
         out["supplier"] = said["supplier"]
         out.pop("supplier_id", None)
         out.pop("terms", None)  # they belonged to the other supplier; this one's are filled in again
@@ -306,6 +337,8 @@ def merge_draft(draft: dict[str, Any] | None, said: dict[str, Any]) -> dict[str,
         cur = lines[i]
         if new.get("item") and _w(new["item"]) != _w(cur.get("item")):
             had = cur.get("catalog_item_id")
+            if had:
+                cur.pop("heard", None)  # another item now, not another word for the same one
             if had and new.get("rate") is None:
                 cur.pop("rate", None)  # the price was for the other item
             cur.pop("catalog_item_id", None)

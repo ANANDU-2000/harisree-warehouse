@@ -84,11 +84,12 @@ def test_unknown_items_come_first_then_fit_the_purchase(s, shot):
 
 
 def test_a_name_that_is_nearly_one_we_have_is_a_choice_and_another_size_is_new(s, shot):
-    r = shot({"bills": [{"kind": "purchase", "supplier": "Sup", "lines": [line("Kollam rise", qty=2, unit="bag", size=25), line("Kolam rice", qty=2, unit="bag", size=10)]}]})
+    r = shot({"bills": [{"kind": "purchase", "supplier": "Sup", "lines": [line("Kolan rice", qty=2, unit="bag", size=25), line("Kolam rice", qty=2, unit="bag", size=10), line("Kollam rise", qty=2, unit="bag", size=25)]}]})
     items, bill = r["steps"]
     assert [x["name"] for x in items["card"]["lines"]] == ["KOLAM RICE 10KG"]
     first = bill["card"]["lines"][0]["item"]
     assert first["state"] == "choose" and "KOLAM RICE 25KG" in [c["name"] for c in first["candidates"]]
+    assert bill["card"]["lines"][2]["item"]["name"] == "KOLAM RICE 25KG"  # sounds the same, only spelled another way
 
 
 def test_a_plain_list_only_makes_items(s, shot):

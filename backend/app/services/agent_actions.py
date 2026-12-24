@@ -296,9 +296,11 @@ async def run_create_item(ctx: ToolContext, args: dict[str, Any]) -> Any:
 def _fallback_rate(item: CatalogItem, unit: str, kg: float) -> float | None:
     """The item's saved rate, converted to the unit asked for. None when it cannot be converted safely
     (a bag rate must never be reused as a kg rate)."""
+    from app.services.item_checks import unit_in_doubt
+
     price = float(item.default_landing_cost or item.last_purchase_price or 0)
-    if price <= 0:
-        return None
+    if price <= 0 or unit_in_doubt(item):
+        return None  # "SUGAR 50 KG" kept in kg: nobody can say if its price is for a kg or for a bag
     base = _unit_of(item.default_purchase_unit or item.default_unit)
     if unit == base:
         return price

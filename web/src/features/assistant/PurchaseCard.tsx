@@ -5,11 +5,11 @@ import { clsx } from 'clsx'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ApiError, api, bizPath } from '@/api/client'
 import { friendlyApiError } from '@/lib/friendlyApiError'
-import { Button, Chip, Input, Select, formatDate, formatMoney, formatQty } from '@/ui'
+import { Button, Chip, Input, Select, confirm, formatDate, formatMoney, formatQty, toast } from '@/ui'
 import { Pencil, Plus } from '@/ui/icons'
 import { LastTime } from '@/features/learning/LastTime'
 import { useItemMemory } from '@/features/learning/learning'
-import { draftOf, type Candidate, type Card, type CardLine, type Draft, type Resolved, type Terms } from './purchaseDraft'
+import { draftOf, type Candidate, type Card, type CardLine, type Draft, type PriceFrom, type Resolved, type Terms } from './purchaseDraft'
 
 export type { Card } from './purchaseDraft'
 
@@ -20,6 +20,7 @@ const issuesFor = (c: Card, line: number | null, ...fields: string[]) => c.issue
 const perWord = (l: CardLine, basis: CardLine['rate_basis_key']) => (basis === 'per_kg' ? 'kg' : (l.unit ?? ''))
 /** Paise only when there are any, so a large total stays on one line. */
 const rs = (v: number) => formatMoney(v).replace(/\.00$/, '')
+const shortDate = (iso: string) => new Date(`${iso.slice(0, 10)}T00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
 const priced = (v: number, per: string) => `${rs(v)}${per ? ` a ${per}` : ''}`
 const BASIS = [{ value: 'per_bag', label: 'per bag' }, { value: 'per_kg', label: 'per kg' }]
 const EMPTY_LINE: CardLine = { item: { id: null, name: '', state: 'missing', candidates: [] }, qty: null, unit: null, rate: null, rate_basis_key: null, rate_basis: null, kg_per_bag: null, tax_percent: null, last_rate: null, selling_rate: null, selling_basis_key: null, selling_note: null, hint: null, issues: [] }
@@ -80,6 +81,14 @@ export function PurchaseCard({ bid, initial, onSaved, onDismiss, live, cancel = 
     else { setState('checking'); timer.current = window.setTimeout(() => void run(), live ? 1000 : 600) }
   }
   const setLine = (i: number, patch: Partial<CardLine>, instant = false) => edit({ ...card, lines: card.lines.map((l, j) => (j === i ? { ...l, ...patch } : l)) }, instant)
+  const makeBag = async (l: CardLine) => {
+    if (!l.item.id || !l.unit_help || !(await confirm({ title: `Keep ${l.item.name} in bags?`, message: `One bag is ${formatQty(l.unit_help.kg_per_bag)} kg. If this item has stock already, its number stays the same and is read as bags.`, confirmLabel: 'Keep in bags' }))) return
+    try {
+      await api(bizPath(bid, '/learning/units/fix'), { method: 'POST', body: { items: [{ id: l.item.id }] } })
+      toast.success('Item changed to bags')
+      edit(card, true)
+    } catch (e) { setError(friendlyApiError(e)) }
+  }
   const setTerms = (patch: Partial<Terms>) => edit({ ...card, terms: { ...card.terms, ...patch } })
 
   const save = async (allowDuplicate: boolean) => {
@@ -136,7 +145,10 @@ export function PurchaseCard({ bid, initial, onSaved, onDismiss, live, cancel = 
   }
   const choices = (what: string, r: Resolved | null | undefined, pick: (c: Candidate) => void) =>
     r && r.state !== 'ok' && r.candidates.length > 0 && (
-      <div className="flex flex-wrap gap-2 px-2 pb-2" role="group" aria-label={`Pick the ${what}`}>{r.candidates.map((c) => <Chip key={c.id} onClick={() => { setEditing(null); pick(c) }}>{c.name}</Chip>)}</div>
+      <div className="grid gap-1.5 px-2 pb-2" role="group" aria-label={`Pick the ${what}`}>
+        {r.candidates.map((c) => <button key={c.id} type="button" onClick={() => { setEditing(null); pick(c) }} className="min-h-12 rounded-xl border border-border bg-surface px-3 py-2 text-left text-base leading-5 font-semibold break-words text-link hover:bg-surface2">{c.name}</button>)}
+        {r.how_many && <p className="text-[15px] text-body">{r.how_many} names match. Say the brand or size too.</p>}
+      </div>
     )
   const named = (name: string): Resolved => ({ id: null, name, state: 'missing', candidates: [] })
   const picked = (c: Candidate): Resolved => ({ id: c.id, name: c.name, state: 'ok', candidates: [] })
@@ -152,7 +164,8 @@ export function PurchaseCard({ bid, initial, onSaved, onDismiss, live, cancel = 
         </div>
         {card.lines.map((l, i) => {
           const h = l.hint
-          const lastBuy = h?.rate ? `Last ${priced(h.rate, perWord(l, h.basis))}` : '', lastSell = h?.sell ? `Last ${priced(h.sell, perWord(l, h.basis))}` : ''
+          const known = (v: number | null | undefined, from: PriceFrom | undefined) => (!h || !v ? '' : from === 'bill' ? [`Last ${priced(v, perWord(l, h.basis))}`, h.date && shortDate(h.date), h.supplier].filter(Boolean).join(', ') : `Saved price ${priced(v, perWord(l, h.basis))}`)
+          const lastBuy = known(h?.rate, h?.rate_from) || (h?.saved_doubt ? `Saved price ${rs(h.saved_doubt)}: not clear if for a bag or a kg` : ''), lastSell = known(h?.sell, h?.sell_from)
           const many = card.lines.length > 1
           return (
             <div key={i} role="group" aria-label={`Item ${i + 1}`} data-testid={`card-line-${i}`} className={clsx(many && 'mt-1 border-t border-border pt-1')}>
@@ -172,20 +185,26 @@ export function PurchaseCard({ bid, initial, onSaved, onDismiss, live, cancel = 
                   <Select label="Unit" value={l.unit ?? ''} onChange={(e) => setLine(i, { unit: e.target.value || null }, true)} data-testid={`card-unit-${i}`} placeholder="Choose" options={UNITS.map((u) => ({ value: u, label: u }))} />
                 </div>
               ), l.unit === 'bag' && l.kg_per_bag && l.qty ? `${formatQty(l.kg_per_bag * l.qty)} kg` : '')}
+              {l.unit_help && l.item.id && (
+                <div className="flex flex-wrap gap-2 px-2 pb-2" data-testid={`card-kept-in-kg-${i}`}>
+                  <Chip onClick={() => { const k = l.unit_help!; setEditing(null); setLine(i, { qty: k.kg, unit: 'kg', rate: l.rate != null && l.rate_basis_key !== 'per_kg' ? Math.round((l.rate / k.kg_per_bag) * 10000) / 10000 : l.rate, rate_basis_key: null, selling_rate: l.selling_rate != null && l.selling_basis_key !== 'per_kg' ? Math.round((l.selling_rate / k.kg_per_bag) * 10000) / 10000 : l.selling_rate, selling_basis_key: null }, true) }}>Write {formatQty(l.unit_help.kg)} kg</Chip>
+                  {l.unit_help.can_fix && <Chip onClick={() => void makeBag(l)}>Make it a {formatQty(l.unit_help.kg_per_bag)} kg bag</Chip>}
+                </div>
+              )}
               {row(`rate-${i}`, 'Buy rate', l.rate != null ? priced(l.rate, perWord(l, l.rate_basis_key)) : '', issuesFor(card, i, 'rate', 'rate_basis'), (
                 <div className="grid grid-cols-2 gap-2">
                   <Num label="Buy rate ₹" value={l.rate} onChange={(v) => setLine(i, { rate: v, same_rate: false, rate_basis_key: l.rate_basis_key ?? (l.unit === 'bag' ? 'per_bag' : null) })} testid={`card-rate-${i}`} />
                   {l.unit === 'bag' && <Select label="Rate is" value={l.rate_basis_key === 'per_kg' ? 'per_kg' : 'per_bag'} onChange={(e) => setLine(i, { rate_basis_key: e.target.value as 'per_kg' | 'per_bag' }, true)} data-testid={`card-basis-${i}`} options={BASIS} />}
                 </div>
               ), lastBuy, `card-buy-${i}`)}
-              {l.rate == null && h?.rate && <div className="px-2 pb-1"><Chip onClick={() => { setEditing(null); setLine(i, { rate: h.rate, rate_basis_key: h.basis, same_rate: false }, true) }}>Same as last: {rs(h.rate)}</Chip></div>}
+              {l.rate == null && h?.rate && <div className="px-2 pb-1"><Chip onClick={() => { setEditing(null); setLine(i, { rate: h.rate, rate_basis_key: h.basis, same_rate: false }, true) }}>{h.rate_from === 'bill' ? 'Same as last' : 'Use saved price'}: {rs(h.rate)}</Chip></div>}
               {row(`sell-${i}`, 'Sell rate', l.selling_rate != null ? priced(l.selling_rate, perWord(l, l.selling_basis_key ?? l.rate_basis_key)) : '', issuesFor(card, i, 'selling_rate', 'selling_basis'), (
                 <div className="grid grid-cols-2 gap-2">
                   <Num label="Sell rate ₹" value={l.selling_rate} onChange={(v) => setLine(i, { selling_rate: v, same_selling_rate: false, no_selling_rate: false })} testid={`card-sell-${i}`} />
                   {l.unit === 'bag' && <Select label="Rate is" value={(l.selling_basis_key ?? l.rate_basis_key) === 'per_kg' ? 'per_kg' : 'per_bag'} onChange={(e) => setLine(i, { selling_basis_key: e.target.value as 'per_kg' | 'per_bag' }, true)} data-testid={`card-sell-basis-${i}`} options={BASIS} />}
                 </div>
               ), l.selling_note ?? (l.selling_rate == null && l.check?.includes('sell') ? 'Not clear on the photo' : l.selling_rate == null && !lastSell ? 'Optional' : lastSell), `card-selling-${i}`, !!l.selling_note)}
-              {l.selling_rate == null && h?.sell && <div className="px-2 pb-1"><Chip onClick={() => { setEditing(null); setLine(i, { selling_rate: h.sell, selling_basis_key: h.basis, same_selling_rate: false, no_selling_rate: false }, true) }}>Same as last: {rs(h.sell)}</Chip></div>}
+              {l.selling_rate == null && h?.sell && <div className="px-2 pb-1"><Chip onClick={() => { setEditing(null); setLine(i, { selling_rate: h.sell, selling_basis_key: h.basis, same_selling_rate: false, no_selling_rate: false }, true) }}>{h.sell_from === 'bill' ? 'Same as last' : 'Use saved price'}: {rs(h.sell)}</Chip></div>}
             </div>
           )
         })}

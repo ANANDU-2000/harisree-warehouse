@@ -7,6 +7,7 @@ AI call is needed. Money is left out completely for anyone who may not see it.
 
 from __future__ import annotations
 
+import re
 import uuid
 from datetime import date, timedelta
 from typing import Any
@@ -48,6 +49,12 @@ def num(v: Any) -> str:
         tail, head = f"{head[-2:]},{tail}", head[:-2]
     frac = frac.rstrip("0")
     return f"{sign}{tail}{'.' + frac if frac else ''}"
+
+
+def rate(v: Any) -> str:
+    """A price: paise as two digits when there are any."""
+    t = num(v)
+    return t + "0" if re.search(r"\.\d$", t) else t
 
 
 def inr(v: Any) -> str:
@@ -428,13 +435,13 @@ async def _price_points(ctx: ToolContext, item_id: uuid.UUID | None, limit: int)
 
 async def _which_item(ctx: ToolContext, said: str) -> tuple[CatalogItem | None, dict[str, Any] | None]:
     """The item meant, or a ready answer that shows the matching items with their stock to pick from."""
-    from app.services.agent_purchase_card import _english, _norm, match_name
+    from app.services import learned_words
+    from app.services.name_match import find
 
     names = (await ctx.db.execute(select(CatalogItem.id, CatalogItem.name).where(CatalogItem.business_id == _bid(ctx), CatalogItem.deleted_at.is_(None)))).all()
-    hit, near = match_name(said, [(i, n) for i, n in names])
-    words = _norm(_english(said)).split()
-    whole = [c for c in near if all(w in _norm(c["name"]) for w in words)]  # every word said is in the name: spelling guesses are not needed
-    ids = [hit[0]] if hit else [uuid.UUID(c["id"]) for c in (whole or near)]
+    f = find(said, [(i, n) for i, n in names])
+    ids = [f.exact[0]] if f.exact else [r[0] for r in f.full] or await learned_words.meant(ctx.db, _bid(ctx), "item", said) or [r[0] for r in f.near]
+    more, ids = max(0, len(ids) - MAX_ROWS), ids[:MAX_ROWS]
     if len(ids) == 1:
         return (await ctx.db.execute(select(CatalogItem).where(CatalogItem.id == ids[0]))).scalar_one(), None
     if not ids:
@@ -450,7 +457,7 @@ async def _which_item(ctx: ToolContext, said: str) -> tuple[CatalogItem | None, 
         tone = "bad" if q <= 0 else "warn" if level > 0 and q <= level else "info"
         rows.append({"id": str(i.id), "title": i.name, "value": q, "unit": unit_word(unit, q), "kind": "qty", "tone": tone, "status": {"bad": "Out", "warn": "Low"}.get(tone), "to": f"/catalog/item/{i.id}"})
     return None, {
-        "title": said, "period": "Now", "say": {"en": f"{len(rows)} items match {said}. Here is the stock of each.", "ml": f"{said} എന്ന പേരിൽ {len(rows)} ഐറ്റം ഉണ്ട്. ഓരോന്നിന്റെയും സ്റ്റോക്ക് ഇതാ."},
+        "title": said, "period": "Now", "more": more, "say": {"en": f"{len(rows) + more} items match {said}. Here is the stock of each.", "ml": f"{said} എന്ന പേരിൽ {len(rows) + more} ഐറ്റം ഉണ്ട്. ഓരോന്നിന്റെയും സ്റ്റോക്ക് ഇതാ."},
         "metrics": [], "rows": rows,
     }
 
@@ -530,7 +537,8 @@ async def _sellers(ctx: ToolContext, args: dict[str, Any], today: date) -> dict[
     from app.models import CategoryType, ItemCategory
     from app.services import buying_memory as B
     from app.services import learned_words
-    from app.services.agent_purchase_card import _norm, _sounds, match_name
+    from app.services.agent_purchase_card import _norm
+    from app.services.name_match import find
 
     said = str(args.get("name") or "").strip()
     if not said:
@@ -538,10 +546,10 @@ async def _sellers(ctx: ToolContext, args: dict[str, Any], today: date) -> dict[
     db, bid = ctx.db, _bid(ctx)
 
     # 1. A person's name.
-    want = _sounds(said)
     for M, col, role in ((Supplier, "suppliers", "supplier"), (Broker, "brokers", "broker")):
         people = (await db.execute(select(M.id, M.name).where(M.business_id == bid))).all()
-        hit = [i for i, n in people if want and want <= _sounds(n)]
+        got = find(said, [(i, n) for i, n in people])
+        hit = [got.exact[0]] if got.exact else [r[0] for r in got.full] or await learned_words.meant(db, bid, role, said)
         if 0 < len(hit) <= 4:
             known = (await B.people(db, bid, set(hit) if role == "supplier" else set(), set(hit) if role == "broker" else set()))[role == "broker"]
             items = await B.usual_items(db, bid, **{col: hit}, money=False, limit=5)
@@ -558,10 +566,10 @@ async def _sellers(ctx: ToolContext, args: dict[str, Any], today: date) -> dict[
         select(CatalogItem.id, CatalogItem.name, CategoryType.name, ItemCategory.name).join(ItemCategory, ItemCategory.id == CatalogItem.category_id)
         .outerjoin(CategoryType, CategoryType.id == CatalogItem.type_id).where(CatalogItem.business_id == bid, CatalogItem.deleted_at.is_(None))
     )).all()
-    ids = [r[0] for r in names if any(ws and all(w in _norm(" ".join(x or "" for x in r[1:])) for w in ws) for ws in words)] or await learned_words.items_for(db, bid, said)
+    got = find(said, [(r[0], r[1]) for r in names])
+    ids = [r[0] for r in got.full] or [r[0] for r in names if any(ws and all(w in _norm(" ".join(x or "" for x in r[1:])) for w in ws) for ws in words)] or await learned_words.items_for(db, bid, said)
     if not ids:
-        hit, near = match_name(said, [(r[0], r[1]) for r in names])
-        ids = [hit[0]] if hit else [uuid.UUID(c["id"]) for c in near]
+        ids = [r[0] for r in got.near]
     known = await B.sellers(db, bid, ids[:300], money=False)
     if not known:
         en, ml = f"No purchase of {said} is saved yet, so I do not know who sells it.", f"{said} വാങ്ങിയ ബിൽ ഇല്ല. അതുകൊണ്ട് ആരാണ് തരുന്നതെന്ന് അറിയില്ല."

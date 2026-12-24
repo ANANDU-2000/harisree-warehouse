@@ -18,6 +18,8 @@ from sqlalchemy import func, select
 
 from app.models import Broker, CatalogItem, CategoryType, ItemCategory, TradePurchase
 from app.models.contacts import Supplier
+from app.services import learned_words
+from app.services.name_match import find
 from app.services.staff_view import should_redact_financials
 from app.services.tool_registry import Tool, ToolContext, ToolError
 
@@ -130,8 +132,12 @@ async def _match(ctx: ToolContext, f: Form, key: str, model: Any, what: str, *wh
         if not ref:
             f.issue(key, f"Which {what}?")
             return None
-        words = ref.lower().split()
-        near = [r for r in rows if all(w in r.name.lower() for w in words)] or [r for r in sorted(rows, key=lambda r: -fuzz.WRatio(ref.lower(), r.name.lower())) if fuzz.WRatio(ref.lower(), r.name.lower()) >= 65]
+        got = find(ref, [(r.id, r.name) for r in rows], 6)
+        taught = await learned_words.meant(ctx.db, _bid(ctx), what, ref) if what in ("item", "supplier", "broker") else []
+        near = [r for r in rows if r.id in taught] or [r for i, _n in (got.full or got.near) for r in rows if r.id == i]
+        if len(taught) == 1 and len(near) == 1 or len(got.full) == 1:  # shown and read back before anything is saved
+            hit = near[0]
+    if hit is None:
         f.issue(key, f"No {what} called {ref}." if not near else f"Which {what} is it?")
         f.values[f"{key}_picks"] = [[str(r.id), r.name] for r in near[:6]]
         return None

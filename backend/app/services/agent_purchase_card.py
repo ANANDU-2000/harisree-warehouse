@@ -13,19 +13,18 @@ from datetime import date, timedelta
 from typing import Any
 
 from fastapi import HTTPException
-from rapidfuzz import fuzz, process
 from sqlalchemy import func, select
 
 from app.models import CatalogItem, TradePurchase
 from app.models.contacts import Broker, Supplier
 from app.models.trade_purchase import TradePurchaseLine
 from app.services import agent_actions as A
+from app.services.name_match import find
 from app.services.tool_registry import ToolContext, ToolError
 
 SAVED_STATUSES = ("saved", "confirmed", "paid", "partially_paid", "overdue", "due_soon")
 TERM_KEYS = ("broker_id", "payment_days", "commission_mode", "commission_percent", "commission_money", "freight_amount", "freight_type", "discount")
 MAX_CANDIDATES = 5
-MIN_SCORE = 60
 
 # Words people say in Malayalam. Units first, then the common item names; anything else falls back to spelling similarity.
 MALAYALAM_UNITS = {
@@ -73,22 +72,8 @@ def _english(text: str) -> str:
 
 def match_name(query: str, rows: list[tuple[uuid.UUID, str]]) -> tuple[tuple[uuid.UUID, str] | None, list[dict[str, str]]]:
     """(exact row | None, close candidates). A non-exact name is never picked for the user."""
-    q = _norm(_english(query))
-    if not q or not rows:
-        return None, []
-    exact = [r for r in rows if _norm(r[1]) == q]
-    if len(exact) == 1:
-        return exact[0], []
-    tokens = q.split()
-    scored: dict[uuid.UUID, tuple[float, str]] = {}
-    for _name, score, idx in process.extract(q, [_norm(r[1]) for r in rows], scorer=fuzz.WRatio, limit=MAX_CANDIDATES * 3, score_cutoff=MIN_SCORE):
-        scored[rows[idx][0]] = (score, rows[idx][1])
-    for rid, name in rows:
-        n = _norm(name)
-        if tokens and all(t in n for t in tokens):
-            scored[rid] = (max(scored.get(rid, (0, ""))[0], 85.0), name)
-    best = sorted(scored.items(), key=lambda kv: (-kv[1][0], len(kv[1][1]), kv[1][1]))[:MAX_CANDIDATES]
-    return None, [{"id": str(rid), "name": name} for rid, (_s, name) in best]
+    f = find(query, rows)
+    return f.exact, [] if f.exact else [{"id": str(rid), "name": name} for rid, name in (f.full or f.near)[:MAX_CANDIDATES]]
 
 
 def _f(v: Any) -> float | None:
@@ -120,9 +105,10 @@ def _uuid(v: Any) -> uuid.UUID | None:
         return None
 
 
-async def _resolve(ctx: ToolContext, rows: list[tuple[uuid.UUID, str]], ident: Any, name: Any, pick_only_match: bool = False) -> dict[str, Any]:
+async def _resolve(ctx: ToolContext, rows: list[tuple[uuid.UUID, str]], ident: Any, name: Any, pick_only_match: bool = False, what: str | None = None) -> dict[str, Any]:
     """{id, name, state: ok|choose|missing, candidates}. An id from the screen wins over the spoken name.
-    ``pick_only_match`` (voice, where every detail is read back before saving): one name that has every word said is taken."""
+    ``pick_only_match`` (voice, where every detail is read back before saving): one name that has every word said is taken.
+    ``what`` (item, supplier, broker): also use the words people taught the app for it."""
     by_id = {r[0]: r[1] for r in rows}
     rid = _uuid(ident)
     if rid is not None and rid in by_id:
@@ -130,16 +116,24 @@ async def _resolve(ctx: ToolContext, rows: list[tuple[uuid.UUID, str]], ident: A
     said = str(name or "").strip()
     if not said:
         return {"id": None, "name": "", "state": "missing", "candidates": []}
-    row, cands = match_name(said, rows)
-    if row is not None:
-        return {"id": str(row[0]), "name": row[1], "state": "ok", "candidates": []}
-    if pick_only_match:
-        words = _sounds(_english(said))
-        same = [r for r in rows if words and words == _sounds(r[1])]
-        whole = same if len(same) == 1 else [r for r in rows if words and words <= _sounds(r[1])]
-        if len(whole) == 1:
-            return {"id": str(whole[0][0]), "name": whole[0][1], "state": "ok", "candidates": []}
-    return {"id": None, "name": said, "state": "choose" if cands else "missing", "candidates": cands}
+    f = find(said, rows, MAX_CANDIDATES)
+    hit = f.exact
+    if hit is None and what:
+        from app.services import learned_words
+
+        taught = [i for i in await learned_words.meant(ctx.db, A._bid(ctx), what, said) if i in by_id]
+        hit = (taught[0], by_id[taught[0]]) if len(taught) == 1 else None
+    if hit is None and pick_only_match and len(f.full) == 1:
+        hit = f.full[0]
+    if hit is not None:
+        return {"id": str(hit[0]), "name": hit[1], "state": "ok", "candidates": []}
+    cands = [{"id": str(i), "name": n} for i, n in (f.full or f.near)[:MAX_CANDIDATES]]
+    out: dict[str, Any] = {"id": None, "name": said, "state": "choose" if cands else "missing", "candidates": cands}
+    if len(f.full) > MAX_CANDIDATES:
+        out["how_many"] = len(f.full)
+    if not f.full:
+        out["teach"] = True  # a word the app does not know: what they pick now is remembered
+    return out
 
 
 async def last_terms(ctx: ToolContext, supplier_id: uuid.UUID) -> dict[str, Any]:
@@ -181,7 +175,9 @@ def _draft_basis(v: Any) -> str | None:
 
 
 async def _last_prices(ctx: ToolContext, item_id: str, supplier_id: str | None, unit: str | None, basis: str | None) -> tuple[dict[str, Any] | None, dict[str, Any], str]:
-    """(last bill, {rate, sell, basis} said the way this line is, the unit). From the last bill, else the prices saved on the item."""
+    """(last bill, prices said the way this line is, the unit). ``rate_from`` / ``sell_from`` say where each comes from: "bill" is a real
+    purchase, "saved" is only the price written on the item. They are never shown under one name."""
+    from app.services.item_checks import unit_in_doubt
     from app.services.trade_purchase_service import last_purchase_defaults
 
     item = (await ctx.db.execute(select(CatalogItem).where(CatalogItem.id == uuid.UUID(item_id), CatalogItem.business_id == A._bid(ctx)))).scalar_one()
@@ -193,12 +189,39 @@ async def _last_prices(ctx: ToolContext, item_id: str, supplier_id: str | None, 
         last = {"source": "none"}
     known = last.get("source") not in (None, "none")
     was, was_kg = A._unit_of(last.get("unit")), _f(last.get("kg_per_unit")) or kg
-    rate = (A.convert_price(_f(last.get("purchase_rate")), was, was_kg, unit, kg) if known else None) or A._fallback_rate(item, unit, kg)
-    sell = (A.convert_price(_f(last.get("selling_rate")), was, was_kg, unit, kg) if known else None) or A.convert_price(_f(item.default_selling_cost), base, kg, unit, kg)
+    doubt = unit_in_doubt(item)
+    bill = {k: A.convert_price(_f(last.get(f)), was, was_kg, unit, kg) if known else None for k, f in (("rate", "purchase_rate"), ("sell", "selling_rate"))}
+    saved = {"rate": A._fallback_rate(item, unit, kg), "sell": None if doubt else A.convert_price(_f(item.default_selling_cost), base, kg, unit, kg)}
     per_kg = unit == "bag" and basis == "per_kg" and kg > 0
-    say = {k: round(v / kg, 4) if per_kg else round(v, 2) for k, v in (("rate", rate), ("sell", sell)) if v}
-    hint = {"rate": say.get("rate"), "sell": say.get("sell"), "basis": ("per_kg" if per_kg else "per_bag") if unit == "bag" else "per_unit"}
+    hint: dict[str, Any] = {"basis": ("per_kg" if per_kg else "per_bag") if unit == "bag" else "per_unit"}
+    for k in ("rate", "sell"):
+        v = bill[k] or saved[k]
+        hint[k] = (round(v / kg, 4) if per_kg else round(v, 2)) if v else None
+        hint[f"{k}_from"] = ("bill" if bill[k] else "saved") if v else None
+    hint["date"], hint["supplier"] = (last.get("purchase_date"), last.get("supplier_name")) if known else (None, None)
+    hint["saved_doubt"] = _f(item.default_landing_cost) if doubt and not bill["rate"] else None
     return ({"rate": _f(last.get("purchase_rate")), "unit": last.get("unit"), "per_kg": _f(last.get("landing_cost_per_kg")), "date": last.get("purchase_date")} if known else None), hint, unit
+
+
+def _heard(r: dict[str, Any], before: Any) -> str | None:
+    """The word that was not understood, kept until something is picked for it."""
+    return (str(before)[:80] if before else None) or (r["name"][:80] if r.get("teach") else None)
+
+
+def _to_learn(what: str, r: dict[str, Any], heard: str | None) -> list[dict[str, str]]:
+    return [{"what": what, "word": heard, "id": r["id"]}] if heard and r["id"] else []
+
+
+async def _unit_help(ctx: ToolContext, item_id: str, qty: float) -> dict[str, Any] | None:
+    """Bags of an item that is kept in kg: the same amount in kg, and the bag size its name gives."""
+    from app.services.item_checks import bag_size, unit_in_doubt
+    from app.services.purchase_line_unit_validation import validate_purchase_line_unit
+
+    item = await ctx.db.get(CatalogItem, uuid.UUID(item_id))
+    kg = bag_size(item.name)
+    if not kg or not validate_purchase_line_unit(item, "bag"):
+        return None
+    return {"kg_per_bag": kg, "kg": round(qty * kg, 3), "can_fix": (ctx.role or "") in ("owner", "admin") and unit_in_doubt(item)}
 
 
 async def build_card(ctx: ToolContext, draft: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any] | None]:
@@ -211,7 +234,7 @@ async def build_card(ctx: ToolContext, draft: dict[str, Any]) -> tuple[dict[str,
 
     pick = bool(draft.get("pick_only_match"))
     ask_rates = bool(draft.get("ask_rates"))  # a talk: a price nobody said is asked for, not filled in quietly
-    sup = await _resolve(ctx, await _supplier_rows(ctx), draft.get("supplier_id"), draft.get("supplier"), pick)
+    sup = await _resolve(ctx, await _supplier_rows(ctx), draft.get("supplier_id"), draft.get("supplier"), pick, "supplier")
     if sup["state"] == "missing":
         issues.append(_issue(None, "supplier", "Which supplier?" if not sup["name"] else f"No supplier matches '{sup['name']}'."))
     elif sup["state"] == "choose":
@@ -226,6 +249,9 @@ async def build_card(ctx: ToolContext, draft: dict[str, Any]) -> tuple[dict[str,
     if not draft.get("confirm_date") and (d > today + timedelta(days=A.ODD_DATE_AHEAD_DAYS) or d < today - timedelta(days=A.ODD_DATE_BEHIND_DAYS)):
         issues.append(_issue(None, "date", f"{d.isoformat()} is far from today ({today.isoformat()}). Check the date."))
 
+    was_heard = draft.get("heard") if isinstance(draft.get("heard"), dict) else {}
+    heard = {"supplier": _heard(sup, was_heard.get("supplier")), "broker": None}
+    learn = _to_learn("supplier", sup, heard["supplier"])
     terms = {k: None for k in TERM_KEYS}
     if sup["id"]:
         terms.update(await last_terms(ctx, uuid.UUID(sup["id"])))
@@ -234,11 +260,16 @@ async def build_card(ctx: ToolContext, draft: dict[str, Any]) -> tuple[dict[str,
     broker = None
     if str(draft.get("broker") or "").strip():
         rows_b = [(b[0], b[1]) for b in (await ctx.db.execute(select(Broker.id, Broker.name).where(Broker.business_id == A._bid(ctx)))).all()]
-        broker = await _resolve(ctx, rows_b, None, draft["broker"], pick)
+        broker = await _resolve(ctx, rows_b, None, draft["broker"], pick, "broker")
+        heard["broker"] = _heard(broker, was_heard.get("broker"))
+        learn += _to_learn("broker", broker, heard["broker"])
         if broker["state"] == "ok":
             terms["broker_id"], broker = broker["id"], None
         else:
             issues.append(_issue(None, "broker", f"Pick the broker for '{broker['name']}'." if broker["state"] == "choose" else f"No broker matches '{broker['name']}'."))
+    elif was_heard.get("broker") and terms["broker_id"]:  # picked on the screen
+        heard["broker"] = str(was_heard["broker"])[:80]
+        learn += _to_learn("broker", {"id": terms["broker_id"]}, heard["broker"])
     terms["broker_name"] = await _broker_name(ctx, terms["broker_id"])
 
     gst_inclusive = bool(draft.get("gst_inclusive"))
@@ -249,7 +280,7 @@ async def build_card(ctx: ToolContext, draft: dict[str, Any]) -> tuple[dict[str,
     seen: set = set()
     for i, ln in enumerate(raw_lines[: A.MAX_LINES]):
         ln = ln if isinstance(ln, dict) else {}
-        item = await _resolve(ctx, item_rows, ln.get("catalog_item_id"), ln.get("item"), pick)
+        item = await _resolve(ctx, item_rows, ln.get("catalog_item_id"), ln.get("item"), pick, "item")
         unit = A._unit_of(MALAYALAM_UNITS.get(str(ln.get("unit") or "").strip(), ln.get("unit")))
         try:
             qty = A._num(ln.get("qty"), "qty") if ln.get("qty") not in (None, "") else None
@@ -271,8 +302,10 @@ async def build_card(ctx: ToolContext, draft: dict[str, Any]) -> tuple[dict[str,
             "item": item, "qty": qty, "unit": unit or None, "rate": rate, "rate_basis_key": basis,
             "rate_basis": None, "kg_per_bag": None, "tax_percent": None, "hsn_code": None, "rate_source": None, "last_rate": None,
             "selling_rate": sell, "selling_basis_key": _draft_basis(sell_basis), "selling_note": None, "hint": None,
+            "heard": _heard(item, ln.get("heard")),
             "same_rate": same_rate, "same_selling_rate": same_sell, "no_selling_rate": bool(ln.get("no_selling_rate")) and sell is None and not same_sell,
         }
+        learn += _to_learn("item", item, c["heard"])
         line_issues: list[dict[str, Any]] = []
         if item["state"] == "missing":
             line_issues.append(_issue(i, "item", "Which item?" if not item["name"] else f"No item matches '{item['name']}'."))
@@ -285,12 +318,16 @@ async def build_card(ctx: ToolContext, draft: dict[str, Any]) -> tuple[dict[str,
             last, hint, as_unit = await _last_prices(ctx, item["id"], sup["id"], unit or None, basis)
             c["last_rate"], c["hint"] = last if sup["id"] else None, hint
             if same_rate:
-                rate, rate_basis = hint["rate"], hint["basis"]
+                rate, rate_basis = (hint["rate"] if hint["rate_from"] == "bill" else None), hint["basis"]
             if same_sell:
-                sell, sell_basis = hint["sell"], hint["basis"]
+                sell, sell_basis = (hint["sell"] if hint["sell_from"] == "bill" else None), hint["basis"]
             c["rate"], c["selling_rate"] = rate, sell
-            if rate is None and (ask_rates or same_rate):
-                line_issues.append(_issue(i, "rate", f"There is no last rate for {item['name']}. What is the purchase rate?" if same_rate else f"What is the purchase rate per {as_unit}?"))
+            # Said before any price is asked for: a price "per bag" means nothing while the item is kept in kg.
+            c["unit_help"] = await _unit_help(ctx, item["id"], qty) if unit == "bag" and qty and qty > 0 else None
+            if c["unit_help"]:
+                line_issues.append(_issue(i, "qty", f"The app keeps {item['name']} in kg, not in bags."))
+            elif rate is None and (ask_rates or same_rate):
+                line_issues.append(_issue(i, "rate", f"{item['name']} was never bought here, so there is no last rate. What is the purchase rate?" if same_rate else f"What is the purchase rate per {as_unit}?"))
         if item["state"] == "ok" and not line_issues:
             payload: dict[str, Any] = {"item": item["id"], "qty": qty, "unit": unit or None, "rate_basis": rate_basis, "selling_rate": sell, "selling_rate_basis": sell_basis}
             if rate is not None:
@@ -332,6 +369,7 @@ async def build_card(ctx: ToolContext, draft: dict[str, Any]) -> tuple[dict[str,
             "supplier_id": sup["id"], "supplier_name": sup["name"], "purchase_date": d.isoformat(), "lines": rows,
             "request_id": str(draft.get("request_id") or uuid.uuid4().hex),
             "terms": {k: terms[k] for k in TERM_KEYS},
+            "learn": learn,
         }
         if draft.get("invoice_number"):
             args["invoice_number"] = str(draft["invoice_number"])[:64]
@@ -356,6 +394,7 @@ async def build_card(ctx: ToolContext, draft: dict[str, Any]) -> tuple[dict[str,
         "gst_inclusive": gst_inclusive,
         "confirm_date": bool(draft.get("confirm_date")),
         "terms": terms,
+        "heard": heard,
         "broker": broker,  # a spoken broker name that still has to be picked
         "request_id": str(draft.get("request_id") or uuid.uuid4().hex),
         "total": total,
@@ -379,7 +418,7 @@ def _selling_note(row: dict[str, Any], hint: dict[str, Any], kg: float) -> str |
     if sell > cost * A.ODD_TIMES:
         return "Far above the purchase rate"
     if last and not last / A.ODD_TIMES <= sell <= last * A.ODD_TIMES:
-        return "Very different from last time"
+        return "Very different from last time" if hint["sell_from"] == "bill" else "Very different from the saved price"
     return None
 
 
@@ -389,10 +428,13 @@ async def card_for_chat(ctx: ToolContext, args: dict[str, Any]) -> dict[str, Any
 
 
 async def save_card(ctx: ToolContext, draft: dict[str, Any], allow_duplicate: bool = False) -> dict[str, Any]:
+    from app.services import learned_words
+
     card, args = await build_card(ctx, draft)
     if not card["ready"] or args is None:
         raise HTTPException(422, {"code": "card_incomplete", "message": "The card still has things to fix.", "card": card})
     args["allow_duplicate"] = bool(allow_duplicate)
+    learn = args.pop("learn", None)
     try:
         out = await A.run_create_purchase(ctx, args)
     except ToolError as e:
@@ -401,6 +443,7 @@ async def save_card(ctx: ToolContext, draft: dict[str, Any], allow_duplicate: bo
         raise HTTPException(422, {"code": e.code, "message": str(e)}) from e
     if ctx.audit is not None:
         await ctx.audit("create_purchase", args)
+    await learned_words.from_purchase(ctx.db, A._bid(ctx), learn)
     return out
 
 

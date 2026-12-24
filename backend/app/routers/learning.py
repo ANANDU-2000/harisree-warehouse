@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import uuid
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field
@@ -13,7 +13,7 @@ from app.database import get_db
 from app.deps import get_current_user, require_membership
 from app.models import Membership, User
 from app.models.learning import LearnedWord
-from app.services import ai_limits, buying_memory, learned_words
+from app.services import ai_limits, buying_memory, item_checks, learned_words
 from app.services.staff_view import should_redact_financials
 
 router = APIRouter(prefix="/v1/businesses/{business_id}", tags=["learning"])
@@ -67,9 +67,40 @@ async def add_word(business_id: uuid.UUID, body: WordIn, m: Member, db: Db) -> d
 @router.delete("/learning/words/{word_id}", status_code=204)
 async def remove_word(business_id: uuid.UUID, word_id: uuid.UUID, m: Member, db: Db) -> Response:
     _only_boss(m)
+    if await learned_words.forget_person(db, business_id, word_id):
+        return Response(status_code=204)
     await db.execute(delete(LearnedWord).where(LearnedWord.id == word_id, LearnedWord.business_id == business_id))
     await db.commit()
     return Response(status_code=204)
+
+
+class UnitPick(BaseModel):
+    id: uuid.UUID
+    price_is: Literal["bag", "kg"] | None = None  # what the saved price is for
+
+
+class UnitFixIn(BaseModel):
+    items: list[UnitPick] = Field(min_length=1, max_length=500)
+
+
+@router.get("/learning/units")
+async def wrong_units(business_id: uuid.UUID, m: Member, db: Db) -> dict[str, Any]:
+    """Items with a bag size in the name that are kept in kg."""
+    _only_boss(m)
+    return {"items": await item_checks.wrong_units(db, business_id, True)}
+
+
+@router.post("/learning/units/fix")
+async def fix_units(business_id: uuid.UUID, body: UnitFixIn, m: Member, user: Annotated[User, Depends(get_current_user)], db: Db) -> dict[str, Any]:
+    from app.services.staff_audit import log_staff_activity_best_effort
+
+    _only_boss(m)
+    done = await item_checks.make_bags(db, business_id, {x.id: x.price_is for x in body.items}, one=len(body.items) == 1)
+    if done:
+        what = done[0]["name"] if len(done) == 1 else f"{len(done)} items"
+        await log_staff_activity_best_effort(db, business_id=business_id, user=user, action_type="STOCK_UPDATE", item_name=f"Changed from kg to bags: {what}"[:255], details={"items": done})
+        await db.commit()
+    return {"fixed": done, "left": len(body.items) - len(done)}
 
 
 class LimitsIn(BaseModel):

@@ -1,6 +1,7 @@
 """Words that mean an item: common Malayalam names, plus what people type before opening an item."""
 from __future__ import annotations
 
+import logging
 import re
 import uuid
 from typing import Any
@@ -8,10 +9,14 @@ from typing import Any
 from sqlalchemy import select
 
 from app.models import CatalogItem
-from app.models.learning import LearnedWord
+from app.models.contacts import Broker, Supplier
+from app.models.learning import BusinessSetting, LearnedWord
 from app.services.agent_purchase_card import MALAYALAM_ITEMS
 
+logger = logging.getLogger(__name__)
 ENOUGH = 2
+PEOPLE = "people_words"  # kept as one shop setting: {supplier: {word: {id: times}}, broker: {...}}
+MAX_PEOPLE_WORDS = 300
 # Malayalam names typed in English letters.
 SPOKEN: dict[str, tuple[str, ...]] = {
     "ari": ("rice",), "panchasara": ("sugar",), "pancasara": ("sugar",), "chakkara": ("jaggery", "sugar"), "sharkara": ("jaggery",), "sarkkara": ("jaggery",), "godhambu": ("wheat", "atta"), "gothambu": ("wheat", "atta"),
@@ -58,6 +63,74 @@ async def learn(db: Any, business_id: uuid.UUID, word: str, item_id: uuid.UUID) 
     return row.times
 
 
+async def _people(db: Any, business_id: uuid.UUID, lock: bool = False) -> BusinessSetting | None:
+    return await db.get(BusinessSetting, (business_id, PEOPLE), with_for_update=lock or None, populate_existing=lock)
+
+
+async def meant(db: Any, business_id: uuid.UUID, what: str, said: str) -> list[uuid.UUID]:
+    """What people taught the app this word means. Counts after two times."""
+    if what == "item":
+        return await items_for(db, business_id, said)
+    row = await _people(db, business_id)
+    known = ((row.value if row else {}).get(what) or {}).get(clean(said)) or {}
+    return [uuid.UUID(i) for i, n in known.items() if n >= ENOUGH]
+
+
+async def learn_person(db: Any, business_id: uuid.UUID, what: str, word: str, ident: uuid.UUID) -> None:
+    w = clean(word)
+    if what not in ("supplier", "broker") or len(w) < 3 or w.isdigit():
+        return
+    row = await _people(db, business_id, lock=True)
+    value = {k: {a: dict(b) for a, b in v.items()} for k, v in (row.value if row else {}).items()}
+    words = value.setdefault(what, {})
+    if w not in words and len(words) >= MAX_PEOPLE_WORDS:
+        return
+    ids = words.setdefault(w, {})
+    ids[str(ident)] = int(ids.get(str(ident), 0)) + 1
+    if row:
+        row.value = value
+    else:
+        db.add(BusinessSetting(business_id=business_id, key=PEOPLE, value=value))
+    await db.commit()
+
+
+async def from_purchase(db: Any, business_id: uuid.UUID, pairs: list[dict[str, str]] | None) -> None:
+    """The words that were not understood on a form, with what was picked for them. The bill is saved already: a fault here is only logged."""
+    for p in pairs or []:
+        try:
+            if p["what"] == "item":
+                await learn(db, business_id, p["word"], uuid.UUID(p["id"]))
+            else:
+                await learn_person(db, business_id, p["what"], p["word"], uuid.UUID(p["id"]))
+        except Exception:  # noqa: BLE001
+            await db.rollback()
+            logger.warning("a word could not be learned", exc_info=True)
+
+
+def _pid(what: str, word: str, ident: str) -> uuid.UUID:
+    return uuid.uuid5(uuid.NAMESPACE_OID, f"{what}|{word}|{ident}")
+
+
+async def forget_person(db: Any, business_id: uuid.UUID, word_id: uuid.UUID) -> bool:
+    row = await _people(db, business_id, lock=True)
+    value = {k: {a: {i: n for i, n in b.items() if _pid(k, a, i) != word_id} for a, b in v.items()} for k, v in (row.value if row else {}).items()}
+    if row is None or value == row.value:
+        return False
+    row.value = {k: {a: b for a, b in v.items() if b} for k, v in value.items()}
+    await db.commit()
+    return True
+
+
+async def _people_words(db: Any, business_id: uuid.UUID) -> list[dict[str, Any]]:
+    row, out = await _people(db, business_id), []
+    for what, model in (("supplier", Supplier), ("broker", Broker)):
+        words = (row.value if row else {}).get(what) or {}
+        ids = {uuid.UUID(i) for b in words.values() for i in b}
+        names = {str(i): n for i, n in (await db.execute(select(model.id, model.name).where(model.business_id == business_id, model.id.in_(ids)))).all()} if ids else {}
+        out += [{"id": str(_pid(what, w, i)), "word": w, "item": names[i], "on": n >= ENOUGH} for w, b in words.items() for i, n in b.items() if i in names]
+    return out
+
+
 async def all_words(db: Any, business_id: uuid.UUID) -> list[dict[str, Any]]:
     q = select(LearnedWord.id, LearnedWord.word, LearnedWord.times, CatalogItem.name).join(CatalogItem, CatalogItem.id == LearnedWord.item_id).where(LearnedWord.business_id == business_id, CatalogItem.deleted_at.is_(None)).order_by(LearnedWord.updated_at.desc()).limit(200)
-    return [{"id": str(i), "word": w, "item": n, "on": t >= ENOUGH} for i, w, t, n in (await db.execute(q)).all()]
+    return await _people_words(db, business_id) + [{"id": str(i), "word": w, "item": n, "on": t >= ENOUGH} for i, w, t, n in (await db.execute(q)).all()]

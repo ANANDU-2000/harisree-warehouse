@@ -121,3 +121,36 @@ test('a new item of a known kind is offered its usual supplier', async ({ page }
   await hint.getByRole('button', { name: 'Use supplier' }).click()
   await expect(hint).toHaveCount(0)
 })
+
+test('bags kept in kg: the owner sees the new price and fixes them; staff do not see the list', async ({ page }) => {
+  const own = await seed()
+  const b = `/v1/businesses/${own.businessId}`
+  const t = Math.random().toString(36).slice(2, 6).toUpperCase()
+  const one = await createSupplierAndItem(own, `KGCO ${t}`, `PLAIN ${t} 50KG`)
+  const { category_id } = await call<{ category_id: string }>(`${b}/catalog-items/${one.itemId}`, { token: own.owner.access })
+  for (const [name, price] of [[`SUGAR ${t} 50 KG`, 1857.5], [`BELLAM ${t} 30 KG`, 52.67], [`DAL ${t} 30 KG`, 90]] as const) {
+    const i = await call<{ id: string }>(`${b}/catalog-items`, { method: 'POST', token: own.owner.access, body: JSON.stringify({ category_id, name, default_unit: 'kg', default_supplier_ids: [one.supplierId] }) })
+    await call(`${b}/catalog-items/${i.id}`, { method: 'PATCH', token: own.owner.access, body: JSON.stringify({ default_unit: 'kg', default_landing_cost: price, ...(name.startsWith('DAL') ? { reorder_level: 10 } : {}) }) })
+  }
+  await page.addInitScript((r) => localStorage.setItem('hx.refresh', r), own.owner.refresh)
+  await page.goto('/settings/learning')
+  const card = page.getByTestId('unit-check')
+  const title = card.getByRole('heading')
+  await expect(title).toHaveText(/Bags kept in kg: \d+/)
+  const before = Number((await title.textContent())!.match(/\d+/)![0]) // a new shop starts with some of its own
+  await card.getByRole('button', { name: `Show all ${before}` }).click()
+  const sugar = card.getByTestId('wrong-unit').filter({ hasText: `SUGAR ${t}` })
+  await expect(sugar).toContainText('₹1,857.50 a bag')
+  await sugar.getByRole('button', { name: /was for a bag/ }).click()
+  await expect(sugar).toContainText('₹92,875 a bag')
+  await sugar.getByRole('button', { name: /was for a kg/ }).click()
+  await expect(card.getByTestId('wrong-unit').filter({ hasText: `BELLAM ${t}` })).toContainText('₹1,580.10 a bag')
+  await card.getByTestId('fix-all-units').click()
+  await page.getByRole('dialog').getByRole('button', { name: `Fix ${before - 1} items` }).click()
+  await expect(card).toContainText('Bags kept in kg: 1')
+  await card.getByRole('button', { name: /Fix DAL/ }).click()
+  await expect(page.getByRole('dialog')).toContainText('The reorder level becomes 10 bags')
+  await page.getByRole('dialog').getByRole('button', { name: 'Keep in bags' }).click()
+  await expect(card).toHaveCount(0)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
+})

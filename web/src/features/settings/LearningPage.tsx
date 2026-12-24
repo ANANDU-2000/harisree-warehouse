@@ -5,6 +5,7 @@ import { api, bizPath } from '@/api/client'
 import { friendlyApiError } from '@/lib/friendlyApiError'
 import { useSession } from '@/auth/session'
 import { BackBtn } from '@/features/contacts/BackBtn'
+import { UnitCheck } from './UnitCheck'
 import { Card, ErrorState, PageHeader, SkeletonList, confirm, toast } from '@/ui'
 
 interface Learned {
@@ -32,6 +33,7 @@ export default function LearningPage() {
       <PageHeader title="What the app learned" back={<BackBtn to="/settings" />} />
       {q.isError ? <ErrorState message={friendlyApiError(q.error)} onRetry={() => void q.refetch()} /> : !d ? <SkeletonList rows={5} /> : (
         <>
+          {d.can_edit && <UnitCheck bid={bid} />}
           <Card className="grid gap-3 p-4" data-testid="learning-score">
             <p className="text-lg leading-6 font-bold text-text">{d.known ? `Knows ${d.known} ${d.known === 1 ? 'item' : 'items'} well` : 'Still learning'}</p>
             <p className="text-[15px] leading-6 text-body">{d.learning} {d.learning === 1 ? 'item needs' : 'items need'} more bills. After {d.need} bills of an item the app starts to guess. Until then it shows only the facts.</p>
@@ -56,7 +58,7 @@ export default function LearningPage() {
           )}
           <Card className="grid gap-2 p-4" data-testid="learning-words">
             <h2 className="text-[17px] font-bold">Your words</h2>
-            <p className="text-[15px] leading-6 text-body">Search a word the app does not know, then open the right item. After two times the word works for everyone.</p>
+            <p className="text-[15px] leading-6 text-body">When the app does not know a word, pick the right item, supplier or broker on the form or in Search. After two times the word works for everyone, also by voice.</p>
             {d.words.length > 0 && (
               <ul className="divide-y divide-border">{d.words.map((w) => (
                 <li key={w.id} data-testid="learned-word" className="flex min-h-14 items-center gap-3 py-1.5">

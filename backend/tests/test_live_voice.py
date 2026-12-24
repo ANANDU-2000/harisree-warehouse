@@ -89,7 +89,7 @@ def test_yes_saves_exactly_one_bill_and_undo_takes_it_back():
     h, bid = _owner_and_business()
     sup, item, _ = _names(h, bid)
     out = _filled(h, bid, sup, item, rate=2100.5)
-    assert "₹2,100.5 per bag" in out["tell"]["read_back"]["en"] and "₹10,502.5" in out["tell"]["read_back"]["en"]
+    assert "₹2,100.50 per bag" in out["tell"]["read_back"]["en"] and "₹10,502.5" in out["tell"]["read_back"]["en"]
     scr = _screen(out["card"])
     r = _post(h, bid, "live/yes", code=out["code"], heard="yes, save", draft=scr)
     assert r.status_code == 200, r.text
@@ -193,6 +193,7 @@ def test_the_daily_limit_counts_by_the_server_clock(monkeypatch):
     def back(minutes, ms):
         _db(lambda db: db.execute(update(AiUsageLog).where(AiUsageLog.id == sid).values(created_at=datetime.now(timezone.utc) - timedelta(minutes=minutes), latency_ms=ms)))
 
+    monkeypatch.setattr(L, "day_start_utc", lambda _d: datetime.now(timezone.utc) - timedelta(hours=12))  # so the test is right just after midnight too
     back(120, 5 * 60_000)  # the phone slept: only one step is added, not two hours
     assert _post(h, bid, "live-beat", session_id=str(sid)).json()["seconds_left"] == 1800 - 360
     back(0, 30 * 60_000)
@@ -312,7 +313,7 @@ def test_the_same_as_last_time_for_both_and_a_later_correction():
     sup, item, _ = _names(h, bid)
     none = _post(h, bid, "live/purchase", draft={}, said={"supplier": sup, "lines": [{"item": item, "qty": 1, "unit": "bag", "same_rate": True, "same_selling_rate": True}]}).json()
     if none["card"]["lines"][0]["hint"]["rate"] is None:
-        assert "There is no last rate" in none["tell"]["missing"][0]
+        assert "was never bought here, so there is no last rate" in none["tell"]["missing"][0]
     first = _filled(h, bid, sup, item, rate=2050, selling_rate=2180)
     _post(h, bid, "live/yes", code=first["code"], heard="yes", draft=_screen(first["card"]))
     out = _post(h, bid, "live/purchase", draft={}, said={"supplier": sup, "lines": [{"item": item, "qty": 3, "unit": "bag", "same_rate": True, "same_selling_rate": True}]}).json()
@@ -338,7 +339,7 @@ def test_a_selling_rate_that_looks_wrong_needs_a_tap_or_an_answer():
         asked = _filled(h, bid, sup, item, rate=2050, selling_rate=each)  # only makes sense per kg: ask, do not guess
         assert "code" not in asked and "selling rate is per bag or per kg" in asked["tell"]["ask"]["en"]
         said = _say(h, bid, asked["card"], line=1, selling_rate_basis="per_kg")
-        assert said["code"] and f"selling rate ₹{each:g} per kg" in said["tell"]["read_back"]["en"]
+        assert said["code"] and f"selling rate ₹{each:.2f} per kg" in said["tell"]["read_back"]["en"]
         _post(h, bid, "live/yes", code=said["code"], heard="yes", draft=_screen(said["card"]))
         assert abs(float(_line(h, bid)["selling_rate"]) - each * kg) < 0.01  # kept per bag, like the purchase form
     for bad in (0, -5, "abc"):

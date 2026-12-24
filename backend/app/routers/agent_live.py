@@ -22,8 +22,8 @@ from app.routers.agent_tools import REGISTRY, ScreenIn, _ctx, _enforce_cap, _htt
 from app.services import agent_actions as A
 from app.services import agent_records as RECORDS
 from app.services import live_voice as L
-from app.services.agent_reports import amount, num
-from app.services import ai_limits, ai_meter, ai_setup, buying_memory
+from app.services.agent_reports import amount, num, rate
+from app.services import ai_limits, ai_meter, ai_setup, buying_memory, learned_words
 from app.services.business_time import business_today, business_tz
 from app.services.staff_view import should_redact_financials
 from app.services.tool_registry import ToolContext, ToolError, _Pending
@@ -207,9 +207,9 @@ async def live_token(business_id: uuid.UUID, body: StartIn, m: Member, user: Me,
     ctx = _ctx(business_id, m, db, user)
     money = not should_redact_financials(m.role) and bool(m.role == "owner" or ctx.permissions.get("reports_access"))
     buy, count = _may("create_purchase", ctx), _may("record_physical_count", ctx)
-    items, suppliers = await L._names(db, business_id, with_suppliers=buy)
+    names = await L._names(db, business_id, with_suppliers=buy)
     system = L.instructions(
-        name=(user.name or "").split(" ")[0], role=m.role, items=items, suppliers=suppliers, money=money, screen=body.screen.for_ai() if body.screen else None, malayalam=body.lang == "ml",
+        name=(user.name or "").split(" ")[0], role=m.role, items=names.items, suppliers=names.suppliers, brokers=names.brokers, money=money, screen=body.screen.for_ai() if body.screen else None, malayalam=body.lang == "ml",
     )
     token = await L.one_time_key(key, L.setup(cfg.live_voice_model, cfg.live_voice_name, system, L.tools_for(buy, count, money, _may("create_item", ctx), [a for a in RECORDS.ACTIONS if _may(a, ctx)]), body.resume if going_on else None), left)
     if token is None:
@@ -244,22 +244,26 @@ async def _hold(ctx: ToolContext, tool: str, args: dict[str, Any]) -> str:
 def _odd_price(card: dict[str, Any]) -> str | None:
     """What looks wrong about a price, or None."""
     for ln in card["lines"]:
-        last, rate = ln.get("last_rate") or {}, ln.get("rate")
+        last, rate, hint = ln.get("last_rate") or {}, ln.get("rate"), ln.get("hint") or {}
         if not rate:
             continue
         kg = float(ln.get("kg_per_bag") or 0)
         now_kg = rate if ln["unit"] == "kg" or ln.get("rate_basis_key") == "per_kg" else (rate / kg if ln["unit"] == "bag" and kg else None)
         was = last.get("per_kg") if now_kg and last.get("per_kg") else (last.get("rate") if last.get("unit") == ln["unit"] and ln.get("rate_basis_key") != "per_kg" else None)
-        now = now_kg if now_kg and last.get("per_kg") else rate
+        now, what = now_kg if now_kg and last.get("per_kg") else rate, "last time"
+        if not was and hint.get("rate"):  # no bill of this supplier: another supplier's last price, or the price saved on the item
+            was, now, what = hint["rate"], rate, "last time" if hint.get("rate_from") == "bill" else "the saved price"
+            if hint["basis"] != ln.get("rate_basis_key") and ln["unit"] == "bag":
+                was = was * kg if hint["basis"] == "per_kg" else (was / kg if kg else None)
         if was and (now > was * ODD_PRICE or now < was / ODD_PRICE):
-            return f"The purchase rate for {ln['item']['name']} is very different from last time."
+            return f"The purchase rate for {ln['item']['name']} is very different from {what}."
         if ln.get("selling_note"):
             return f"The selling rate for {ln['item']['name']} is {ln['selling_note'][0].lower()}{ln['selling_note'][1:]}."
     return None
 
 
 def _rs(v: Any) -> str:
-    return f"₹{num(v)}"  # with paise when there are any: a rate is never rounded
+    return f"₹{rate(v)}"  # with paise when there are any: a rate is never rounded
 
 
 _ASK = {
@@ -280,14 +284,20 @@ def _no_sell(card: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def _last_time(ln: dict[str, Any]) -> dict[str, str] | None:
-    """The last prices, only while one of them is still being asked."""
+    """The known prices, only while one of them is still being asked. A price from a bill and a price saved on the item are named apart."""
     h = ln.get("hint") or {}
-    want = [k for k, open_ in (("rate", ln["rate"] is None), ("sell", ln in _no_sell({"lines": [ln]}))) if open_ and h.get(k)]
-    if not want:
-        return None
-    per = _per(ln, h["basis"]) if ln["unit"] else ""
+    open_ = [k for k, o in (("rate", ln["rate"] is None), ("sell", ln in _no_sell({"lines": [ln]}))) if o and h.get(k)]
+    per = _per(ln, h["basis"]) if ln["unit"] and open_ else ""
     word = {"rate": "purchase rate", "sell": "selling rate"}
-    return {"en": "Last time: " + ", ".join(f"{word[k]} {_rs(h[k])} {per}".strip() for k in want) + ".", "ml": "കഴിഞ്ഞ തവണ " + ", ".join(f"{word[k]} {per} {num(h[k])} രൂപ" for k in want) + "."}
+    en, ml = [], []
+    for source, e, m in (("bill", "Last time", "കഴിഞ്ഞ തവണ"), ("saved", "Saved on the item, not from a bill", "ഐറ്റത്തിൽ എഴുതിവെച്ചത്")):
+        if want := [k for k in open_ if h.get(f"{k}_from") == source]:
+            en.append(f"{e}: " + ", ".join(f"{word[k]} {_rs(h[k])} {per}".strip() for k in want) + ".")
+            ml.append(f"{m} " + ", ".join(f"{word[k]} {per} {num(h[k])} രൂപ" for k in want) + ".")
+    if ln["rate"] is None and h.get("saved_doubt"):
+        en.append("The saved price of this item is not clear, so do not say any price.")
+        ml.append("ഈ ഐറ്റത്തിന്റെ സേവ് ചെയ്ത വില വ്യക്തമല്ല.")
+    return {"en": " ".join(en), "ml": " ".join(ml)} if en else None
 
 
 def _tell(card: dict[str, Any]) -> dict[str, Any]:
@@ -301,12 +311,17 @@ def _tell(card: dict[str, Any]) -> dict[str, Any]:
     sell = _no_sell(card)
     if card["issues"] or sell:
         fields = list(dict.fromkeys([i["field"] for i in card["issues"]] + (["selling_rate"] if sell else [])))
+        if help_ := next((ln["unit_help"] for ln in card["lines"] if ln.get("unit_help")), None):
+            out["kept_in_kg"] = {"en": f"The app keeps this item in kg. Shall I write {num(help_['kg'])} kg?" + (f" Or tap Make it a {num(help_['kg_per_bag'])} kg bag on the screen." if help_["can_fix"] else ""),
+                                 "ml": f"ഈ ഐറ്റം app-ൽ kg-ലാണ്. {num(help_['kg'])} kg എന്ന് എഴുതട്ടെ?"}
         out["missing"] = ([i["message"] for i in card["issues"]] + [f"What is the selling rate of {ln['item']['name']}?" for ln in sell if ln["item"]["name"]])[:8]
         out["ask"] = {"en": "Please tell me " + ", ".join(_ASK.get(f, (f, f))[0] for f in fields) + ".", "ml": ", ".join(_ASK.get(f, (f, f))[1] for f in fields) + " എന്ന് പറയാമോ?"}
         choose = {}
         for key, r in [("supplier", card["supplier"]), ("broker", card.get("broker") or {}), *((f"item {i + 1}", ln["item"]) for i, ln in enumerate(card["lines"]))]:
             if r.get("state") == "choose":
                 choose[key] = [c["name"] for c in r["candidates"][:4]]
+                if r.get("how_many"):
+                    out["how_many"] = f"{r['how_many']} names match {r['name']}. Ask which brand or size, and name two."
         if choose:
             out["choose_from"] = choose
     return out
@@ -328,7 +343,7 @@ def _read_back(card: dict[str, Any]) -> dict[str, str]:
 
 
 def _same(a: dict[str, Any], b: dict[str, Any]) -> bool:
-    drop = ("held_at", "request_id", "allow_duplicate")
+    drop = ("held_at", "request_id", "allow_duplicate", "learn")
     return {k: v for k, v in a.items() if k not in drop} == {k: v for k, v in b.items() if k not in drop}
 
 
@@ -366,7 +381,7 @@ async def live_count(business_id: uuid.UUID, body: CountIn, m: Member, user: Me,
     ctx = _ctx(business_id, m, db, user)
     if not _may("record_physical_count", ctx):
         raise HTTPException(403, "forbidden")
-    found = await _resolve(ctx, await _item_rows(ctx), None, body.item, True)
+    found = await _resolve(ctx, await _item_rows(ctx), None, body.item, True, "item")
     if found["state"] != "ok":
         names = [c["name"] for c in found["candidates"][:4]]
         return {"count": None, "tell": {"choose_from": {"item": names}} if names else {"error": f"No item is called {body.item}."}}
@@ -471,8 +486,8 @@ async def photo(business_id: uuid.UUID, body: PhotoIn, m: Member, user: Me, db: 
     key = (await resolve_provider_keys(cfg, db, business_id)).get("gemini") if cfg.enable_ai and cfg.enable_vision else None
     if not key:
         raise HTTPException(422, {"code": "photo_off", "message": "Photo reading is not set up. Ask the owner to add the Google AI key."})
-    items, people = await L._names(db, business_id, True)
-    data, used = await N.read(pages, [cfg.photo_model, cfg.gemini_model], key, N.prompt(business_today(), items, people))
+    names = await L._names(db, business_id, True)
+    data, used = await N.read(pages, [cfg.photo_model, cfg.gemini_model], key, N.prompt(business_today(), names.items, names.suppliers))
     if data is None:
         raise HTTPException(422, {"code": "photo_failed", "message": "The photo could not be read now. Try again in a minute."})
     await ai_meter.note(business_id, user.id, N.FEATURE, [(used["model"], used["tokens_in"], used["tokens_out"])])
@@ -576,12 +591,14 @@ async def _save_items(ctx: ToolContext, args: dict[str, Any]) -> dict[str, Any]:
 async def _save(ctx: ToolContext, tool: str, args: dict[str, Any]) -> dict[str, Any]:
     if tool == "create_item":
         return await _save_items(ctx, args)
+    learn = args.pop("learn", None)
     try:
         out = await REGISTRY.execute_pending(_Pending(tool=tool, args=args, business_id=ctx.business_id, user_id=ctx.user_id, expires_at=float("inf")), ctx)
     except ToolError as e:
         code = 409 if e.code == "duplicate_purchase" else 422
         raise HTTPException(code, {"code": e.code, "message": str(e) if str(e) != e.code else "The save did not go through.", "needs_tap": True}) from e
     res: dict[str, Any] = {"saved": True, "tool": tool}
+    await learned_words.from_purchase(ctx.db, uuid.UUID(ctx.business_id), learn)
     if tool == "create_purchase":
         res |= {"purchase_id": out["id"], "bill": out["human_id"], "total": out.get("total_amount"), "undo_code": await _hold(ctx, UNDO_TOOL, {"purchase_id": out["id"]})}
         res["say"] = {"en": f"Saved, bill {out['human_id']}. Stock is added when the goods are received.", "ml": f"Save ചെയ്തു, bill {out['human_id']}. സാധനം കിട്ടുമ്പോൾ stock കൂടും."}

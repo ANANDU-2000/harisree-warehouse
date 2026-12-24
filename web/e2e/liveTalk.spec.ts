@@ -453,3 +453,32 @@ test('a new supplier by voice is saved by a yes; a payment waits for the button'
   await v.tool('close_form')
   await expect(form).toHaveCount(0)
 })
+
+test('a name that could be two is asked once with big buttons; an item kept in kg says so and offers the same in kg', async ({ page }) => {
+  const b = `/v1/businesses/${s.businessId}`
+  const tag = Math.random().toString(36).slice(2, 6).toUpperCase()
+  const one = await createSupplierAndItem(s, `PICKCO ${tag}`, `ZEBRA${tag} GOLD 50KG`)
+  const made = await call<{ category_id: string }>(`${b}/catalog-items/${one.itemId}`, { token: s.owner.access })
+  const add = async (name: string, price: number) => {
+    const i = await call<{ id: string }>(`${b}/catalog-items`, { method: 'POST', token: s.owner.access, body: JSON.stringify({ category_id: made.category_id, name, default_unit: 'kg', default_supplier_ids: [one.supplierId] }) })
+    await call(`${b}/catalog-items/${i.id}`, { method: 'PATCH', token: s.owner.access, body: JSON.stringify({ default_unit: 'kg', default_landing_cost: price }) })
+  }
+  await add(`ZEBRA${tag} SILVER 50 KG`, 1857.5)
+  const v = await prepare(page)
+  await page.goto('/home')
+  await talk(page)
+  v.hear('zebra')
+  const asked = await v.tool('purchase_form', { supplier: `PICKCO ${tag}`, lines: [{ item: `zebra${tag}`, qty: 100, unit: 'bag' }] })
+  expect(JSON.stringify(asked.choose_from)).toContain('SILVER')
+  const pick = panel(page).getByRole('group', { name: 'Pick the item' }).getByRole('button')
+  await expect(pick).toHaveCount(2)
+  expect((await pick.first().boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  await pick.filter({ hasText: 'SILVER' }).click()
+  const help = page.getByTestId('card-kept-in-kg-0')
+  await expect(help).toBeVisible()
+  await expect(panel(page)).not.toContainText('92,875') // a bag price is never multiplied by the bag size
+  await expect(panel(page)).not.toContainText('Same as last')
+  await help.getByRole('button', { name: 'Write 5,000 kg' }).click()
+  await expect(help).toHaveCount(0)
+  await expect(panel(page)).toContainText('5,000 kg')
+})
