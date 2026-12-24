@@ -307,7 +307,7 @@ Payment modes: cash, upi, card, bank, credit. Staff = default staff role and abo
 | Create supplier | Name, place | Phone, GST no, address | Name unused; phone 10–15 digits; valid GST no (form requires place, follow the form) | Manager+ | Build |
 | Create broker | Name | Phone, place, commission, payment days | Commission type percent or flat; not negative | Manager+ | Build |
 | Damage report | Purchase number, item, damaged qty, reason | Photo, unit, notes | > 0; reasons: torn bag, wet damage, wrong item, short weight, other | Staff+ | Build |
-| Approve MCP proposals (Claude/GPT/Gemini) | — | — | Backend ready, no screen | Owner/admin | Build screen |
+| Save what an outside AI prepared | — | — | Checked again at Save; one request makes one record | Owner | Built: `/waiting` |
 
 ### Backend gaps to close before building the "Build" actions
 Each changes backend behaviour, so each needs the user's approval first (CLAUDE.md: no contract/schema change without it).
@@ -363,6 +363,14 @@ The assistant is a push-to-talk voice chat. The screen must always show which of
 - **Alerts** (`stock_count_alerts.py`, `scheduled_notification_jobs.py`): serious ones at once, the rest in the evening summary; money to the owner only; staff get none. Say "sold or missing", sales are not entered here.
 - **Answers fit one phone screen:** a line of figures, tabs, one chart or list, "See all". Older answers fold to one line.
 - **Forms:** short number boxes share a row (bags, kg/bag, buy, sell); a box is as wide as its value needs. Unit colours: `--color-unit-bag/box/tin/kg`, always with the word.
+
+### Outside AI: Claude, ChatGPT (2026-12-24)
+- **It can never save.** A change waits 24 h in `/waiting` (`routers/agent_waiting.py`, `features/connect/`) and only the owner's Save makes it real. Never add an action to `/mcp` that saves.
+- **Sign-in** (`routers/oauth.py`, `services/connected_ai.py`, migration 079): OAuth with PKCE, owner only, off at first. Only the return addresses of Claude and ChatGPT in `_BACK` are taken; a changed one must be added there. Keys are stored hashed, open only `/mcp`, last 1 hour, renew for 30 days, and stop at once on Disconnect, switch off, password change, block or role change.
+- **Connection** (`routers/mcp.py`): standard 2026-07-28 and the older ones that start with `initialize`. Answers are facts with links; a phone number only for a person asked for by name; GST numbers never. Sales actions are left out. 120 questions an hour.
+- **Server:** `Caddyfile` passes `/mcp`, `/oauth/*`, `/.well-known/oauth-*`; `watchdog.ps1` restarts the web service within 2 minutes of a changed `Caddyfile`. A new server path must also go in the `sw.ts` denylist and `vite.config.ts`.
+- **History of assistant saves** uses the code `VERIFICATION`: the live database refuses unknown codes, SQLite does not. Test on Postgres too: `TEST_DATABASE_URL` with an empty migrated database.
+- ChatGPT needs a Business plan and the website; the Gemini app does not offer this in India yet.
 
 ### Learning, search and guide (2026-12-24)
 - **Learning** (`services/buying_memory.py`, no AI, no cost): simple rules replay each item's bills in order, each bill guessed only from earlier ones; the rule that was right most often leads. Below 5 bills only facts. Left out: drafts, cancelled, deleted, prices over 5x or under 1/5 of usual. Prices compared per kg. It suggests, a person decides.

@@ -1,15 +1,18 @@
-/** Waiting for you: what an outside AI tool prepared opens as the filled form, and only a tap on Save makes it real. */
+/** Waiting for you: what an outside Claude prepared opens as the filled form, and only a tap on Save makes it real. */
 import type { Page } from '@playwright/test'
 import { expect, test } from './fixtures'
-import { call, createSupplierAndItem, seed, type Seeded } from './seed'
+import { connect, callTool } from './connect'
+import { API, call, createSupplierAndItem, seed, type Seeded } from './seed'
 
 let s: Seeded
 test.beforeAll(async () => { s = await seed() })
 
+let key = ''
+test.beforeAll(async () => { key = await connect(s) })
 /** What Claude would send. */
 async function ask(tool: string, args: Record<string, unknown>) {
-  const r = await call<{ result: { isError: boolean; content: { text: string }[] } }>('/mcp', { method: 'POST', token: s.owner.access, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: tool, arguments: args } }) })
-  expect(r.result.isError, r.result.content[0]!.text).toBe(false)
+  const r = await callTool(API, key, tool, args)
+  expect(r.bad, r.text).toBe(false)
 }
 const count = async () => (await call<unknown[]>(`/v1/businesses/${s.businessId}/trade-purchases`, { token: s.owner.access })).length
 const fits = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
@@ -45,10 +48,10 @@ test('a purchase, a new supplier and a count wait; Save, change and Reject', asy
   await ask('create_broker', { name: `Broker ${tag}` })
   await page.goto('/notifications')
   await expect(page.getByTestId('waiting-banner')).toContainText('2')
-  await expect(page.getByText('AI tool prepared a new supplier')).toBeVisible()
+  await expect(page.getByText('Claude prepared a new supplier')).toBeVisible()
   await page.goto('/waiting')
   await expect(page.getByTestId('waiting-row')).toHaveCount(2)
-  await expect(page.getByTestId('waiting-saved')).toContainText('through AI tool')
+  await expect(page.getByTestId('waiting-saved')).toContainText('through Claude')
   await fits(page)
   await shot('list')
   await page.getByTestId('waiting-row').filter({ hasText: 'Broker' }).click()

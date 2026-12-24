@@ -18,8 +18,11 @@ export function isRestorableProtectedPath(loc: string): boolean {
 export function saveIntendedProtectedRoute(location: string) {
   const loc = location.trim()
   if (!isRestorableProtectedPath(loc.split('?')[0]!)) return
-  localStorage.setItem(KEY, loc.length > 512 ? loc.slice(0, 512) : loc)
+  if (loc.length <= 6000) localStorage.setItem(KEY, loc) // a cut address would open a broken page
 }
+
+/** An answered page (Allow for an AI tool) must not come back at the next sign-in. */
+export const forgetIntendedRoute = () => localStorage.removeItem(KEY)
 
 /**
  * Read without clearing: render may run twice (StrictMode), and every signed-in protected
@@ -35,6 +38,7 @@ export function peekIntendedProtectedRoute(): string | null {
 }
 
 const STAFF_KEEP_EXACT = [
+  '/connect/allow',
   '/purchase/new', '/reports', '/settings', '/notifications', '/catalog/quick-add',
   '/catalog/quick-add-from-scan', '/catalog/missing-codes', '/catalog/taxonomy',
 ]

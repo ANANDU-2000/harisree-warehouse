@@ -147,6 +147,21 @@ export const TOPICS: Topic[] = [
     ],
   },
   {
+    key: 'waiting', title: { en: 'Waiting for you', ml: 'നിങ്ങളെ കാത്തിരിക്കുന്നവ' }, match: /^\/waiting$/, go: { owner: '/waiting' }, steps: [
+      { en: 'What Claude or ChatGPT prepared comes here. Nothing is saved yet.', ml: 'ക്ലോഡ്, അല്ലെങ്കിൽ ചാറ്റ് ജി പി ടി, തയ്യാറാക്കിയ കാര്യങ്ങൾ ഇവിടെ വരും. ഒന്നും സേവ് ആയിട്ടില്ല.' },
+      { at: '[data-testid=waiting-row]', en: 'Tap one to open the filled form. Check it, change what is wrong, then tap Save or Reject.', ml: 'ഒന്നിൽ തൊട്ടാൽ പൂരിപ്പിച്ച ഫോം തുറക്കും. നോക്കി, തെറ്റുണ്ടെങ്കിൽ തിരുത്തി, സേവ് അമർത്തുക. വേണ്ടെങ്കിൽ റിജക്റ്റ് അമർത്തുക.' },
+      { en: 'It waits for one day. After that it goes away by itself.', ml: 'ഒരു ദിവസം വരെ കാത്തിരിക്കും. അതു കഴിഞ്ഞാൽ തനിയെ പോകും.' },
+    ],
+  },
+  {
+    key: 'connected-ai', title: { en: 'Connected AI', ml: 'പുറത്തെ എ ഐ' }, match: /^\/settings\/connected-ai$/, go: { owner: '/settings/connected-ai' }, steps: [
+      { at: '[data-testid=connected-switch]', en: 'Turn this on to use Harisree from Claude or ChatGPT. Turn it off and everything outside stops at once.', ml: 'ക്ലോഡിൽ നിന്നോ ചാറ്റ് ജി പി ടിയിൽ നിന്നോ ഹരിശ്രീ ഉപയോഗിക്കാൻ ഇത് ഓൺ ചെയ്യുക. ഓഫ് ചെയ്താൽ എല്ലാം ഉടനെ നിൽക്കും.' },
+      { at: '[data-testid=connected-address]', en: 'Copy this address and paste it in Claude or ChatGPT. The steps are just below.', ml: 'ഈ അഡ്രസ് കോപ്പി ചെയ്ത് ക്ലോഡിലോ ചാറ്റ് ജി പി ടിയിലോ പേസ്റ്റ് ചെയ്യുക. എങ്ങനെ എന്ന് താഴെയുണ്ട്.' },
+      { at: '[data-testid=steps-claude]', en: 'Tap Show steps and follow the pictures. Harisree asks you once. Press Allow.', ml: 'ഷോ സ്റ്റെപ്സ് തൊട്ട് ചിത്രങ്ങൾ നോക്കി ചെയ്യുക. ഹരിശ്രീ ഒരു തവണ ചോദിക്കും. അലോ അമർത്തുക.' },
+      { en: 'It can answer and prepare, but only you can save. Never press Allow if you did not start it.', ml: 'അതിന് ഉത്തരം പറയാനും തയ്യാറാക്കാനും പറ്റും. സേവ് ചെയ്യാൻ നിങ്ങൾക്ക് മാത്രമേ പറ്റൂ. നിങ്ങൾ തുടങ്ങിയതല്ലെങ്കിൽ അലോ അമർത്തരുത്.' },
+    ],
+  },
+  {
     key: 'alerts', title: { en: 'Alerts', ml: 'അറിയിപ്പുകൾ' }, match: /^\/notifications$/, go: { owner: '/notifications', staff: '/notifications' }, steps: [
       { at: '[data-testid=notification-row]', en: 'New alerts are on top. Each one says who, what, how much and when. Tap one to open it.', ml: 'പുതിയ അറിയിപ്പുകൾ മുകളിൽ കാണാം. ആര്, എന്ത്, എത്ര, എപ്പോൾ, എന്ന് ഓരോന്നിലും ഉണ്ടാകും. തൊട്ടാൽ തുറക്കും.' },
       { en: 'Serious ones come at once. The rest come together in one summary in the evening.', ml: 'ഗൗരവമുള്ളവ ഉടനെ വരും. ബാക്കിയെല്ലാം വൈകുന്നേരം ഒരുമിച്ച് വരും.' },
@@ -171,7 +186,7 @@ export const TOPICS: Topic[] = [
 
 export const topicFor = (path: string) => TOPICS.find((t) => t.match?.test(path))
 export const topicOf = (key: string) => TOPICS.find((t) => t.key === key)
-const ORDER = ['home', 'staff-home', 'stock', 'purchases', 'purchase-new', 'deliveries', 'scan', 'search', 'contacts', 'reports', 'ai-report', 'alerts', 'settings', 'learning', 'ai-usage', 'photo', 'assistant']
+const ORDER = ['home', 'staff-home', 'stock', 'purchases', 'purchase-new', 'deliveries', 'scan', 'search', 'contacts', 'reports', 'ai-report', 'alerts', 'settings', 'learning', 'ai-usage', 'connected-ai', 'waiting', 'photo', 'assistant']
 /** The whole app, page after page, for this person's menu. */
 export const tour = (staff: boolean) => ORDER.map((k) => topicOf(k)!).filter((t) => (staff ? t.go?.staff : t.go?.owner))
 

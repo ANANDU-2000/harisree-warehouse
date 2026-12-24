@@ -16,7 +16,9 @@ os.environ["APP_ENV"] = "test"
 os.environ["REDIS_URL"] = ""
 # Tests bootstrap users via POST /v1/auth/register (disabled in production by default).
 os.environ["ALLOW_PUBLIC_REGISTRATION"] = "1"
-os.environ["DATABASE_URL"] = "sqlite+aiosqlite:///file:hexa_pytest?mode=memory&cache=shared&uri=true"
+# TEST_DATABASE_URL: the same tests on a throwaway Postgres that ran every migration (never a real shop's database).
+_PG = os.environ.get("TEST_DATABASE_URL", "")
+os.environ["DATABASE_URL"] = _PG or "sqlite+aiosqlite:///file:hexa_pytest?mode=memory&cache=shared&uri=true"
 # `database.py` prefers DATABASE_POOLER_URL over DATABASE_URL when set — force single test DB.
 os.environ["DATABASE_POOLER_URL"] = ""
 # Disable dev shortcut so async engine uses DATABASE_URL (same file as bootstrap sync seed).
@@ -26,6 +28,14 @@ os.environ["API_READ_BUDGET_SECONDS"] = "0"
 # Isolate tests from developer .env LLM keys (avoids flaky / suspended API calls).
 for _k in ("GOOGLE_AI_API_KEY", "GROQ_API_KEY", "OPENAI_API_KEY"):
     os.environ[_k] = ""
+
+
+if _PG:  # each test client call has its own event loop, so connections cannot be kept between them
+    import sqlalchemy.ext.asyncio as _sa
+    from sqlalchemy.pool import NullPool
+
+    _make = _sa.create_async_engine
+    _sa.create_async_engine = lambda url, **kw: _make(url, poolclass=NullPool, **{k: v for k, v in kw.items() if not k.startswith("pool") and k != "max_overflow"})
 
 
 def _create_all_tables() -> None:
@@ -41,7 +51,8 @@ def _create_all_tables() -> None:
     asyncio.run(_go())
 
 
-_create_all_tables()
+if not _PG:
+    _create_all_tables()
 
 
 import pytest  # noqa: E402

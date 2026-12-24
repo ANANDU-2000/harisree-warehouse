@@ -118,6 +118,8 @@ export const ROUTES: RouteSpec[] = [
   { path: '/settings/backup', source: F + 'settings/presentation/backup_page.dart', phase: 3, shell: 'owner' },
   { path: '/assistant', source: F + 'assistant/assistant_page.dart', phase: 4, shell: 'owner' },
   { path: '/settings/credentials', source: F + 'settings/presentation/owner_credentials_page.dart', phase: 4, shell: 'owner' },
+  { path: '/connect/allow', source: 'new', phase: 4, shell: 'none' },
+  { path: '/settings/connected-ai', source: 'new', phase: 4, shell: 'owner' },
   { path: '/waiting', source: 'new', phase: 4, shell: 'owner' },
   { path: '/notifications', source: F + 'notifications/presentation/notifications_page.dart', phase: 1, shell: 'owner' },
   { path: '/operations/checklist', source: F + 'operations/presentation/staff_checklist_page.dart', phase: 1, shell: 'owner' },

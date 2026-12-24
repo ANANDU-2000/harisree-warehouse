@@ -4,7 +4,8 @@ import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
 import { fileURLToPath, URL } from 'node:url'
 
-const api = process.env.API_PROXY_TARGET ?? 'http://127.0.0.1:8010'
+const target = process.env.API_PROXY_TARGET ?? 'http://127.0.0.1:8010'
+const api = { target, changeOrigin: false } // the server sees the address people use, as behind Caddy
 
 export default defineConfig({
   // A second dev server (live preview beside tests) needs its own cache folder.
@@ -35,7 +36,7 @@ export default defineConfig({
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   server: {
     port: 5173,
-    proxy: { '/v1': api, '/health': api, '/public': api },
+    proxy: { '/v1': api, '/health': api, '/public': api, '/mcp': api, '/oauth': api, '/.well-known': api },
   },
   test: {
     environment: 'jsdom',

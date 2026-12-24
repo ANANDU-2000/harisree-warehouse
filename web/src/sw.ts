@@ -24,7 +24,7 @@ precacheAndRoute(manifest)
 // SPA navigation fallback; API and health stay network-only.
 // In `npm run dev` nothing is precached, so there is no shell to fall back to.
 if (manifest.some((e) => e.url === 'index.html' || e.url === '/index.html')) {
-  registerRoute(new NavigationRoute(createHandlerBoundToURL('/index.html'), { denylist: [/^\/v1\//, /^\/health/, /^\/public\//] }))
+  registerRoute(new NavigationRoute(createHandlerBoundToURL('/index.html'), { denylist: [/^\/v1\//, /^\/health/, /^\/public\//, /^\/mcp/, /^\/oauth\//, /^\/\.well-known\//] }))
 }
 
 sw.addEventListener('push', ((e: PushEv) => {

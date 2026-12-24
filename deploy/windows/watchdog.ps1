@@ -6,6 +6,13 @@ foreach ($s in 'postgresql-x64-16','HarisreeBackend','HarisreeWeb','HarisreeRunn
   $svc = Get-Service $s -ErrorAction SilentlyContinue
   if ($svc -and $svc.Status -ne 'Running') { Log "$s was $($svc.Status) - starting"; Start-Service $s -ErrorAction SilentlyContinue }
 }
+# An update changed the web settings: restart the web service, only after the new settings are checked.
+$conf = Join-Path $PSScriptRoot 'Caddyfile'
+$web = Get-Process caddy -ErrorAction SilentlyContinue | Select-Object -First 1
+if ($web -and $web.Path -and (Get-Item $conf).LastWriteTime -gt $web.StartTime) {
+  & cmd /c "`"$($web.Path)`" validate --config `"$conf`" --adapter caddyfile >nul 2>&1"
+  if ($LASTEXITCODE -eq 0) { Log 'web settings changed - restarting web'; & nssm restart HarisreeWeb | Out-Null; Start-Sleep 3 } else { Log 'new web settings are not valid - keeping the old ones' }
+}
 $ok = $false
 try { $ok = (Invoke-RestMethod http://127.0.0.1:8080/health/ready -TimeoutSec 15).schema_ok -eq $true } catch {}
 if (-not $ok) {

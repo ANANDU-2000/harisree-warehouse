@@ -1,4 +1,4 @@
-"""Changes an outside AI tool prepared: they wait, only the person's tap saves them, and never twice."""
+"""Changes an outside Claude prepared: they wait, only the person's tap saves them, and never twice."""
 import asyncio
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -10,16 +10,21 @@ from app.database import async_session_factory
 from app.main import app
 from app.models import AgentPendingAction
 from app.routers import agent_waiting as W
+from tests.connect_help import ai
 from tests.test_agent_records import S as Base
 from tests.test_mcp import rpc
 from tests.test_stock_in_hand import client
 
 
 class S(Base):
-    def ask(self, tool, args, who=None):
+    def __init__(self):
+        super().__init__()
+        self.ai = ai(self.h, self.bid)
+
+    def ask(self, tool, args):
         import json
 
-        r = rpc(who or self.h, "tools/call", {"name": tool, "arguments": args}).json()["result"]
+        r = rpc(self.ai, "tools/call", {"name": tool, "arguments": args}).json()["result"]
         return r["isError"], json.loads(r["content"][0]["text"])
 
     def rows(self, who=None):
@@ -27,7 +32,7 @@ class S(Base):
 
     def held(self, tool, args):
         bad, out = self.ask(tool, args)
-        assert not bad and out["status"] == "needs_user_approval", out
+        assert not bad and out["status"] == "waiting_for_user", out
         return self.rows()[0]
 
     def open(self, row, who=None):
@@ -63,7 +68,7 @@ def draft_of(card):
 def test_a_purchase_waits_opens_filled_and_saves_once(s):
     bills = len(s.req("GET", "/trade-purchases"))
     row = s.held("create_purchase", buy(s))
-    assert (row["kind"], row["title"], row["source"]) == ("purchase", "Purchase", "AI tool") and "Rice Bag" in row["about"].title()
+    assert (row["kind"], row["title"], row["source"]) == ("purchase", "Purchase", "Claude") and "Rice Bag" in row["about"].title()
     assert len(s.req("GET", "/trade-purchases")) == bills
     card = s.open(row).json()["card"]
     assert card["ready"] and card["lines"][0]["qty"] == 4 and card["lines"][0]["rate"] == 100
@@ -76,7 +81,7 @@ def test_a_purchase_waits_opens_filled_and_saves_once(s):
     pid = first.json()["to"].rsplit("/", 1)[-1]
     assert float(s.bill(pid)["lines"][0]["qty"]) == 6
     done = client.get(f"{s.base}/agent/pending/saved", headers=s.h).json()[0]
-    assert done["source"] == "AI tool" and "Purchase" in done["about"] and "through AI tool" in done["about"]
+    assert done["source"] == "Claude" and "Purchase" in done["about"] and "through Claude" in done["about"]
 
 
 def test_two_phones_at_the_same_moment_make_one_record(s):
@@ -177,7 +182,7 @@ def test_only_the_person_it_waits_for_sees_it(s):
 def test_the_phone_is_told_and_the_alert_is_done_after_reject(s):
     row = s.held("create_supplier", {"name": "Alert House", "place": "Kochi"})
     a = next(x for x in s.req("GET", "/notifications") if x["action_route"] == f"/waiting?open={row['id']}")
-    assert a["title"] == "AI tool prepared a new supplier" and "Alert House" in a["body"] and not a["read_at"]
+    assert a["title"] == "Claude prepared a new supplier" and "Alert House" in a["body"] and not a["read_at"]
     client.delete(f"{s.base}/agent/pending/{row['id']}", headers=s.h)
     assert next(x for x in s.req("GET", "/notifications") if x["id"] == a["id"])["read_at"]
 
@@ -187,7 +192,7 @@ def test_words_in_a_note_never_save_anything(s):
     row = s.held("create_supplier", {"name": "Trick House", "place": "Kochi", "address": trick})
     assert len(s.rows()) == 1 and all(x["name"] != "Trick House" for x in s.req("GET", "/suppliers"))
     assert next(f for f in s.open(row).json()["card"]["fields"] if f["key"] == "address")["value"] == trick
-    names = {t["name"] for t in rpc(s.h, "tools/list").json()["result"]["tools"]}
+    names = {t["name"] for t in rpc(s.ai, "tools/list").json()["result"]["tools"]}
     assert not any(w in n for n in names for w in ("approve", "confirm", "save", "pending", "waiting"))
 
 
@@ -198,4 +203,4 @@ def test_waiting_rows_keep_the_name_of_the_ai_tool(s):
         async with async_session_factory() as db:
             return (await db.execute(select(AgentPendingAction.source).where(AgentPendingAction.source.is_not(None)))).scalars().all()
 
-    assert "AI tool" in asyncio.run(get())
+    assert "Claude" in asyncio.run(get())

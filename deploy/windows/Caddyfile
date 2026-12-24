@@ -5,7 +5,7 @@
 }
 :8080 {
 	encode zstd gzip
-	@api path /v1/* /health* /public/*
+	@api path /v1/* /health* /public/* /mcp /oauth/* /.well-known/oauth-*
 	handle @api {
 		reverse_proxy 127.0.0.1:8010
 	}
@@ -15,6 +15,8 @@
 		@sw path /sw.js /registerSW.js /index.html
 		header @sw Cache-Control "no-cache"
 		try_files {path} /index.html
+		# the Allow page for AI tools must never be shown inside another site
+		header X-Frame-Options "DENY"
 		file_server
 	}
 }

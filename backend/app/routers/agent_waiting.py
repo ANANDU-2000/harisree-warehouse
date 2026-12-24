@@ -97,7 +97,7 @@ async def hold(ctx: ToolContext, tool: str, args: dict[str, Any], source: str) -
     _, keep, about = await _fill(ctx, tool, args, first=True)
     db, bid, uid = ctx.db, uuid.UUID(ctx.business_id), uuid.UUID(ctx.user_id)
     now = datetime.now(timezone.utc)
-    await db.execute(delete(AgentPendingAction).where(AgentPendingAction.business_id == bid, AgentPendingAction.expires_at < now))
+    await db.execute(delete(AgentPendingAction).where(AgentPendingAction.business_id == bid, AgentPendingAction.expires_at < now).execution_options(synchronize_session=False))
     mine = (await db.execute(select(AgentPendingAction).where(AgentPendingAction.business_id == bid, AgentPendingAction.user_id == uid, AgentPendingAction.source.is_not(None)))).scalars().all()
 
     def same(a: dict[str, Any]) -> dict[str, Any]:

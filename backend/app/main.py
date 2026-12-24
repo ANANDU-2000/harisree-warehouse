@@ -39,6 +39,7 @@ from app.routers import (
     agent_tools,
     agent_waiting,
     mcp,
+    oauth,
     push,
     sales,
     auth,
@@ -634,6 +635,8 @@ async def app_requested_with_guard(request: Request, call_next):
             or path.startswith("/v1/auth/")
             or path.startswith("/v1/client-errors")
             or path.startswith("/public/")
+            # AI tools: no cookies here, the key is in the message itself, and /mcp checks the web page on its own
+            or path in ("/mcp", "/oauth/register", "/oauth/token")
         )
         origin = request.headers.get("origin", "").strip()
         referer = request.headers.get("referer", "").strip()
@@ -892,6 +895,8 @@ app.include_router(agent_waiting.router)
 app.include_router(agent_chats.router)
 app.include_router(learning.router)
 app.include_router(mcp.router)
+app.include_router(oauth.router)
+app.include_router(oauth.owner_router)
 app.include_router(catalog.router)
 app.include_router(contacts.router)
 app.include_router(media.router)  # /media/ocr only; needs no S3
