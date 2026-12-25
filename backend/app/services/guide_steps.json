@@ -108,6 +108,10 @@
    {
     "en": "Past purchases of this item are lower on this page.",
     "ml": "ഈ ഐറ്റം മുമ്പ് വാങ്ങിയതെല്ലാം താഴെ കാണാം."
+   },
+   {
+    "en": "Finished, damaged, or a wrong label? Tap Tell the owner. The owner sees who, which item and the count.",
+    "ml": "തീർന്നോ, കേടായോ, ലേബൽ തെറ്റാണോ? ഓണറോട് പറയാൻ ഇവിടെ തൊടുക. ആരാണ്, ഏത് ഐറ്റം, എത്ര, എന്ന് ഓണർ കാണും."
    }
   ]
  },
@@ -484,8 +488,34 @@
     "ml": "ഷോ സ്റ്റെപ്സ് തൊട്ട് ചിത്രങ്ങൾ നോക്കി ചെയ്യുക. ഹരിശ്രീ ഒരു തവണ ചോദിക്കും. അലോ അമർത്തുക."
    },
    {
+    "en": "Any AI works without connecting. Copy the request, give it with the bill photo, and paste the answer here. A filled form opens.",
+    "ml": "കണക്ട് ചെയ്യാതെയും ഏത് എ ഐയും ഉപയോഗിക്കാം. റിക്വസ്റ്റ് കോപ്പി ചെയ്ത് ബില്ലിന്റെ ഫോട്ടോയോടൊപ്പം കൊടുക്കുക. ഉത്തരം ഇവിടെ പേസ്റ്റ് ചെയ്യുക. പൂരിപ്പിച്ച ഫോം തുറക്കും."
+   },
+   {
     "en": "It can answer and prepare, but only you can save. Never press Allow if you did not start it.",
     "ml": "അതിന് ഉത്തരം പറയാനും തയ്യാറാക്കാനും പറ്റും. സേവ് ചെയ്യാൻ നിങ്ങൾക്ക് മാത്രമേ പറ്റൂ. നിങ്ങൾ തുടങ്ങിയതല്ലെങ്കിൽ അലോ അമർത്തരുത്."
+   }
+  ]
+ },
+ {
+  "key": "connections",
+  "title": {
+   "en": "Connections",
+   "ml": "കണക്ഷൻസ്"
+  },
+  "match": "^/settings/credentials$",
+  "steps": [
+   {
+    "en": "Paste the four WhatsApp values from Meta here, one time. They are kept locked, and only the last four letters are shown.",
+    "ml": "മെറ്റയിൽ നിന്ന് കിട്ടുന്ന നാല് വാട്സാപ്പ് വിവരങ്ങൾ ഇവിടെ ഒരിക്കൽ പേസ്റ്റ് ചെയ്യുക. അവ പൂട്ടി സൂക്ഷിക്കും. അവസാന നാല് അക്ഷരം മാത്രമേ കാണൂ."
+   },
+   {
+    "en": "Tap Test. It says if it works, or what is wrong.",
+    "ml": "ടെസ്റ്റ് തൊടുക. ശരിയാണോ, എന്താണ് പ്രശ്നം, എന്ന് അവിടെ കാണാം."
+   },
+   {
+    "en": "Without these keys WhatsApp still works with one tap on a bill.",
+    "ml": "ഈ കീ ഇല്ലെങ്കിലും ബില്ലിൽ ഒന്ന് തൊട്ടാൽ വാട്സാപ്പിൽ അയക്കാം."
    }
   ]
  },
@@ -508,6 +538,10 @@
    {
     "en": "To get alerts when the app is closed, turn on phone alerts in Settings, Notifications.",
     "ml": "ആപ്പ് തുറക്കാതെയും അറിയിപ്പ് കിട്ടാൻ സെറ്റിങ്സിൽ നോട്ടിഫിക്കേഷൻസ് എടുത്ത് ഫോൺ അലർട്ട് ഓൺ ചെയ്യുക."
+   },
+   {
+    "en": "Choose which ones ring in Settings, Notifications. From 9 at night to 7 in the morning the phone stays quiet.",
+    "ml": "ഏതൊക്കെ വേണം എന്ന് സെറ്റിങ്സിൽ നോട്ടിഫിക്കേഷൻസിൽ തിരഞ്ഞെടുക്കാം. രാത്രി ഒമ്പത് മുതൽ രാവിലെ ഏഴ് വരെ ഫോൺ ശബ്ദിക്കില്ല."
    }
   ]
  },

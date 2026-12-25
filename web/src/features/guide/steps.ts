@@ -46,6 +46,7 @@ export const TOPICS: Topic[] = [
       { at: '[data-testid=card-numbers]', en: 'Physical is the shelf. System is the bills.', ml: 'ഫിസിക്കൽ എന്നത് ഷെൽഫിലുള്ളത്. സിസ്റ്റം എന്നത് ബില്ലിലുള്ളത്.' },
       { at: '[data-testid=card-count]', en: 'Type what you counted, then save. You can undo right after.', ml: 'എണ്ണിയത് ടൈപ്പ് ചെയ്ത് സേവ് ചെയ്യുക. തെറ്റിയാൽ ഉടൻ അൺഡു ചെയ്യാം.' },
       { at: '[data-testid=item-purchase-card]', en: 'Past purchases of this item are lower on this page.', ml: 'ഈ ഐറ്റം മുമ്പ് വാങ്ങിയതെല്ലാം താഴെ കാണാം.' },
+      { at: '[data-testid=tell-owner-open]', en: 'Finished, damaged, or a wrong label? Tap Tell the owner. The owner sees who, which item and the count.', ml: 'തീർന്നോ, കേടായോ, ലേബൽ തെറ്റാണോ? ഓണറോട് പറയാൻ ഇവിടെ തൊടുക. ആരാണ്, ഏത് ഐറ്റം, എത്ര, എന്ന് ഓണർ കാണും.' },
     ],
   },
   {
@@ -162,7 +163,15 @@ export const TOPICS: Topic[] = [
       { at: '[data-testid=connected-switch]', en: 'Turn this on to use Harisree from Claude or ChatGPT. Turn it off and everything outside stops at once.', ml: 'ക്ലോഡിൽ നിന്നോ ചാറ്റ് ജി പി ടിയിൽ നിന്നോ ഹരിശ്രീ ഉപയോഗിക്കാൻ ഇത് ഓൺ ചെയ്യുക. ഓഫ് ചെയ്താൽ എല്ലാം ഉടനെ നിൽക്കും.' },
       { at: '[data-testid=connected-address]', en: 'Copy this address and paste it in Claude or ChatGPT. The steps are just below.', ml: 'ഈ അഡ്രസ് കോപ്പി ചെയ്ത് ക്ലോഡിലോ ചാറ്റ് ജി പി ടിയിലോ പേസ്റ്റ് ചെയ്യുക. എങ്ങനെ എന്ന് താഴെയുണ്ട്.' },
       { at: '[data-testid=steps-claude]', en: 'Tap Show steps and follow the pictures. Harisree asks you once. Press Allow.', ml: 'ഷോ സ്റ്റെപ്സ് തൊട്ട് ചിത്രങ്ങൾ നോക്കി ചെയ്യുക. ഹരിശ്രീ ഒരു തവണ ചോദിക്കും. അലോ അമർത്തുക.' },
+      { at: '[data-testid=any-ai]', en: 'Any AI works without connecting. Copy the request, give it with the bill photo, and paste the answer here. A filled form opens.', ml: 'കണക്ട് ചെയ്യാതെയും ഏത് എ ഐയും ഉപയോഗിക്കാം. റിക്വസ്റ്റ് കോപ്പി ചെയ്ത് ബില്ലിന്റെ ഫോട്ടോയോടൊപ്പം കൊടുക്കുക. ഉത്തരം ഇവിടെ പേസ്റ്റ് ചെയ്യുക. പൂരിപ്പിച്ച ഫോം തുറക്കും.' },
       { en: 'It can answer and prepare, but only you can save. Never press Allow if you did not start it.', ml: 'അതിന് ഉത്തരം പറയാനും തയ്യാറാക്കാനും പറ്റും. സേവ് ചെയ്യാൻ നിങ്ങൾക്ക് മാത്രമേ പറ്റൂ. നിങ്ങൾ തുടങ്ങിയതല്ലെങ്കിൽ അലോ അമർത്തരുത്.' },
+    ],
+  },
+  {
+    key: 'connections', title: { en: 'Connections', ml: 'കണക്ഷൻസ്' }, match: /^\/settings\/credentials$/, go: { owner: '/settings/credentials' }, steps: [
+      { at: '[data-testid=whatsapp-keys]', en: 'Paste the four WhatsApp values from Meta here, one time. They are kept locked, and only the last four letters are shown.', ml: 'മെറ്റയിൽ നിന്ന് കിട്ടുന്ന നാല് വാട്സാപ്പ് വിവരങ്ങൾ ഇവിടെ ഒരിക്കൽ പേസ്റ്റ് ചെയ്യുക. അവ പൂട്ടി സൂക്ഷിക്കും. അവസാന നാല് അക്ഷരം മാത്രമേ കാണൂ.' },
+      { at: '[data-testid=whatsapp-test]', en: 'Tap Test. It says if it works, or what is wrong.', ml: 'ടെസ്റ്റ് തൊടുക. ശരിയാണോ, എന്താണ് പ്രശ്നം, എന്ന് അവിടെ കാണാം.' },
+      { en: 'Without these keys WhatsApp still works with one tap on a bill.', ml: 'ഈ കീ ഇല്ലെങ്കിലും ബില്ലിൽ ഒന്ന് തൊട്ടാൽ വാട്സാപ്പിൽ അയക്കാം.' },
     ],
   },
   {
@@ -170,6 +179,7 @@ export const TOPICS: Topic[] = [
       { at: '[data-testid=notification-row]', en: 'New alerts are on top. Each one says who, what, how much and when. Tap one to open it.', ml: 'പുതിയ അറിയിപ്പുകൾ മുകളിൽ കാണാം. ആര്, എന്ത്, എത്ര, എപ്പോൾ, എന്ന് ഓരോന്നിലും ഉണ്ടാകും. തൊട്ടാൽ തുറക്കും.' },
       { en: 'Serious ones come at once. The rest come together in one summary in the evening.', ml: 'ഗൗരവമുള്ളവ ഉടനെ വരും. ബാക്കിയെല്ലാം വൈകുന്നേരം ഒരുമിച്ച് വരും.' },
       { en: 'To get alerts when the app is closed, turn on phone alerts in Settings, Notifications.', ml: 'ആപ്പ് തുറക്കാതെയും അറിയിപ്പ് കിട്ടാൻ സെറ്റിങ്സിൽ നോട്ടിഫിക്കേഷൻസ് എടുത്ത് ഫോൺ അലർട്ട് ഓൺ ചെയ്യുക.' },
+      { en: 'Choose which ones ring in Settings, Notifications. From 9 at night to 7 in the morning the phone stays quiet.', ml: 'ഏതൊക്കെ വേണം എന്ന് സെറ്റിങ്സിൽ നോട്ടിഫിക്കേഷൻസിൽ തിരഞ്ഞെടുക്കാം. രാത്രി ഒമ്പത് മുതൽ രാവിലെ ഏഴ് വരെ ഫോൺ ശബ്ദിക്കില്ല.' },
     ],
   },
   {
@@ -192,7 +202,7 @@ export const TOPICS: Topic[] = [
 
 export const topicFor = (path: string) => TOPICS.find((t) => t.match?.test(path))
 export const topicOf = (key: string) => TOPICS.find((t) => t.key === key)
-const ORDER = ['home', 'staff-home', 'stock', 'purchases', 'purchase-new', 'deliveries', 'scan', 'search', 'contacts', 'reports', 'ai-report', 'alerts', 'settings', 'learning', 'ai-usage', 'connected-ai', 'waiting', 'photo', 'assistant']
+const ORDER = ['home', 'staff-home', 'stock', 'purchases', 'purchase-new', 'deliveries', 'scan', 'search', 'contacts', 'reports', 'ai-report', 'alerts', 'settings', 'learning', 'ai-usage', 'connected-ai', 'waiting', 'connections', 'photo', 'assistant']
 /** The whole app, page after page, for this person's menu. */
 export const tour = (staff: boolean) => ORDER.map((k) => topicOf(k)!).filter((t) => (staff ? t.go?.staff : t.go?.owner))
 

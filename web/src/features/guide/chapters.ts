@@ -52,6 +52,18 @@ const OWN: Record<string, Topic> = {
     ['A Harisree window opens. Stay in that window, sign in there if it asks, and press Allow.', 'ഹരിശ്രീയുടെ ഒരു വിൻഡോ തുറക്കും. ആ വിൻഡോയിൽത്തന്നെ നിൽക്കുക. ചോദിച്ചാൽ അവിടെത്തന്നെ സൈൻ ഇൻ ചെയ്ത് Allow അമർത്തുക.'],
     ['“Missing OAuth callback data” means the sign-in ended in another window. Close it and press Connect again on chatgpt.com.', '“Missing OAuth callback data” എന്ന് കണ്ടാൽ സൈൻ ഇൻ വേറെ വിൻഡോയിലാണ് തീർന്നത്. അത് അടച്ച് chatgpt.com-ൽ വീണ്ടും Connect അമർത്തുക.'],
   ]),
+  whatsapp: T('whatsapp', 'Send a bill on WhatsApp', 'ബില്ല് വാട്സാപ്പിൽ അയക്കാൻ', [
+    ['Open the bill. Press “To the supplier” for the PDF with prices, or “To staff, no prices”. Then choose the person in WhatsApp.', 'ബില്ല് തുറക്കുക. വിലയുള്ള PDF അയക്കാൻ “To the supplier”, വിലയില്ലാത്തത് അയക്കാൻ “To staff, no prices” അമർത്തുക. പിന്നെ വാട്സാപ്പിൽ ആളെ തിരഞ്ഞെടുക്കുക.'],
+    ['With the Meta keys in Settings, Connections, new orders go to your chosen staff by themselves, one minute after you save.', 'സെറ്റിങ്സിൽ Connections എന്നതിൽ മെറ്റയുടെ കീ ചേർത്താൽ, സേവ് ചെയ്ത് ഒരു മിനിറ്റ് കഴിഞ്ഞ് പുതിയ ഓർഡർ സ്റ്റാഫിന് തനിയെ പോകും.'],
+    ['The bill shows for each person: waiting, sent, delivered, or why it failed. “Send again” is next to it.', 'ഓരോ ആൾക്കും പോയോ, കിട്ടിയോ, അല്ലെങ്കിൽ എന്തുകൊണ്ട് പോയില്ല, എന്ന് ബില്ലിൽ കാണാം. “Send again” അടുത്തുതന്നെയുണ്ട്.'],
+  ]),
+  anyai: T('anyai', 'A bill photo with ChatGPT, Claude or Gemini', 'ചാറ്റ് ജി പി ടി, ക്ലോഡ്, ജെമിനി എന്നിവയിലെ ബില്ല് ഫോട്ടോ', [
+    ['ChatGPT uses Harisree only when you call it: type @, choose Harisree, attach the photo and write “Prepare this bill”. Do this in every message.', 'ചാറ്റ് ജി പി ടി തനിയെ ഹരിശ്രീ ഉപയോഗിക്കില്ല. @ ടൈപ്പ് ചെയ്ത് Harisree തിരഞ്ഞെടുത്ത്, ഫോട്ടോ ചേർത്ത്, “Prepare this bill” എന്ന് എഴുതുക. ഓരോ മെസേജിലും ഇത് വേണം.'],
+    ['If @ does not show Harisree, your plan does not have it. Use the next way, it works with every AI.', '@ അടിച്ചിട്ട് Harisree കാണുന്നില്ലെങ്കിൽ നിങ്ങളുടെ പ്ലാനിൽ അത് ഇല്ല. അടുത്ത വഴി ഏത് എ ഐയിലും നടക്കും.'],
+    ['In Settings, Connected AI press “Copy request”. Paste it in any AI together with the photo. Copy its answer, come back and press “Paste text”.', 'സെറ്റിങ്സിൽ Connected AI തുറന്ന് “Copy request” അമർത്തുക. ഫോട്ടോയോടൊപ്പം ഏത് എ ഐയിലും പേസ്റ്റ് ചെയ്യുക. ഉത്തരം കോപ്പി ചെയ്ത് തിരികെ വന്ന് “Paste text” അമർത്തുക.'],
+    ['On Android, share a photo or text from any app and choose Harisree.', 'ആൻഡ്രോയ്ഡിൽ ഏത് ആപ്പിൽ നിന്നും ഫോട്ടോയോ എഴുത്തോ ഷെയർ ചെയ്ത് Harisree തിരഞ്ഞെടുക്കാം.'],
+    ['Nothing is saved until you check the form and tap Save.', 'ഫോം നോക്കി സേവ് അമർത്തുന്നതുവരെ ഒന്നും സേവ് ആവില്ല.'],
+  ]),
   fix: T('fix', 'Something not working?', 'എന്തെങ്കിലും പ്രശ്നമുണ്ടോ?', [
     ['Numbers look old: open Settings, Troubleshooting, and press Refresh all stats.', 'കണക്ക് പഴയതാണെന്ന് തോന്നിയാൽ സെറ്റിങ്സിൽ ട്രബിൾഷൂട്ടിങ് എടുത്ത് റിഫ്രഷ് അമർത്തുക.'],
     ['No internet: a stock count is kept on the phone and sent when the internet is back.', 'ഇന്റർനെറ്റ് ഇല്ലെങ്കിൽ എണ്ണിയത് ഫോണിൽ സൂക്ഷിക്കും. ഇന്റർനെറ്റ് വരുമ്പോൾ തനിയെ അയക്കും.'],
@@ -64,16 +76,16 @@ const OWN: Record<string, Topic> = {
 
 const PLAN: [string, string, string, string[]][] = [
   ['start', 'Start', 'തുടക്കം', ['begin', 'roles', 'home', 'staff-home']],
-  ['buy', 'Buy', 'വാങ്ങുക', ['contacts', 'purchases', 'purchase-new', 'item-entry', 'photo']],
+  ['buy', 'Buy', 'വാങ്ങുക', ['contacts', 'purchases', 'purchase-new', 'item-entry', 'photo', 'whatsapp']],
   ['receive', 'Receive', 'റിസീവ്', ['deliveries', 'receive']],
   ['stock', 'Stock and count', 'സ്റ്റോക്കും എണ്ണലും', ['stock', 'item', 'scan', 'search']],
   ['reports', 'Reports and alerts', 'റിപ്പോർട്ടും അറിയിപ്പും', ['reports', 'ai-report', 'alerts']],
   ['talk', 'Assistant', 'അസിസ്റ്റന്റ്', ['ask', 'assistant', 'learning']],
-  ['setup', 'Settings and AI', 'സെറ്റിങ്സും എ ഐയും', ['people', 'settings', 'key', 'ai-usage', 'connected-ai', 'chatgpt', 'waiting']],
+  ['setup', 'Settings and AI', 'സെറ്റിങ്സും എ ഐയും', ['people', 'settings', 'key', 'ai-usage', 'connected-ai', 'chatgpt', 'anyai', 'waiting', 'connections']],
   ['help', 'Help', 'സഹായം', ['fix']],
 ]
-const NOT_STAFF = new Set(['home', 'contacts', 'purchases', 'purchase-new', 'item-entry', 'reports', 'ai-report', 'people', 'settings', 'ai-usage'])
-const OWNER = new Set(['key', 'connected-ai', 'chatgpt', 'waiting'])
+const NOT_STAFF = new Set(['whatsapp', 'home', 'contacts', 'purchases', 'purchase-new', 'item-entry', 'reports', 'ai-report', 'people', 'settings', 'ai-usage'])
+const OWNER = new Set(['key', 'connected-ai', 'chatgpt', 'anyai', 'waiting', 'connections'])
 const STAFF = new Set(['staff-home', 'deliveries'])
 
 /** The guide for one role: nobody reads about a page they cannot open. */
