@@ -38,9 +38,16 @@ async function person(browser: Browser, base: string, role: Role, bad: string[])
   page.on('response', (r) => { if (r.status() >= 500 && r.status() !== 503) bad.push(`${role} ${at()}: ${r.status()} ${r.request().method()} ${new URL(r.url()).pathname.replace(/[0-9a-f-]{36}/g, '#')}`) })
   return { ctx, page }
 }
+/** Filled: nothing is loading any more and the words on the page stay the same for half a second. */
 async function settled(page: Page) {
   await expect(page.locator('main, [data-testid$="-page"], [role=dialog]').first()).toBeVisible({ timeout: 20_000 })
-  await expect(page.locator('main .animate-pulse, main [aria-busy=true]')).toHaveCount(0, { timeout: 15_000 }).catch(() => {})
+  let last = '', same = 0
+  for (const end = Date.now() + 12_000; same < 2 && Date.now() < end; await page.waitForTimeout(250)) {
+    const [text, busy] = await page.evaluate(() => [document.body.innerText, !!document.querySelector('.animate-pulse, [aria-busy=true]')] as const).catch(() => ['', true] as const)
+    same = !busy && text === last && text.length > 30 ? same + 1 : 0
+    last = text
+  }
+  if (same < 2) throw new Error('never finished loading')
 }
 async function look(page: Page, who: string, path: string, bad: string[]) {
   const wrong = page.getByText(/^404$|[Ss]omething went wrong|[Cc]ould not load|\bNaN\b|\bundefined\b|\[object Object\]|Invalid Date/)
@@ -58,7 +65,7 @@ for (const role of ['owner', 'admin', 'manager', 'staff'] as Role[]) {
       const { ctx, page } = await person(browser, baseURL!, role, bad)
       for (const path of all) {
         await page.goto(url(path))
-        await settled(page).catch(() => bad.push(`${role} ${path}: stays empty`))
+        await settled(page).catch(() => bad.push(`${role} ${path}: never finished loading`))
         await look(page, role, path, bad)
         const price = page.locator('main').getByText(/₹\s?\d/)
         if (role === 'staff' && (await price.count())) bad.push(`staff ${path}: shows "${(await price.first().innerText()).slice(0, 90)}"`)
@@ -79,13 +86,14 @@ const mine = <T,>(all: T[]) => { const k = ['phone', 'tablet', 'desktop'].indexO
 test('every field takes strange words without breaking', async ({ browser, baseURL }) => {
   test.setTimeout(400_000)
   const bad: string[] = [], { ctx, page } = await person(browser, baseURL!, 'owner', bad)
+  const filled: Record<string, number> = {}
   page.on('dialog', (d) => { if (d.type() === 'alert') bad.push(`${page.url()}: a script ran`); void d.accept().catch(() => {}) })
   for (const path of FORMS) {
     for (const words of mine(WORDS)) {
       await page.goto(url(path))
       await settled(page)
       const boxes = page.locator('input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=hidden]):not([type=date]):not([type=password]):visible, textarea:visible')
-      for (let i = 0, n = Math.min(12, await boxes.count()); i < n; i++) await boxes.nth(i).fill(await boxes.nth(i).getAttribute('type') === 'number' ? words.replace(/[^\d.-]/g, '') || '1' : words, { timeout: 1000 }).catch(() => {})
+      for (let i = 0, n = Math.min(12, await boxes.count()); i < n; i++) await boxes.nth(i).fill(await boxes.nth(i).getAttribute('type') === 'number' ? words.replace(/[^\d.-]/g, '') || '1' : words, { timeout: 1000 }).then(() => { filled[path] = (filled[path] ?? 0) + 1 }).catch(() => {})
       await page.keyboard.press('Escape')
       const save = page.getByRole('button', { name: /^(save|create|add|next|continue|receive|test)\b/i }).last()
       if (await save.count()) { await save.click({ timeout: 1000 }).catch(() => {}); await page.waitForTimeout(250) }
@@ -93,6 +101,7 @@ test('every field takes strange words without breaking', async ({ browser, baseU
     }
   }
   await ctx.close()
+  expect(FORMS.filter((f) => !filled[f]), 'forms where nothing could be typed').toEqual([])
   expect([...new Set(bad)]).toEqual([])
 })
 
@@ -125,5 +134,6 @@ test('every button of every page can be pressed', async ({ browser, baseURL }) =
   }
   await ctx.close()
   console.log(`${role}: pressed ${pressed}`)
+  expect(pressed, 'too few buttons were found').toBeGreaterThan(role === 'staff' ? 15 : 80)
   expect([...new Set(bad)]).toEqual([])
 })

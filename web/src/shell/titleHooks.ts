@@ -15,11 +15,15 @@ export function usePageH1(ref: RefObject<HTMLElement | null>, key: string): stri
   return text
 }
 
+/** Addresses that have pages below them but no page of their own. */
+const ABOVE: Record<string, string> = { supplier: '/contacts', suppliers: '/contacts', broker: '/contacts', brokers: '/contacts', barcode: '/stock', operations: '/home', 'item-analytics': '/reports' }
+
 /** Parent route for a sub-page when there is no in-app history to go back to (deep link / reload). */
 export function parentPath(loc: string, home: string): string {
-  const parts = loc.split('/').filter(Boolean)
-  if (parts.length <= 1 || parts[0] === 'staff') return home
-  return `/${parts[0]}`
+  const parts = loc.split('/').filter(Boolean), first = parts[0] ?? ''
+  if (parts.length <= 1 || first === 'staff') return home
+  const record = /^(\/(?:catalog\/item|supplier|broker)\/[^/]+)\/./.exec(loc) // a page of one item, supplier or broker: back to that record
+  return record?.[1] ?? ABOVE[first] ?? `/${first}`
 }
 
 export function hasHistory(): boolean {
