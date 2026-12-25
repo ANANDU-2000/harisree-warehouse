@@ -14,6 +14,11 @@
 		# the service worker and index must never be cached, or updates would not reach phones
 		@sw path /sw.js /registerSW.js /index.html
 		header @sw Cache-Control "no-cache"
+		# the phone and computer apps (apps.yml): always the newest file, and phones must see an app, not a zip
+		@apps path /download/*
+		header @apps Cache-Control "no-cache"
+		@apk path /download/*.apk
+		header @apk Content-Type "application/vnd.android.package-archive"
 		try_files {path} /index.html
 		# the Allow page for AI tools must never be shown inside another site
 		header X-Frame-Options "DENY"
