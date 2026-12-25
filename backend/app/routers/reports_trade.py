@@ -1167,7 +1167,7 @@ async def trade_items_breakdown(
     sort: str = Query("highestValue"),
     order: str = Query("desc"),
     limit: int = Query(500, ge=1, le=2000),
-    offset: int = Query(0, ge=0),
+    offset: int = Query(0, ge=0, le=10000000),
 ) -> list[dict[str, Any]]:
     del _m
     rows = await _fetch_trade_items_breakdown_rows(
@@ -1411,7 +1411,7 @@ async def reports_activity_feed(
     date_to: date = Query(..., alias="to"),
     tz_offset_minutes: int = Query(0, ge=-720, le=840),
     limit: int = Query(50, ge=1, le=200),
-    offset: int = Query(0, ge=0),
+    offset: int = Query(0, ge=0, le=10000000),
 ) -> dict[str, Any]:
     """Unified activity timeline: purchases + stock adjustments."""
     redact = should_redact_financials(_m.role)
@@ -1504,7 +1504,7 @@ async def reports_item_bundle(
     date_from: date = Query(..., alias="from"),
     date_to: date = Query(..., alias="to"),
     limit: int = Query(50, ge=1, le=200),
-    offset: int = Query(0, ge=0),
+    offset: int = Query(0, ge=0, le=10000000),
 ) -> dict[str, Any]:
     """Item report: catalog snapshot + period KPIs + paginated purchase lines."""
     del _m

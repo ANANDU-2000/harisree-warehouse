@@ -1704,7 +1704,7 @@ async def list_catalog_items(
     db: Annotated[AsyncSession, Depends(get_db)],
     category_id: uuid.UUID | None = Query(None, description="Filter by category"),
     type_id: uuid.UUID | None = Query(None, description="Filter by category type"),
-    page: int = Query(1, ge=1),
+    page: int = Query(1, ge=1, le=100000),
     per_page: int = Query(200, ge=1, le=500),
 ):
     gen = trade_read_cache_generation(business_id)
@@ -2784,7 +2784,7 @@ async def catalog_item_lines(
     from_date: date = Query(..., alias="from"),
     to_date: date = Query(..., alias="to"),
     limit: int = Query(20, ge=1, le=50),
-    offset: int = Query(0, ge=0),
+    offset: int = Query(0, ge=0, le=10000000),
 ):
     ir = await db.execute(
         select(CatalogItem.id).where(CatalogItem.id == item_id, CatalogItem.business_id == business_id)

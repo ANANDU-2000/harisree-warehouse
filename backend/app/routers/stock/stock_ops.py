@@ -270,7 +270,7 @@ async def list_opening_stock_setup(
     business_id: uuid.UUID,
     db: Annotated[AsyncSession, Depends(get_db)],
     _m: Annotated[Membership, Depends(require_membership)],
-    page: int = Query(1, ge=1),
+    page: int = Query(1, ge=1, le=100000),
     per_page: int = Query(50, ge=1, le=200),
     q: str = Query(""),
     status: OpeningSetupStatus = Query("all"),
@@ -452,7 +452,7 @@ async def list_reorder_entries(
 ):
     st = (status or "pending").strip().lower()
     if st not in ("pending", "ordered", "done", "all"):
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Invalid status filter")
+        raise HTTPException(400, detail="Invalid status filter")  # `status` is the filter in here
     redact = should_redact_financials(membership.role)
 
     q = (

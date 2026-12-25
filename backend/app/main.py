@@ -453,6 +453,14 @@ app = FastAPI(title="Harisree Warehouse API", lifespan=lifespan)
 
 
 @app.middleware("http")
+async def no_zero_character(request: Request, call_next):
+    """A zero character in an address is never typed by a person, and Postgres cannot search for it."""
+    if b"%00" in request.scope.get("query_string", b"") or b"%00" in (request.scope.get("raw_path") or b""):
+        return _json_with_cors(request, status_code=422, content={"detail": "That address is not possible."})
+    return await call_next(request)
+
+
+@app.middleware("http")
 async def cold_start_gate_middleware(request: Request, call_next):
     if getattr(request.app.state, "server_ready", True):
         return await call_next(request)
@@ -1034,6 +1042,16 @@ def _get_db_failsafe_body(request: Request) -> dict[str, Any] | list[Any] | None
     return None
 
 
+def _value_does_not_fit(exc: SQLAlchemyError) -> bool:
+    """Postgres refused the value itself (too big, a zero character, year 0). Codes 22xxx; asyncpg raises DataError before it even asks."""
+    e: BaseException | None = getattr(exc, "orig", None)
+    while e is not None:
+        if str(getattr(e, "sqlstate", None) or "").startswith("22") or type(e).__name__ == "DataError":
+            return True
+        e = e.__cause__
+    return False
+
+
 @app.exception_handler(SQLAlchemyError)
 async def sqlalchemy_exception_handler(request: Request, exc: SQLAlchemyError):
     hdrs = {"X-Database-Unavailable": "1"}
@@ -1050,6 +1068,10 @@ async def sqlalchemy_exception_handler(request: Request, exc: SQLAlchemyError):
         return _json_with_cors(
             request, status_code=409, content={"detail": "integrity_error"}
         )
+
+    if _value_does_not_fit(exc):
+        logger.warning("Value does not fit | %s %s", request.method, path)
+        return _json_with_cors(request, status_code=422, content={"detail": "A number, a date or a word is not possible here."})
 
     if isinstance(exc, ProgrammingError):
         logger.exception(
@@ -1138,6 +1160,12 @@ async def request_validation_exception_handler(request: Request, exc: RequestVal
         status_code=422,
         content={"detail": _sanitize_validation_errors(jsonable_encoder(exc.errors()))},
     )
+
+
+@app.exception_handler(OverflowError)
+async def too_big_exception_handler(request: Request, exc: OverflowError):
+    """A number or a date outside of what can be stored (year 1, a 20-digit page): the request is wrong, not the server."""
+    return _json_with_cors(request, status_code=422, content={"detail": "A number or a date is out of range."})
 
 
 @app.exception_handler(Exception)

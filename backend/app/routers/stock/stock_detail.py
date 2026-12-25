@@ -182,7 +182,7 @@ async def get_item_purchase_intelligence(
     default_supplier = None
     if top_supplier:
         supp_r = await db.execute(
-            select(Supplier.id, Supplier.name).where(Supplier.id == top_supplier)
+            select(Supplier.id, Supplier.name).where(Supplier.id == uuid.UUID(top_supplier))
         )
         srow = supp_r.first()
         if srow:

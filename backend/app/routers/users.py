@@ -917,7 +917,7 @@ async def list_activity(
     user_id: uuid.UUID | None = None,
     period: str = Query("today"),
     days: int | None = Query(None, ge=1, le=90),
-    page: int = Query(1, ge=1),
+    page: int = Query(1, ge=1, le=100000),
     per_page: int = Query(50, ge=1, le=200),
 ):
     uid = user_id or user.id

@@ -193,7 +193,7 @@ async def fetch_recent_adjustments(
     db: AsyncSession,
     business_id: uuid.UUID,
     *,
-    limit: int = 12,
+    limit: Annotated[int, Query(ge=1, le=200)] = 12,
     on: date | None = None,
 ) -> list[StockAdjustmentOut]:
     """Recent stock adjustments for shell bundle / activity tab."""

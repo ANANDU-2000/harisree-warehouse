@@ -72,7 +72,7 @@ async def list_notifications(
     db: Annotated[AsyncSession, Depends(get_db)],
     user: Annotated[User, Depends(get_current_user)],
     _m: Annotated[Membership, Depends(require_membership)],
-    page: int = Query(1, ge=1),
+    page: int = Query(1, ge=1, le=100000),
     per_page: int = Query(30, ge=1, le=100),
     kind: str | None = Query(default=None, max_length=64),
     category: str | None = Query(default=None, max_length=32),

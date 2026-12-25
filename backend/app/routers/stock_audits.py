@@ -7,7 +7,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status, Query
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -105,8 +105,8 @@ async def list_stock_audits(
     business_id: uuid.UUID,
     db: Annotated[AsyncSession, Depends(get_db)],
     _m: Annotated[Membership, Depends(require_membership)],
-    skip: int = 0,
-    limit: int = 100,
+    skip: int = Query(0, ge=0, le=10000000),
+    limit: int = Query(100, ge=1, le=500),
 ):
     result = await db.execute(
         select(StockAudit)
