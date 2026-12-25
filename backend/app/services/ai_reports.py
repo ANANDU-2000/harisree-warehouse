@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models import Membership, TradePurchase, TradePurchaseLine
 from app.models.contacts import Supplier
 from app.services import trade_query as tq
+from app.services.grounding import numbers_are_grounded
 
 logger = logging.getLogger(__name__)
 
@@ -198,43 +199,6 @@ def template_report(f: dict[str, Any]) -> dict[str, Any]:
     if f["pending_deliveries"]:
         actions.append("Follow up on pending deliveries with the suppliers.")
     return {"headline": headline, "summary": " ".join(parts) or "Nothing to report for this period.", "actions": actions}
-
-
-def _numbers_in(text: str) -> set[str]:
-    import re
-
-    return {m.replace(",", "") for m in re.findall(r"\d[\d,]*\.?\d*", text)}
-
-
-def _allowed_numbers(obj: Any, out: set[str] | None = None) -> set[str]:
-    out = out if out is not None else set()
-    if isinstance(obj, dict):
-        for v in obj.values():
-            _allowed_numbers(v, out)
-    elif isinstance(obj, list):
-        for v in obj:
-            _allowed_numbers(v, out)
-    elif isinstance(obj, (int, float)) and not isinstance(obj, bool):
-        out.add(f"{obj:g}")
-        out.add(str(int(round(obj))))
-        out.add(f"{obj:.2f}".rstrip("0").rstrip("."))
-    elif isinstance(obj, str):
-        out |= _numbers_in(obj)
-    return out
-
-
-def numbers_are_grounded(text: str, facts: dict[str, Any]) -> bool:
-    """Every number the model wrote must appear in the facts (rounded forms allowed)."""
-    allowed = _allowed_numbers(facts)
-    for n in _numbers_in(text):
-        try:
-            v = float(n)
-        except ValueError:
-            continue
-        if n in allowed or f"{v:g}" in allowed or str(int(round(v))) in allowed:
-            continue
-        return False
-    return True
 
 
 async def write_report(

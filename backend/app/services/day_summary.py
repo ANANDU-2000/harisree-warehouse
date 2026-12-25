@@ -86,7 +86,7 @@ async def day_facts(db: AsyncSession, business_id: uuid.UUID, a: date, b: date) 
     from app.services.agent_actions import low_stock_snapshot
 
     start, end = day_start_utc(a), day_end_utc(b)
-    if (await db.execute(select(StockMovement.id).where(StockMovement.business_id == business_id).limit(1))).first() is None:
+    if not any([(await db.execute(select(M.id).where(M.business_id == business_id).limit(1))).first() for M in (StockMovement, StockPhysicalCount)]):
         return {"any_stock": False}
     member = (await db.execute(select(Membership).where(Membership.business_id == business_id, Membership.role == "owner").limit(1))).scalar_one_or_none()
     counts = await physical_counts_summary(business_id, db, member, date_from=a, date_to=b)

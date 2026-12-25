@@ -26,6 +26,7 @@ from app.middleware.rate_limit import SlidingWindowLimiter
 from app.services import agent_actions as A
 from app.services import agent_records as RECORDS
 from app.services import agent_reports as R
+from app.services import agent_reports_more as M
 from app.services import ai_meter
 from app.services.agent_item_card import card_for_chat as item_card_for_chat
 from app.services.agent_purchase_card import card_for_chat
@@ -181,12 +182,16 @@ def build_registry() -> ToolRegistry:
             "purchases (spend and bills in a period; name = one supplier), item (stock, reorder level and last price of ONE item; name = the item), "
             "sellers (who sells an item or kind of item, or the phone number of a supplier or broker, to call them; name = the item, kind or person), suppliers (who was bought from most), brokers, stock (whole warehouse now), low_stock (what is low and what to order), "
             "sold (what went down: sold or missing), not_checked (not counted yet), deliveries (goods still to come), prices (price changes), "
-            "staff (what people did, who has not counted, when somebody was last active; name = one person, or me), alerts (what went wrong, alerts and problems in a period), status (how is the shop: one summary of buying, stock, deliveries, losses and people). "
+            "staff (what people did, who has not counted, when somebody was last active; name = one person, or me), alerts (what went wrong, alerts and problems in a period), status (how is the shop: one summary of buying, stock, deliveries, losses and people), lists (how many items, suppliers, brokers, categories there are), "
+            "bill (ONE bill: items, total, paid, balance, received or not; name = its number, or the supplier for their last bill), supplier or broker (ONE person: bills, usual items, balance, phone; name = the person), "
+            "payments (what we have to pay suppliers, due and late; name = one supplier), history (what happened to ONE item: who, what, when; name = the item), moving (slow, fast and not moving stock; show = slow or fast), "
+            "category (stock and purchases of ONE category; name), how_to (how something is done in this app; name = one of the guide's keys: " + M.guide_keys() + "). "
+            "id = the id of the record that is open on the page, when they say 'this'. "
             "chart = pie, bar or line, only when they ask for one. "
             "show = bills when they ask for the bills or recent purchases themselves. period is one of today, yesterday, week, last_week, month, last_month, year; or give date_from and date_to as YYYY-MM-DD.",
             {"topic": str},
             R.run_report,
-            optional={"period": str, "date_from": str, "date_to": str, "name": str, "show": str, "chart": str},
+            optional={"period": str, "date_from": str, "date_to": str, "name": str, "show": str, "chart": str, "id": str},
         )
     )
     reg.register(
@@ -477,10 +482,38 @@ class ScreenIn(BaseModel):
     route: str = Field(default="", max_length=200)
     facts: list[Annotated[str, Field(max_length=200)]] = Field(default_factory=list, max_length=20)
     form: dict[str, Any] | None = None  # the open purchase form, if any
+    did: list[Annotated[str, Field(max_length=200)]] = Field(default_factory=list, max_length=10)  # the last things the person did; never saved
 
     def for_ai(self) -> dict[str, Any] | None:
         out = {k: v for k, v in self.model_dump().items() if v}
         return out or None
+
+
+async def _open_page(ctx: ToolContext, screen: ScreenIn | None) -> dict[str, Any] | None:
+    from app.services.page_facts import page_facts
+
+    return await page_facts(REGISTRY, ctx, screen.route, screen.page) if screen else None
+
+
+def _people(ctx: ToolContext):
+    """The shop's supplier and broker names: an answer may not speak of one that no result named."""
+    async def load() -> list[str]:
+        from app.models import Broker, Supplier
+
+        bid = uuid.UUID(ctx.business_id)
+        return [n for M in (Supplier, Broker) for n in (await ctx.db.execute(select(M.name).where(M.business_id == bid))).scalars().all() if n]
+
+    return load
+
+
+async def _kept(events: Any, ctx: ToolContext, question: str):
+    """The same events; a question the data could not answer is kept for the owner's list."""
+    from app.services import unanswered
+
+    async for ev in events:
+        yield ev
+        if ev.get("missing"):
+            await unanswered.note(ctx.db, uuid.UUID(ctx.business_id), question, str(ev["missing"]))
 
 
 class ChatIn(BaseModel):
@@ -748,7 +781,7 @@ async def chat(
 
     from fastapi.responses import StreamingResponse
 
-    from app.services.agent_loop import detect_lang, quick_plan, run_agent
+    from app.services.agent_loop import detect_lang, here_plan, quick_plan, run_agent
 
     _enforce_cap(_CHAT_LIMITER, user)
     ctx = _ctx(business_id, m, db, user)
@@ -756,11 +789,13 @@ async def chat(
 
     async def events():
         NL = chr(10)
-        if planner is None and quick_plan(body.message) is None:
+        page = await _open_page(ctx, body.screen)
+        if planner is None and quick_plan(body.message) is None and here_plan(body.message, page) is None:
             yield json.dumps({"type": "text", "text": not_set_up("The assistant", m, body.lang or detect_lang(body.message))}) + NL
             yield json.dumps({"type": "done"}) + NL
             return
-        async for ev in run_agent(REGISTRY, ctx, planner, body.message, history=[t.model_dump() for t in body.history], card_builders=_CARD_BUILDERS, answerers=_ANSWERERS, context=body.screen.for_ai() if body.screen else None, reply=body.lang):
+        turn = run_agent(REGISTRY, ctx, planner, body.message, history=[t.model_dump() for t in body.history], card_builders=_CARD_BUILDERS, answerers=_ANSWERERS, context=body.screen.for_ai() if body.screen else None, reply=body.lang, page=page, people=_people(ctx))
+        async for ev in _kept(turn, ctx, body.message):
             yield json.dumps(ev, ensure_ascii=False) + NL
 
     return StreamingResponse(ai_meter.metered(events(), business_id, user.id), media_type="application/x-ndjson", headers=_STREAM_HEADERS)
@@ -807,6 +842,7 @@ async def voice(
     lang: str = "ml",
     reply: Literal["en", "ml"] | None = None,
     history: Annotated[str, Form()] = "",
+    screen: Annotated[str, Form(max_length=20_000)] = "",
 ):
     """Push-to-talk: recording in, NDJSON out (transcript, tool, text, confirm, audio, done).
 
@@ -834,6 +870,10 @@ async def voice(
         prior = [t.model_dump() for t in ChatIn(message="x", history=json.loads(history or "[]")).history]
     except Exception:  # bad or oversized history: ignore it, the turn still works
         prior = []
+    try:
+        seen = ScreenIn.model_validate_json(screen) if screen else None
+    except ValueError:
+        seen = None
 
     async def events():
         if clients is None or planner is None:
@@ -841,8 +881,10 @@ async def voice(
             yield json.dumps({"type": "done"}) + NL
             return
 
+        page = await _open_page(ctx, seen)
+
         def agent_for(text: str):
-            return run_agent(REGISTRY, ctx, planner, text, history=prior, card_builders=_CARD_BUILDERS, answerers=_ANSWERERS, reply=reply)
+            return _kept(run_agent(REGISTRY, ctx, planner, text, history=prior, card_builders=_CARD_BUILDERS, answerers=_ANSWERERS, context=seen.for_ai() if seen else None, reply=reply, page=page, people=_people(ctx)), ctx, text)
 
         async for ev in run_voice_turn(clients[0], clients[1], data, audio.content_type or "audio/wav", agent_for, normalize_language(lang), reply):
             yield json.dumps(ev, ensure_ascii=False) + NL

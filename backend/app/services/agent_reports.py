@@ -22,8 +22,8 @@ from app.services.staff_view import should_redact_financials
 from app.services.stock_in_hand import in_hand_map
 from app.services.tool_registry import ToolContext, ToolError
 
-TOPICS = ("purchases", "item", "sellers", "suppliers", "brokers", "stock", "low_stock", "sold", "not_checked", "deliveries", "prices", "staff", "alerts", "status", "lists")
-MONEY_TOPICS = frozenset({"purchases", "suppliers", "brokers", "prices"})
+TOPICS = ("purchases", "item", "sellers", "suppliers", "brokers", "stock", "low_stock", "sold", "not_checked", "deliveries", "prices", "staff", "alerts", "status", "lists", "bill", "supplier", "broker", "payments", "history", "moving", "category", "how_to")
+MONEY_TOPICS = frozenset({"purchases", "suppliers", "brokers", "prices", "payments"})
 # Answers about some days, with the days they show when none are said. The screen offers other dates for these.
 DATED = {"purchases": "month", "suppliers": "month", "brokers": "month", "sold": "today", "not_checked": "today", "staff": "today", "alerts": "week", "status": "today"}
 PERIODS = ("today", "yesterday", "week", "last_week", "month", "last_month", "year")
@@ -465,17 +465,17 @@ async def _price_points(ctx: ToolContext, item_id: uuid.UUID | None, limit: int)
 async def _which_item(ctx: ToolContext, said: str) -> tuple[CatalogItem | None, dict[str, Any] | None]:
     """The item meant, or a ready answer that shows the matching items with their stock to pick from."""
     from app.services import learned_words
-    from app.services.name_match import find
+    from app.services.name_match import find, meant
 
     names = (await ctx.db.execute(select(CatalogItem.id, CatalogItem.name).where(CatalogItem.business_id == _bid(ctx), CatalogItem.deleted_at.is_(None)))).all()
     f = find(said, [(i, n) for i, n in names])
-    ids = [f.exact[0]] if f.exact else [r[0] for r in f.full] or await learned_words.meant(ctx.db, _bid(ctx), "item", said) or [r[0] for r in f.near]
+    ids = [f.exact[0]] if f.exact else [r[0] for r in f.full] or await learned_words.meant(ctx.db, _bid(ctx), "item", said) or [r[0] for r in meant(said, f.near)]
     more, ids = max(0, len(ids) - MAX_ROWS), ids[:MAX_ROWS]
     if len(ids) == 1:
         return (await ctx.db.execute(select(CatalogItem).where(CatalogItem.id == ids[0]))).scalar_one(), None
     if not ids:
         en, ml = f"No item is called {said}.", f"{said} എന്ന പേരിൽ ഐറ്റം ഇല്ല."
-        return None, {"title": "Item not found", "say": {"en": en, "ml": ml}, "metrics": [], "rows": [], "action": {"label": "Open Stock", "to": "/stock"}}
+        return None, {"title": "Item not found", "missing": True, "say": {"en": en, "ml": ml}, "metrics": [], "rows": [], "action": {"label": "Open Stock", "to": "/stock"}}
     from app.services.unit_normalization import catalog_stock_unit
 
     hand = await in_hand_map(ctx.db, _bid(ctx), ids)
@@ -500,10 +500,11 @@ def _selling_rate(item: CatalogItem, pts: list[Any], unit: str) -> tuple[float |
 
 
 async def _item(ctx: ToolContext, args: dict[str, Any], today: date) -> dict[str, Any]:
-    said = str(args.get("name") or "").strip()
-    if not said:
+    from app.services.agent_reports_more import _item_of
+
+    if not str(args.get("name") or args.get("id") or "").strip():
         raise ToolError("missing_argument", "name (the item)")
-    item, pick = await _which_item(ctx, said)
+    item, pick = await _item_of(ctx, args)
     if item is None:
         return pick or {}
     from app.services.unit_normalization import catalog_stock_unit
@@ -544,7 +545,8 @@ async def _item(ctx: ToolContext, args: dict[str, Any], today: date) -> dict[str
 
     known = (await buying_memory.sellers(ctx.db, _bid(ctx), [item.id], money=False)).get(str(item.id))
     return {
-        "title": item.name, "period": "Now", "say": {"en": en, "ml": ml}, "metrics": metrics, "trend": trend, "rows": [],
+        "title": item.name, "about": item.name, "period": "Now", "say": {"en": en, "ml": ml}, "metrics": metrics, "trend": trend, "rows": [],
+        "source": {"date": known["last"]["booked"], "to": f"/purchase/detail/{known['last']['purchase_id']}"} if known else None,
         "calls": _calls(known["sellers"], [known["last"]["broker"]]) if known else None,
         "action": {"label": "Order this item", "to": f"/purchase/new?items={item.id}"} if low and _may_buy(ctx) else {"label": "Open item", "to": f"/catalog/item/{item.id}"},
     }
@@ -567,7 +569,7 @@ async def _sellers(ctx: ToolContext, args: dict[str, Any], today: date) -> dict[
     from app.services import buying_memory as B
     from app.services import learned_words
     from app.services.agent_purchase_card import _norm
-    from app.services.name_match import find
+    from app.services.name_match import find, meant
 
     said = str(args.get("name") or "").strip()
     if not said:
@@ -598,7 +600,7 @@ async def _sellers(ctx: ToolContext, args: dict[str, Any], today: date) -> dict[
     got = find(said, [(r[0], r[1]) for r in names])
     ids = [r[0] for r in got.full] or [r[0] for r in names if any(ws and all(w in _norm(" ".join(x or "" for x in r[1:])) for w in ws) for ws in words)] or await learned_words.items_for(db, bid, said)
     if not ids:
-        ids = [r[0] for r in got.near]
+        ids = [r[0] for r in meant(said, got.near)]
     known = await B.sellers(db, bid, ids[:300], money=False)
     if not known:
         en, ml = f"No purchase of {said} is saved yet, so I do not know who sells it.", f"{said} വാങ്ങിയ ബിൽ ഇല്ല. അതുകൊണ്ട് ആരാണ് തരുന്നതെന്ന് അറിയില്ല."
@@ -617,7 +619,7 @@ async def _sellers(ctx: ToolContext, args: dict[str, Any], today: date) -> dict[
     en = f"{top} usually sells {what}. Last bought {how} on {when.strftime('%d %b')}."
     ml = f"{what} സാധാരണ തരുന്നത് {top} ആണ്. അവസാനം {how} വാങ്ങി, {when.strftime('%d %b')}."
     return {
-        "title": what, "say": {"en": en, "ml": ml}, "metrics": [], "calls": _calls(ranked[:2], [k["last"]["broker"] for _, k in order[:3]]),
+        "title": what, "source": {"date": last["booked"], "to": f"/purchase/detail/{last['purchase_id']}"}, "say": {"en": en, "ml": ml}, "metrics": [], "calls": _calls(ranked[:2], [k["last"]["broker"] for _, k in order[:3]]),
         "rows": [{"id": i, "title": title_of.get(i, ""), "sub": f"{(k['last']['supplier'] or {}).get('name', '')}, {date.fromisoformat(k['last']['booked']).strftime('%d %b')}", "value": k["last"]["qty"], "kind": "qty",
                   "unit": unit_word(k["last"]["unit"], k["last"]["qty"]), "to": f"/catalog/item/{i}"} for i, k in order[:MAX_ROWS]],
         "rows_title": "Last bought", "more": max(0, len(known) - MAX_ROWS),
@@ -669,12 +671,16 @@ async def run_report(ctx: ToolContext, args: dict[str, Any]) -> dict[str, Any]:
     if topic in MONEY_TOPICS and (should_redact_financials(ctx.role) or not (ctx.role == "owner" or ctx.permissions.get("reports_access"))):
         raise ToolError("forbidden", "This person may not see purchase amounts or prices.")
     today = business_today()
+    from app.services import agent_reports_more as M
     from app.services import agent_reports_work as W
 
     if topic in ("suppliers", "brokers"):
         out = await _who(ctx, args, today, topic[:-1])
+    elif topic in ("supplier", "broker"):
+        out = await M.person(ctx, args, today, topic)
     else:
-        fn = {"purchases": _purchases, "item": _item, "sellers": _sellers, "stock": _stock, "low_stock": _low, "sold": _sold, "not_checked": _not_checked, "deliveries": _deliveries, "prices": _prices, "staff": W.staff, "alerts": W.alerts, "status": W.status, "lists": _lists}[topic]
+        fn = {"purchases": _purchases, "item": _item, "sellers": _sellers, "stock": _stock, "low_stock": _low, "sold": _sold, "not_checked": _not_checked, "deliveries": _deliveries, "prices": _prices, "staff": W.staff, "alerts": W.alerts, "status": W.status, "lists": _lists,
+              "bill": M.bill, "payments": M.payments, "history": M.history, "moving": M.moving, "category": M.category, "how_to": M.how_to}[topic]
         out = await fn(ctx, args, today)
     if topic in DATED:
         key, a, b, _, _ = resolve_period(args, today, DATED[topic])

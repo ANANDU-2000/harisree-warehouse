@@ -11,6 +11,8 @@ import json
 import re
 from typing import Any, AsyncIterator, Awaitable, Callable
 
+from app.services.grounding import Facts, numbers
+from app.services.page_facts import for_ai
 from app.services.tool_registry import ToolContext, ToolError, ToolRegistry
 
 # planner(messages, tools) -> {"tool": name, "args": {...}} | {"text": "..."}
@@ -38,6 +40,14 @@ _QUICK: tuple[tuple[str, dict[str, Any]], ...] = (
     (r"(what( is|'s)?|which items?( are)?|show)?( me)?( the)? ?(low (on|in) stock|low stock|low stock items|running low)", {"topic": "low_stock"}),
     (r"(how many|total|number of|count of)( total)? (suppliers?|brokers?|items?|products?|categories|subcategories)( (and|,) (suppliers?|brokers?|items?|categories))*( (do|did) (we|i|you) have| are there| have we| in (the )?(shop|app|list|system))*( now| in total)?", {"topic": "lists"}),
     (r"(ആകെ )?എത്ര (സപ്ലയർ|സപ്ലയേഴ്സ്|ബ്രോക്കർ|ബ്രോക്കർമാർ|ഐറ്റം|supplier|broker|item)s?( ഉണ്ട്| ഉണ്ട)?", {"topic": "lists"}),
+    (r"(what|how much|who) (do|should|must) (we|i) (have to |need to |still )?(owe|pay)( to)?( now| today)?( suppliers?)?|(show )?(the |our |supplier )?(pending |due |late )?(payments|dues)( due| pending)?|(what|how much|which bills?)( is| are)? (left |due )?to pay|(show )?(unpaid|late|due) bills", {"topic": "payments"}),
+    (r"(how much|what) (do|should|must) (we|i) (have to |need to |still )?(owe|pay)( to)? (the )?(?P<name>.{2,60})|(what is |show )?(the )?(balance|dues?) (of|to|for) (the )?(?P<name2>.{2,60})", {"topic": "payments"}),
+    (r"(show |what is |open )?(me )?(the )?last bill (of|from) (the )?(?P<name>.{2,60})", {"topic": "bill"}),
+    (r"when did (we|i) last (buy|order|purchase|get) (the )?(?P<name>.{2,60})|(what is |what was |show )?(the )?last (purchase |buying )?(rate|price) (of|for) (the )?(?P<name2>.{2,60})", {"topic": "item"}),
+    (r"(show |what is )?(me )?(the )?(history of (?P<name>.{2,60})|(?P<name2>.{2,60}) history)", {"topic": "history"}),
+    (r"(show |what is |what are |which items are )?(the )?(slow|slow moving|not moving|dead)( stock| items)?", {"topic": "moving", "show": "slow"}),
+    (r"(show |what is |what are |which items are )?(the )?(fast moving|moving fast|fast)( stock| items)?", {"topic": "moving", "show": "fast"}),
+    (r"(show |open |what is )?(me )?(the )?(?P<name>(bill|purchase|pur)( number| no)?[ -]*\d[\d-]*)", {"topic": "bill"}),
     (r"what (should|do) (i|we) (need to )?(order|reorder|buy)( today| now)?", {"topic": "low_stock"}),
     (r"(which|what|show|any)?( me)?( the)? ?(deliveries|pending deliveries)( are)?( pending| waiting)?", {"topic": "deliveries"}),
     (r"(total |show )?(today'?s purchases?|purchases? today)( total)?", {"topic": "purchases", "period": "today"}),
@@ -73,6 +83,9 @@ _SHOW = "( കാണിക്കൂ| കാണിക്ക്| കാണിക�
 _THINGS = "( സാധനം| സാധനങ്ങൾ| ഐറ്റം| ഐറ്റങ്ങൾ| സ്റ്റോക്ക്| sadhanam| sadhanangal| item| items| stock)?"
 _TODAY, _MONTH, _WEEK = "(ഇന്ന്|ഇന്നത്തെ|innu|innathe)", "(ഈ മാസം|ഈ മാസത്തെ|ee masam|ee masathe|i masam)", "(ഈ ആഴ്ച|ഈ ആഴ്ചത്തെ|ee aazhcha|ee azhcha|ee azhchathe)"
 _QUICK_ML: tuple[tuple[str, dict[str, Any]], ...] = (
+    (r"(ആർക്കൊക്കെ |ആർക്ക് |എത്ര |ethra |arkokke )?(രൂപ |പണം |പൈസ |roopa |panam |paisa )(കൊടുക്കാനുണ്ട്|കൊടുക്കാനുള്ളത്|കൊടുക്കണം|kodukkanundu|kodukkanam)", {"topic": "payments"}),
+    (r"(അനങ്ങാത്ത|പതുക്കെ പോകുന്ന|പോകാത്ത)( സ്റ്റോക്ക്| സാധനങ്ങൾ| ഐറ്റം)?( ഏതാണ്| ഏതൊക്കെ)?", {"topic": "moving", "show": "slow"}),
+    (r"(വേഗം|വേഗത്തിൽ) (പോകുന്ന|പോകുന്നത്)( സാധനങ്ങൾ| ഐറ്റം)?( ഏതാണ്| ഏതൊക്കെ)?", {"topic": "moving", "show": "fast"}),
     (rf"({_WHAT} )?({_ST} )?(കുറവ്|കുറവാണ്|കുറവുണ്ട്|കുറവുള്ളത്|കുറഞ്ഞത്|തീർന്നത്|തീരാറായത്|kurav|kuravu|kuravanu|kuravundu|kuravullathu|theernnathu)( {_WHAT})?{_SHOW}", {"topic": "low_stock"}),
     (rf"({_WHAT} )?(കുറവുള്ള|കുറഞ്ഞ|തീർന്ന|kuravulla|kuranja|theernna){_THINGS}( {_WHAT})?{_SHOW}", {"topic": "low_stock"}),
     (rf"({_TODAY} )?{_WHAT}{_THINGS} (ഓർഡർ ചെയ്യണം|വാങ്ങണം|വാങ്ങിക്കണം|വേണം|order cheyyanam|vanganam|venam)", {"topic": "low_stock"}),
@@ -109,7 +122,8 @@ def quick_plan(text: str) -> dict[str, Any] | None:
     t = re.sub(r"\s+", " ", re.sub(r"[?.!,]+", " ", _plain((text or "").lower()))).strip()
     for pattern, args in (*_QUICK, *_QUICK_ML):
         if m := re.fullmatch(pattern, t):
-            return {"tool": "report", "args": {**args, **m.groupdict()}}
+            named = {"name": v for k, v in m.groupdict().items() if k in ("name", "name2") and v}
+            return {"tool": "report", "args": {**args, **named}}
     return None
 
 
@@ -130,6 +144,9 @@ _WORDS = {
     "simpler": ("I could not finish that. Please ask in a simpler way.", "അത് പൂർത്തിയാക്കാൻ പറ്റിയില്ല. കുറച്ചുകൂടി ലളിതമായി ചോദിക്കൂ."),
     "recording": ("The recording is empty or too long. Please try again.", "റെക്കോർഡിങ് ശരിയായില്ല. ഒന്നുകൂടി പറയൂ."),
     "unclear": ("I could not understand the recording. Please try again.", "പറഞ്ഞത് മനസ്സിലായില്ല. ഒന്നുകൂടി പറയൂ."),
+    "not_saved": ("That is not saved in Harisree. I can show stock, purchases, bills, suppliers, deliveries and payments.", "അത് Harisree-യിൽ സേവ് ചെയ്തിട്ടില്ല. സ്റ്റോക്ക്, പർച്ചേസ്, ബിൽ, സപ്ലയർ, ഡെലിവറി, പേയ്മെന്റ് ഇവ കാണിക്കാം."),
+    "outside": ("I only know this shop. Ask me about stock, purchases, suppliers, deliveries or how to use the app.", "എനിക്ക് ഈ കടയിലെ കാര്യങ്ങൾ മാത്രമേ അറിയൂ. സ്റ്റോക്ക്, പർച്ചേസ്, സപ്ലയർ, ഡെലിവറി, ആപ്പ് ഉപയോഗിക്കുന്ന വിധം ഇവ ചോദിക്കാം."),
+    "not_allowed": ("You may not see that. Ask the owner.", "അത് കാണാൻ നിങ്ങൾക്ക് അനുവാദമില്ല. ഓണറോട് ചോദിക്കൂ."),
     "silence": ("I did not hear anything. Please try again.", "ഒന്നും കേട്ടില്ല. ഒന്നുകൂടി പറയൂ."),
 }
 
@@ -170,10 +187,38 @@ def _clip(obj: Any) -> str:
     return text if len(text) <= MAX_RESULT_CHARS else text[:MAX_RESULT_CHARS] + "...(truncated)"
 
 
+# What the person asks about the page itself: no AI is needed to know which record is open.
+_HERE = re.compile(r"(what('?s| is) (this|here|open)( page| item| bill| screen| supplier| broker)?|(explain|tell me about|about) this( page| item| bill| supplier| broker)?|(help|how)( me)? (here|with this page)|what (can|do) i do here|"
+                   r"(ഇത്|ഈ പേജ്|ithu|ee page) (എന്താണ്|എന്താ|enthanu|entha)|(ഇവിടെ|ivide) (എന്ത് ചെയ്യണം|എന്താ ചെയ്യേണ്ടത്|enthu cheyyanam))")
+_BARE = re.compile(r"[\s?.!,]+")
+
+
+def here_plan(text: str, page: dict[str, Any] | None) -> dict[str, Any] | None:
+    """"What is this?" becomes the report of the open record, or the guide steps of a page that shows no record."""
+    if not page or not _HERE.fullmatch(_BARE.sub(" ", _plain((text or "").lower())).strip()):
+        return None
+    if page.get("what"):
+        return {"tool": "report", "args": {"topic": page["what"], "id": page["id"]}}
+    if page.get("guide") or page.get("topic"):
+        return {"tool": "report", "args": {"topic": "how_to", "name": page["guide"]} if page.get("guide") else {"topic": page["topic"]}}
+    return None
+
+
+# The AI's own words are allowed only for these; every figure comes from a report.
+FIXED = {"none": "not_saved", "outside": "outside", "not_allowed": "not_allowed"}
+_CHECKER = (
+    "checker: that answer was NOT shown, because it says something no tool result of this talk says. Call the right tool now, with the right name. "
+    "If no tool can know it, reply {\"text\": \"\", \"kind\": \"none\"}. Never repeat the figure."
+)
+
+
+_ENGLISH = re.compile(r"\b(the|what|when|how|is|are|do|does|did|we|who|which|show|why)\b", re.I)
+
+
 async def run_agent(
     registry: ToolRegistry,
     ctx: ToolContext,
-    planner: Planner,
+    planner: Planner | None,
     user_text: str,
     *,
     history: list[dict[str, str]] | None = None,
@@ -182,75 +227,139 @@ async def run_agent(
     answerers: dict[str, Callable[[dict[str, Any], str], str]] | None = None,
     context: dict[str, Any] | None = None,
     reply: str | None = None,
+    page: dict[str, Any] | None = None,
+    people: Callable[[], Awaitable[list[str]]] | None = None,
 ) -> AsyncIterator[dict[str, Any]]:
+    """``context`` = the words on the screen, the open form and the last actions; ``page`` = the open record, from the database.
+    A text event carries ``missing`` when the question could not be answered from the data."""
     tools = [t for t in registry.describe(ctx) if not (answerers and t["name"] in REPLACED_BY_REPORT)]
     # Malayalam chosen by the person holds for every answer; otherwise the answer follows the question.
     lang = "ml" if reply == "ml" else detect_lang(user_text)
     # Earlier turns of this chat (text only), so "the 1KG one" or "yes, 20" can refer back to what was asked.
     prior = [{"role": h["role"], "content": h["content"][:600]} for h in (history or [])[-8:]]
-    seen = [{"role": "screen", "content": _clip(context)}] if context else []
+    seen = [{"role": "page", "content": _clip(for_ai(page))}] if page else []
+    seen += [{"role": "screen", "content": _clip(context)}] if context else []
     messages: list[dict[str, Any]] = [*prior, *seen, *([{"role": "language", "content": "ml"}] if reply == "ml" else []), {"role": "user", "content": user_text}]
-    quick = quick_plan(user_text) if answerers else None
-    said = ""  # the server's own sentence for the last report
-    corrected = False
+
+    facts = Facts()
+    facts.hear(user_text)
+    for h in prior:  # what the assistant said before was checked then
+        facts.hear(h["content"]) if h["role"] == "user" else facts.add(h["content"])
+    known = False  # a database result, the open record, or the person's own form and actions
+    # What the person typed and did is true about their form; the other words on the screen are never the source of a figure.
+    for own in ((page or {}).get("record"), (context or {}).get("form"), (context or {}).get("did")):
+        if own:
+            facts.add(own)
+            known = True
+
+    async def true(text: str, kind: str) -> bool:
+        if kind == "hello":
+            return len(text) <= 200 and Facts().check(text) == "ok"
+        if kind == "ask" and "?" not in text:
+            return False
+        if kind != "ask" and not known and not (text.rstrip().endswith("?") or numbers(text)):
+            return False  # a statement with nothing behind it
+        if facts.check(text) != "ok":
+            return False
+        return kind == "ask" or facts.check(text, people=await people() if people else None) == "ok"
+
+    quick = (quick_plan(user_text) or here_plan(user_text, page)) if answerers else None
+    said: list[str] = []  # the server's own sentences for the reports of this turn
+    corrected = lied = False
     for _ in range(max_steps):
         try:
-            step, quick = (quick or await planner(messages, tools)), None
+            step, quick = (quick or await planner(messages, tools)), None  # type: ignore[misc]
         except Exception:  # provider down, bad JSON, timeout: never leak internals
             yield {"type": "text", "text": words("unreachable", lang)}
             yield {"type": "done"}
             return
-        name = step.get("tool") if isinstance(step, dict) else None
-        if not name:
-            text = str((step or {}).get("text") or "").strip() or words("nothing", lang)
+        step = step if isinstance(step, dict) else {}
+        many = step.get("tools") if isinstance(step.get("tools"), list) else None
+        calls = [c for c in (many or [step])[:3] if isinstance(c, dict) and c.get("tool")]
+        if not calls:
+            text, kind = str(step.get("text") or "").strip(), str(step.get("kind") or "answer").strip().lower()
+            if kind in FIXED and not said:
+                yield {"type": "text", "text": words(FIXED[kind], lang), **({"missing": kind} if kind != "not_allowed" else {})}
+                yield {"type": "done"}
+                return
+            if said and (not text or kind in FIXED):
+                text = " ".join(said)
+            elif not text:
+                text = words("nothing", lang)
+            elif not await true(text, kind):
+                if said:
+                    text = " ".join(said)  # the report's own sentence is always right
+                elif not lied:
+                    lied = True
+                    messages += [{"role": "assistant", "content": text[:600]}, {"role": "tool", "name": "checker", "content": _CHECKER}]
+                    continue
+                else:
+                    yield {"type": "text", "text": words("not_saved", lang), "missing": "unchecked"}
+                    yield {"type": "done"}
+                    return
             if lang == "ml" and not re.search(r"[\u0D00-\u0D7F]", text):
                 # A Malayalam question never ends in English: the report's own sentence, or the AI writes it once more.
                 if said:
-                    text = said
+                    text = " ".join(said)
                 elif not corrected:
                     corrected = True
                     messages += [{"role": "assistant", "content": text[:600]}, {"role": "language", "content": "ml: write that answer again in Malayalam script"}]
                     continue
+            if lang == "en" and not said and not corrected and re.search(r"[\u0D00-\u0D7F]", text) and _ENGLISH.search(user_text):
+                corrected = True
+                messages += [{"role": "assistant", "content": text[:600]}, {"role": "tool", "name": "checker", "content": "The question is in English. Write that again in English only."}]
+                continue
             yield {"type": "text", "text": text}
             yield {"type": "done"}
             return
-        args = step.get("args") if isinstance(step.get("args"), dict) else {}
-        spec = next((t for t in tools if t["name"] == name), None)
-        try:
-            if spec is not None and spec["writes"] and name in (card_builders or {}):
-                # Shown as an editable card with every missing field highlighted: no second AI call to ask what is missing.
-                card = await card_builders[name](ctx, args)  # type: ignore[index]
-                yield {"type": "card", "tool": name, "card": card, "say": card_question(card, lang)}
-                yield {"type": "done"}
-                return
-            if spec is not None and spec["writes"]:
-                proposal = await registry.propose(name, args, ctx)
-                yield {
-                    "type": "confirm",
-                    "tool": name,
-                    "summary": proposal["summary"],
-                    "confirm_token": proposal["confirm_token"],
-                }
-                yield {"type": "done"}
-                return
-            result = await registry.call_read(name, args, ctx)
-            yield {"type": "tool", "tool": name}
-            if name in DATA_CARD_TOOLS and isinstance(result, dict):
-                # The screen draws these answers as cards; the same result still goes to the planner for the spoken/written reply.
-                yield {"type": "data", "tool": name, "data": result}
-            if name in (answerers or {}) and isinstance(result, dict):
-                said = answerers[name](result, "ml" if step.get("lang") == "ml" else lang)  # type: ignore[index]
-            if said and name in (answerers or {}) and not step.get("more"):
-                # The server already wrote the sentence from the same numbers: no second AI call.
-                yield {"type": "text", "text": said}
-                yield {"type": "done"}
-                return
-            messages.append({"role": "tool", "name": name, "content": _clip(result)})
-        except ToolError as e:
-            # Unknown / forbidden / bad-argument: tell the model so it can recover.
-            detail = str(e)
-            messages.append({"role": "tool", "name": name, "content": "error: " + e.code + (f" - {detail}" if detail and detail != e.code else "")})
-    yield {"type": "text", "text": words("simpler", lang)}
+        answered, missing, got = 0, "", []
+        for call in calls:
+            name = str(call["tool"])
+            args = call.get("args") if isinstance(call.get("args"), dict) else {}
+            spec = next((t for t in tools if t["name"] == name), None)
+            try:
+                if spec is not None and spec["writes"] and name in (card_builders or {}):
+                    # Shown as an editable card with every missing field highlighted: no second AI call to ask what is missing.
+                    card = await card_builders[name](ctx, args)  # type: ignore[index]
+                    yield {"type": "card", "tool": name, "card": card, "say": card_question(card, lang)}
+                    yield {"type": "done"}
+                    return
+                if spec is not None and spec["writes"]:
+                    proposal = await registry.propose(name, args, ctx)
+                    yield {
+                        "type": "confirm",
+                        "tool": name,
+                        "summary": proposal["summary"],
+                        "confirm_token": proposal["confirm_token"],
+                    }
+                    yield {"type": "done"}
+                    return
+                result = await registry.call_read(name, args, ctx)
+                facts.add(result)
+                known = True
+                yield {"type": "tool", "tool": name}
+                if name in DATA_CARD_TOOLS and isinstance(result, dict):
+                    # The screen draws these answers as cards; the same result still goes to the planner for the spoken/written reply.
+                    yield {"type": "data", "tool": name, "data": result}
+                if name in (answerers or {}) and isinstance(result, dict):
+                    one = answerers[name](result, "ml" if "ml" in (step.get("lang"), call.get("lang")) else lang)  # type: ignore[index]
+                    if one:
+                        answered += 1
+                        if one not in said:
+                            said.append(one)
+                    missing = missing or ("none" if result.get("missing") else "")
+                got.append({"role": "tool", "name": name, "content": _clip(result)})
+            except ToolError as e:
+                # Unknown / forbidden / bad-argument: tell the model so it can recover.
+                detail = str(e)
+                got.append({"role": "tool", "name": name, "content": "error: " + e.code + (f" - {detail}" if detail and detail != e.code else "")})
+        if answered and answered == len(calls) and not step.get("more"):
+            # The server already wrote the sentences from the same numbers: no second AI call.
+            yield {"type": "text", "text": " ".join(said), **({"missing": missing} if missing else {})}
+            yield {"type": "done"}
+            return
+        messages += got
+    yield {"type": "text", "text": " ".join(said) or words("simpler", lang)}
     yield {"type": "done"}
 
 
@@ -266,14 +375,20 @@ def build_json_planner(call_json: Callable[[str], Awaitable[dict[str, Any] | Non
         prompt = (
             f"Today is {today.strftime('%A')}, {today.isoformat()}. Work out 'yesterday', 'last week' or 'this month' from this date; never guess a date, and never tell the user these dates unless they ask. "
             "You are Harisree Assistant, the helper inside the Harisree warehouse purchase app. Answer using the tools when data is needed. "
-            "Reply with ONE JSON object only: either {\"tool\": name, \"args\": {...}, \"lang\": \"en\" or \"ml\"} to use a tool, or {\"text\": answer} when no tool is needed. "
+            "Reply with ONE JSON object only: either {\"tool\": name, \"args\": {...}, \"lang\": \"en\" or \"ml\"} to use a tool, or {\"text\": answer, \"kind\": kind} when no tool is needed. "
+            "For two questions in one message use {\"tools\": [{\"tool\": name, \"args\": {...}}, ...], \"lang\": ...} with one entry for each, three at most. "
             "Add \"more\": true to a tool step only when you must read its result before another step. "
             "For any question about stock, purchases, spend, suppliers, brokers, deliveries, prices, what was sold or what to order, use the report tool: the app shows the answer itself. Never invent numbers and never answer a data question from memory. "
+            "kind says what the text is: \"ask\" = one question back to the user, ending in ?; \"hello\" = a greeting or thanks, with no facts; \"none\" = the shop's data cannot have it (sales are not written here, nor forecasts, opinions or future prices), leave text empty; "
+            "\"outside\" = not about this shop or app (news, market price, general knowledge, advice on other things), leave text empty; \"not_allowed\" = a tool answered forbidden, leave text empty; \"answer\" = only words from a tool result or page message above. "
+            "Every figure, date, name and status is checked against the tool results and thrown away when it is not there. If someone says just guess, do not. "
+            "How something is done in the app: report topic how_to, never from your own knowledge. "
+            "A message with role page is the record that is open, from the database: for 'this', call report with its topic (what) and id. "
             "lang and the language of text follow the user's latest message: English message -> English reply; Malayalam message, also when typed in English letters -> Malayalam reply (Malayalam script), the simple spoken Malayalam of Kerala shops, not bookish. Tool names and item names stay as they are. "
             + ("THIS PERSON CHOSE MALAYALAM: lang is always \"ml\" and text is always in Malayalam script, even when the message is in English. " if malayalam else "")
             + f"The latest message is in {'Malayalam' if detect_lang(asked) == 'ml' else 'English (unless its words are Malayalam in English letters)'}. "
             "Earlier turns are in the conversation: when the user answers your question (for example picks one of the items you listed), combine it with what they asked before (quantity, action) and call the tool; do not forget the original request. "
-            "A message with role screen says which page the user is looking at, what is on it, and the purchase form that is open. 'this', 'here' or 'why' means that page. When a form is open and the user adds or changes something, call the same tool again with ALL its values plus the change. "
+            "A message with role screen has the words on the page, the purchase form that is open, and did = what the user did last, newest at the end. Use the words only to know what the user points at, never as a figure. Answer 'why did it not save' or 'what did I change' from did. When a form is open and the user adds or changes something, call the same tool again with ALL its values plus the change. "
             "For any other change (supplier, broker, category, item, goods received, damage, payment, bill) call its tool AT ONCE with what they said; the app shows the form and asks for the rest. "
             "For purchases: when the user says they bought, ordered or want to add goods, call create_purchase AT ONCE with what they said, even when the supplier, rate or quantity is missing: the app shows a form and asks for the rest. Leave out what they did not say; never guess it. "
             "Units: chakku, ചാക്ക്, sack and bag are all unit bag; petti, പെട്ടി and carton are box; tin and ടിൻ are tin. "

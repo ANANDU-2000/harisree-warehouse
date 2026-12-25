@@ -13,7 +13,7 @@ from app.database import get_db
 from app.deps import get_current_user, require_membership
 from app.models import Membership, User
 from app.models.learning import LearnedWord
-from app.services import ai_limits, buying_memory, item_checks, learned_words
+from app.services import ai_limits, buying_memory, item_checks, learned_words, unanswered
 from app.services.staff_view import should_redact_financials
 
 router = APIRouter(prefix="/v1/businesses/{business_id}", tags=["learning"])
@@ -71,6 +71,31 @@ async def remove_word(business_id: uuid.UUID, word_id: uuid.UUID, m: Member, db:
         return Response(status_code=204)
     await db.execute(delete(LearnedWord).where(LearnedWord.id == word_id, LearnedWord.business_id == business_id))
     await db.commit()
+    return Response(status_code=204)
+
+
+class QuestionIn(BaseModel):
+    q: str = Field(min_length=1, max_length=400)
+
+
+@router.get("/learning/unanswered")
+async def questions(business_id: uuid.UUID, m: Member, db: Db) -> list[dict[str, Any]]:
+    """What people asked and the data could not answer. No names of who asked."""
+    _only_boss(m)
+    return await unanswered.rows(db, business_id)
+
+
+@router.post("/learning/unanswered", status_code=204)
+async def add_question(business_id: uuid.UUID, body: QuestionIn, m: Member, db: Db) -> Response:
+    """From the live talk, where the app itself holds back an answer that is not in the data."""
+    await unanswered.note(db, business_id, body.q, "voice")
+    return Response(status_code=204)
+
+
+@router.delete("/learning/unanswered", status_code=204)
+async def clear_questions(business_id: uuid.UUID, m: Member, db: Db, id: str | None = None) -> Response:
+    _only_boss(m)
+    await unanswered.remove(db, business_id, id)
     return Response(status_code=204)
 
 

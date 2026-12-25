@@ -1,0 +1,99 @@
+{
+  "numbers": [
+    ["We have 12 bags.", [[12, "bag"]]],
+    ["twelve bags of rice", [[12, "bag"]]],
+    ["₹14,66,000 in 23 purchases", [[1466000, "money"], [23, "bill"]]],
+    ["14 lakh 66 thousand rupees", [[1466000, "money"]]],
+    ["fourteen lakh sixty six thousand rupees", [[1466000, "money"]]],
+    ["two thousand one hundred and fifty rupees a bag", [[2150, "money"]]],
+    ["Rs. 2,150 a bag", [[2150, "money"]]],
+    ["12.5% more", [[12.5, "percent"]]],
+    ["Last bought on 12 Dec", [[1212, "date"]]],
+    ["on December 12", [[1212, "date"]]],
+    ["2026-12-24", [[1224, "date"]]],
+    ["at 14:20", [[220, "time"]]],
+    ["bill PUR-2026-0008", [[8, "code"]]],
+    ["one of them, and a new one", []],
+    ["പന്ത്രണ്ട് ചാക്ക് ഉണ്ട്", [[12, "bag"]]],
+    ["രണ്ടായിരത്തി നൂറ്റി അമ്പത് രൂപയ്ക്ക് വാങ്ങി", [[2150, "money"]]],
+    ["പതിനാല് ലക്ഷത്തി അറുപത്തിയാറായിരം രൂപ", [[1466000, "money"]]],
+    ["ഇരുപത്തിമൂന്ന് പർച്ചേസ്", [[23, "bill"]]],
+    ["മൂവായിരത്തി ഇരുനൂറ് രൂപ", [[3200, "money"]]],
+    ["അയ്യായിരം രൂപ", [[5000, "money"]]],
+    ["പതിനായിരം രൂപ", [[10000, "money"]]],
+    ["ഇരുപത്തിയയ്യായിരം രൂപ", [[25000, "money"]]],
+    ["തൊള്ളായിരത്തി തൊണ്ണൂറ്റിയൊമ്പത് രൂപ", [[999, "money"]]],
+    ["എൺപത്തിയഞ്ച് കിലോ", [[85, "kg"]]],
+    ["അമ്പതിനായിരം രൂപ", [[50000, "money"]]],
+    ["നാല്പത് ബാഗ്", [[40, "bag"]]],
+    ["31 ശതമാനം", [[31, "percent"]]],
+    ["ഡിസംബർ 12", [[1212, "date"]]],
+    ["a thousand bags", [[1000, "bag"]]],
+    ["ഒരു ബാഗ് വില നോക്കാം", []],
+    ["നാളെ പത്തനംതിട്ടയിൽ നിന്ന് വരും", []],
+    ["ആരാണ് തരുന്നത്", []]
+  ],
+  "facts": {
+    "sugar": {
+      "topic": "item", "about": "SUGAR 50KG", "title": "SUGAR 50KG",
+      "say": {"en": "SUGAR 50KG: 12 bags in the warehouse. Last bought at ₹2,150 a bag from KALPAKA TRADERS on 12 Dec.", "ml": "SUGAR 50KG 12 bags ഉണ്ട്. അവസാനം KALPAKA TRADERS നിന്ന് bag ഒന്നിന് 2,150 രൂപയ്ക്ക് വാങ്ങി."},
+      "metrics": [{"label": "In warehouse", "value": 12, "kind": "qty", "unit": "bags"}, {"label": "Purchase rate", "value": 2150, "kind": "money", "unit": "a bag", "change": 4.9}],
+      "calls": [{"role": "Supplier", "id": "s1", "name": "KALPAKA TRADERS", "phone": null}]
+    },
+    "low": {
+      "topic": "low_stock", "title": "Low stock",
+      "say": {"en": "3 items are low. Most urgent: JAYA RICE 26KG, 5 bags left. Order 20 bags.", "ml": "3 ഐറ്റം കുറവാണ്. ആദ്യം വേണ്ടത് JAYA RICE 26KG. ബാക്കി 5 bags മാത്രം."},
+      "metrics": [{"label": "Low", "value": 3, "kind": "count"}],
+      "rows": [
+        {"id": "a", "title": "JAYA RICE 26KG", "sub": "Order 20 bags or more", "value": 5, "unit": "bags", "kind": "qty", "to": "/catalog/item/a"},
+        {"id": "b", "title": "SUNRISE CORIANDER 1KG", "sub": "Order 40 boxes or more", "value": 9, "unit": "boxes", "kind": "qty", "to": "/catalog/item/b"}
+      ]
+    },
+    "month": {
+      "topic": "purchases", "title": "Purchases", "period": "01 Dec to 24 Dec 2026",
+      "say": {"en": "This month you bought for ₹14,66,000 in 23 purchases. That is 12.5% more than before (₹13,03,111). Biggest: JAYA RICE 50KG, 31% of it.", "ml": "ഈ മാസം 23 പർച്ചേസിൽ 14,66,000 രൂപയ്ക്ക് വാങ്ങി."},
+      "metrics": [{"label": "Total", "value": 1466000.4, "kind": "money", "change": 12.5, "was": 1303111}, {"label": "Purchases", "value": 23, "kind": "count"}],
+      "bars": {"title": "Biggest items", "kind": "money", "items": [{"id": "x", "label": "JAYA RICE 50KG", "value": 454460, "deals": 6}, {"id": "y", "label": "TOOR DAL", "value": 210000, "deals": 2}]}
+    }
+  },
+  "checks": [
+    ["sugar", "", "We have 12 bags of sugar in the warehouse.", "ok"],
+    ["sugar", "", "We have twelve bags. You last bought them at 2,150 rupees per bag from KALPAKA TRADERS.", "ok"],
+    ["sugar", "", "SUGAR 50KG പന്ത്രണ്ട് ചാക്ക് ഉണ്ട്. അവസാനം KALPAKA TRADERS-ൽ നിന്ന് രണ്ടായിരത്തി നൂറ്റി അമ്പത് രൂപയ്ക്കാണ് വാങ്ങിയത്.", "ok"],
+    ["sugar", "", "The 50 kg bag is there, 12 of them.", "ok"],
+    ["sugar", "", "The price went up 4.9% since the last bill.", "ok"],
+    ["sugar", "", "It came on December 12.", "ok"],
+    ["sugar", "", "We have 14 bags of sugar.", "bad"],
+    ["sugar", "", "We have 12 kilos of sugar.", "bad"],
+    ["sugar", "", "The rate is ₹2,510 a bag.", "bad"],
+    ["sugar", "", "SUGAR 50KG പതിമൂന്ന് ചാക്ക് ഉണ്ട്.", "bad"],
+    ["sugar", "", "It came on December 13.", "bad"],
+    ["sugar", "", "There are 2,150 bags.", "bad"],
+    ["low", "", "Three items are low. First JAYA RICE, 5 bags left.", "ok"],
+    ["low", "", "JAYA RICE has 5 bags and SUNRISE CORIANDER has 9 boxes.", "ok"],
+    ["low", "", "JAYA RICE has 9 boxes and SUNRISE CORIANDER has 5 bags.", "bad"],
+    ["low", "", "SUNRISE CORIANDER has 5 boxes left.", "bad"],
+    ["low", "", "Order 40 boxes of SUNRISE CORIANDER.", "ok"],
+    ["low", "", "Order 60 boxes of SUNRISE CORIANDER.", "bad"],
+    ["month", "", "This month you bought for 14 lakh 66 thousand rupees in 23 purchases.", "ok"],
+    ["month", "", "About 14.7 lakh rupees this month.", "ok"],
+    ["month", "", "About 15.2 lakh rupees this month.", "bad"],
+    ["month", "", "ഈ മാസം ഇരുപത്തിമൂന്ന് പർച്ചേസിൽ പതിനാല് ലക്ഷത്തി അറുപത്തിയാറായിരം രൂപയ്ക്ക് വാങ്ങി.", "ok"],
+    ["month", "", "TOOR DAL is ₹4,54,460.", "bad"],
+    ["month", "", "TOOR DAL is ₹2,10,000.", "ok"],
+    ["month", "", "You bought from 23 suppliers.", "bad"],
+    ["month", "", "From 1 December to 24 December 2026.", "ok"],
+    ["", "do we have 100 bags of rice?", "Yes, 100 bags.", "bad"],
+    ["", "we bought 200 bags", "Did you say 200 bags?", "ok"],
+    ["", "is it 200 bags?", "It is not 200 bags.", "ok"],
+    ["", "", "Which item do you mean?", "ok"],
+    ["", "", "One moment, there are two names. Which one?", "ok"],
+    ["", "", "The market price is 45 rupees a kilo.", "bad"]
+  ],
+  "spoken": [
+    ["sugar", ["We have 12 ", "bags of sugar", " in the warehouse."], ["wait", "ok", "ok"]],
+    ["sugar", ["We have 14", " bags of sugar"], ["wait", "bad"]],
+    ["sugar", ["SUGAR 50KG ", "രണ്ടായിരത്തി നൂറ്റി", " അമ്പത് രൂപയ്ക്കാണ്", " വാങ്ങിയത്."], ["ok", "wait", "ok", "ok"]],
+    ["sugar", ["We have 12 ", "kilos of sugar"], ["wait", "bad"]]
+  ]
+}

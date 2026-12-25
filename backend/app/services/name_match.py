@@ -243,6 +243,15 @@ class Found(NamedTuple):
     near: list[Row]
 
 
+_SHOP = {"trader", "traders", "trading", "agency", "agencies", "brother", "brothers", "bros", "store", "stores", "company", "co", "enterprise", "enterprises", "mills", "mill", "foods", "sons", "supplier", "broker", "ട്രേഡേഴ്സ്", "ഏജൻസി", "ഏജൻസീസ്"}
+
+
+def meant(query: Any, near: list[Row]) -> list[Row]:
+    """Of the close rows, those an ANSWER may be about: every word said is close to one in the name. "ABC TRADERS" is never KALPAKA TRADERS."""
+    words = [w for w in read(str(query or "")).words if w not in _SHOP]
+    return [r for r in near if not words or all(any(_alike(w, x) for x in read(r[1]).words if x not in _SHOP) for w in words)]
+
+
 def find(query: Any, rows: list[Row], limit: int = 5) -> Found:
     said = str(query or "")
     flat = lambda t: re.sub(r"[^\w\u0d00-\u0d7f]+", " ", str(t).lower()).strip()  # noqa: E731

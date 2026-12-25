@@ -74,9 +74,9 @@ def test_bad_tool_and_args_are_reported_to_the_model_and_loop_is_bounded():
     seen = []
     ev = _collect(
         reg, OWNER,
-        _scripted([{"tool": "nope", "args": {}}, {"tool": "stock_of", "args": {}}, {"text": "sorry"}], seen),
+        _scripted([{"tool": "nope", "args": {}}, {"tool": "stock_of", "args": {}}, {"text": "", "kind": "none"}], seen),
     )
-    assert ev[-2]["text"] == "sorry"
+    assert ev[-2]["text"].startswith("That is not saved in Harisree") and ev[-2]["missing"] == "none"
     assert "error: unknown_tool" in seen[1][0][-1]["content"]
     assert "error: missing_argument" in seen[2][0][-1]["content"]
 
@@ -98,7 +98,7 @@ def test_planner_failure_gives_plain_message():
 def test_staff_without_permission_cannot_propose_write():
     reg, writes = _setup()
     nope = ToolContext("b1", "u3", "staff", {})
-    ev = _collect(reg, nope, _scripted([{"tool": "record_count", "args": {"item_id": "x"}}, {"text": "cannot"}]))
+    ev = _collect(reg, nope, _scripted([{"tool": "record_count", "args": {"item_id": "x"}}, {"text": "", "kind": "not_allowed"}]))
     assert all(e["type"] != "confirm" for e in ev) and writes == []
 
 
@@ -136,7 +136,7 @@ def test_history_is_passed_to_the_planner_before_the_new_message():
 
     async def planner(messages, tools):
         seen["m"] = messages
-        return {"text": "ok"}
+        return {"text": "ok", "kind": "hello"}
 
     hist = [{"role": "user", "content": "add 20 pieces"}, {"role": "assistant", "content": "which item?"}]
 
@@ -171,13 +171,91 @@ def test_planner_prompt_tells_the_model_today_and_how_to_read_the_rate_basis():
 def test_a_malayalam_question_never_ends_in_english():
     reg, _ = _setup()
     q = "അരി ഉണ്ടോ?"
+    look = {"tool": "stock_of", "args": {"item": "rice"}}
     # the AI is asked once more; a second English answer is let through rather than looping
-    assert _collect(reg, OWNER, _scripted([{"text": "Yes, 5 bags"}, {"text": "ഉണ്ട്, 5 ബാഗ്"}]), q)[-2]["text"] == "ഉണ്ട്, 5 ബാഗ്"
-    assert _collect(reg, OWNER, _scripted([{"text": "Yes"}, {"text": "Yes, 5 bags"}]), q)[-2]["text"] == "Yes, 5 bags"
-    assert _collect(reg, OWNER, _scripted([{"text": "Yes"}]), "Is there rice?")[-2]["text"] == "Yes"
+    assert _collect(reg, OWNER, _scripted([look, {"text": "Yes, 5 bags"}, {"text": "ഉണ്ട്, 5 ബാഗ്"}]), q)[-2]["text"] == "ഉണ്ട്, 5 ബാഗ്"
+    assert _collect(reg, OWNER, _scripted([look, {"text": "Yes"}, {"text": "Yes, 5 bags"}]), q)[-2]["text"] == "Yes, 5 bags"
+    assert _collect(reg, OWNER, _scripted([look, {"text": "Yes"}]), "Is there rice?")[-2]["text"] == "Yes"
 
     async def go():  # after a report, the server's own sentence is used
         steps = _scripted([{"tool": "stock_of", "args": {"item": "rice"}, "more": True}, {"text": "Today is Thursday"}])
         return [e async for e in run_agent(reg, OWNER, steps, q, answerers={"stock_of": lambda r, lang: f"{lang}: {r['qty']} ബാഗ്"})]
 
     assert asyncio.run(go())[-2]["text"] == "ml: 5 ബാഗ്"
+
+
+# ------------------------------------------------------------------ only what the database said
+
+NO = "That is not saved in Harisree"
+
+
+def _say(*steps, text="How much rice is there?", ctx=OWNER, **kw):
+    reg, _ = _setup()
+
+    async def go():
+        return [e async for e in run_agent(reg, ctx, _scripted(steps), text, **kw)]
+
+    return asyncio.run(go())[-2]
+
+
+def test_a_made_up_answer_is_never_shown():
+    look = {"tool": "stock_of", "args": {"item": "rice"}}
+    for lie in ("Rice: 400 bags.", "There are four hundred bags of rice.", "The purchase rate is ₹45.", "You have plenty of rice."):
+        first = [look] if lie != "You have plenty of rice." else []  # nothing was looked up at all
+        out = _say(*first, {"text": lie, "kind": "answer"}, {"text": lie, "kind": "answer"})
+        assert out["text"].startswith(NO) and out["missing"] == "unchecked", lie
+    # told that it was wrong, the AI may look it up and answer right
+    assert _say({"text": "400 bags"}, look, {"text": "5 bags"})["text"] == "5 bags"
+    # calling a lie a greeting or a question does not help it
+    assert _say({"text": "Hello! Rice is 400 bags.", "kind": "hello"}, {"text": "Rice is 400 bags", "kind": "ask"})["text"].startswith(NO)
+    assert _say({"text": "Do you mean the 400 bags?", "kind": "ask"}, {"text": "Do you mean 400 bags?", "kind": "ask"})["text"].startswith(NO)
+
+
+def test_not_saved_not_allowed_and_not_our_business_are_three_answers():
+    texts = {k: _say({"text": "It will be ₹50 next month", "kind": k})["text"] for k in ("none", "outside", "not_allowed")}
+    assert len(set(texts.values())) == 3 and not any("50" in t for t in texts.values())
+    assert "missing" not in _say({"text": "", "kind": "not_allowed"})
+    assert "സേവ് ചെയ്തിട്ടില്ല" in _say({"text": "", "kind": "none"}, text="അരി വില അടുത്ത മാസം?")["text"]
+
+
+def test_a_question_back_and_the_persons_own_number_are_fine():
+    assert _say({"text": "20 bags of which rice?", "kind": "ask"}, text="add 20 bags of rice")["text"] == "20 bags of which rice?"
+    assert _say({"text": "Hello! What do you want to know?", "kind": "hello"}, text="hi")["text"].startswith("Hello!")
+
+
+def test_the_words_on_the_screen_are_not_a_source_but_the_open_record_and_the_persons_actions_are():
+    lie = {"text": "Rice: 400 bags", "kind": "answer"}
+    assert _say(lie, lie, context={"facts": ["RICE 400 bags"]})["text"].startswith(NO)
+    page = {"page": "Item", "what": "item", "id": "x", "name": "RICE", "record": {"title": "RICE", "say": {"en": "RICE: 400 bags in the warehouse."}}}
+    assert _say(lie, page=page)["text"] == "Rice: 400 bags"
+    did = {"did": ["changed quantity 10 to 100", "save failed: supplier missing"]}
+    assert _say({"text": "You changed the quantity from 10 to 100."}, text="what did I change?", context=did)["text"].startswith("You changed")
+
+
+def test_a_supplier_that_no_result_named_is_stopped():
+    async def people():
+        return ["Surag Traders", "Anil Stores"]
+
+    look, lie = {"tool": "stock_of", "args": {"item": "rice"}}, {"text": "Rice comes from Surag Traders."}
+    assert _say(look, lie, lie, people=people)["text"].startswith(NO)
+
+
+def test_two_questions_in_one_message_get_both_answers():
+    reg, _ = _setup()
+
+    async def go():
+        steps = _scripted([{"tools": [{"tool": "stock_of", "args": {"item": "rice"}}, {"tool": "stock_of", "args": {"item": "sugar"}}]}])
+        return [e async for e in run_agent(reg, OWNER, steps, "rice and sugar?", answerers={"stock_of": lambda r, lang: f"{r['item']} {r['qty']} bags."})]
+
+    ev = asyncio.run(go())
+    assert [e["type"] for e in ev] == ["tool", "data", "tool", "data", "text", "done"] and ev[-2]["text"] == "rice 5 bags. sugar 5 bags."
+
+
+def test_what_is_this_needs_no_ai():
+    from app.services.agent_loop import here_plan
+
+    item = {"what": "item", "id": "abc"}
+    for q in ("What is this?", "what's this page", "explain this item", "ഇത് എന്താണ്?"):
+        assert here_plan(q, item) == {"tool": "report", "args": {"topic": "item", "id": "abc"}}
+    assert here_plan("what is here", {"guide": "stock"})["args"] == {"topic": "how_to", "name": "stock"}
+    assert here_plan("what is this price", item) is None and here_plan("what is this", None) is None

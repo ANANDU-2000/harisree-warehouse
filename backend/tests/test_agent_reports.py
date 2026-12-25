@@ -57,10 +57,11 @@ def test_every_topic_answers_and_empty_businesses_do_not_break():
     name = client.get(f"/v1/businesses/{bid}/catalog-items/{iid}", headers=h).json()["name"]
     empty_h, empty_bid = _owner_and_business()
     for topic in TOPICS:
-        r = _report(h, bid, topic=topic, **({"name": name} if topic in ("item", "sellers") else {}))
+        said = {t: name for t in ("item", "sellers", "history")} | {"bill": "1", "supplier": "Nobody", "broker": "Nobody", "category": "General", "how_to": "purchase"}
+        r = _report(h, bid, topic=topic, **({"name": said[topic]} if topic in said else {}))
         assert r.status_code == 200, (topic, r.text)
         assert r.json()["result"]["say"]["ml"], topic
-        if topic not in ("item", "sellers"):
+        if topic not in said:
             assert _report(empty_h, empty_bid, topic=topic).status_code == 200, topic
     assert _report(h, bid, topic="weather").status_code == 422
     assert _report(h, bid, topic="purchases", date_from="2026-02-01", date_to="2026-01-01").status_code == 422
@@ -70,7 +71,7 @@ def test_staff_never_get_money_from_a_report():
     h, bid, iid, _ = _shop()
     name = client.get(f"/v1/businesses/{bid}/catalog-items/{iid}", headers=h).json()["name"]
     staff = _staff_headers(h, bid)
-    for topic in ("purchases", "suppliers", "brokers", "prices"):
+    for topic in ("purchases", "suppliers", "brokers", "prices", "payments"):
         assert _report(staff, bid, topic=topic).status_code == 403, topic
     for topic in ("item", "stock", "low_stock", "sold", "not_checked", "deliveries"):
         r = _report(staff, bid, topic=topic, **({"name": name} if topic == "item" else {}))

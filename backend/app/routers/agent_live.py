@@ -18,9 +18,10 @@ from app.deps import get_current_user, require_membership
 from app.middleware.rate_limit import SlidingWindowLimiter
 from app.models import AgentPendingAction, CatalogItem, Membership, User
 from app.models.stock_physical_count import StockPhysicalCount
-from app.routers.agent_tools import REGISTRY, ScreenIn, _ctx, _enforce_cap, _http
+from app.routers.agent_tools import REGISTRY, ScreenIn, _ctx, _enforce_cap, _http, _open_page
 from app.services import agent_actions as A
 from app.services import agent_records as RECORDS
+from app.services import agent_reports_more as MORE
 from app.services import live_voice as L
 from app.services.agent_reports import amount, num, rate
 from app.services import ai_limits, ai_meter, ai_setup, buying_memory, learned_words
@@ -108,14 +109,87 @@ async def live_time(business_id: uuid.UUID, m: Member, db: Db):
 
 
 @router.get("/tip")
-async def tip(business_id: uuid.UUID, m: Member, user: Me, db: Db, page: str = Query(max_length=20), item_id: uuid.UUID | None = None, closed: str = Query("", max_length=6000)) -> dict[str, Any] | None:
+async def tip(business_id: uuid.UUID, m: Member, user: Me, db: Db, page: str = Query(max_length=20), item_id: uuid.UUID | None = None, closed: str = Query("", max_length=6000), lang: Literal["en", "ml"] = "en") -> dict[str, Any] | None:
     """One useful line for the page being looked at, made from the real numbers. No AI, so it is instant and free. None = nothing worth saying.
     ``closed`` = tips already closed today; the next best one is given instead."""
     seen = set(closed.split(","))
     async for t in _tips(_ctx(business_id, m, db, user), m, page, item_id):
         if t["key"] not in seen:
-            return t
+            return _in(t, lang)
     return None
+
+
+def _in(t: dict[str, Any], lang: str) -> dict[str, Any]:
+    ml = t.pop("ml", None)
+    return {**t, "text": ml} if lang == "ml" and ml else t
+
+
+@router.post("/page")
+async def open_page(business_id: uuid.UUID, body: ScreenIn, m: Member, user: Me, db: Db) -> dict[str, Any]:
+    """The record that is open on a page, for the live talk: the short form the voice reads, and the full one its words are checked against."""
+    from app.services.page_facts import for_ai
+
+    page = await _open_page(_ctx(business_id, m, db, user), body) or {}
+    return {"page": for_ai(page), "facts": page.get("record")}
+
+
+class AdviceIn(BaseModel):
+    draft: dict[str, Any] = Field(default_factory=dict)  # the purchase as it is on the page
+    closed: list[Annotated[str, Field(max_length=200)]] = Field(default_factory=list, max_length=60)
+    lang: Literal["en", "ml"] = "en"
+
+
+@router.post("/advice")
+async def advice(business_id: uuid.UUID, body: AdviceIn, m: Member, user: Me, db: Db) -> dict[str, Any] | None:
+    """One line about the purchase being filled in, the most serious first. No AI. None = nothing worth saying."""
+    ctx = _ctx(business_id, m, db, user)
+    async for t in _purchase_advice(ctx, body.draft):
+        if t["key"] not in body.closed:
+            return _in(t, body.lang)
+    return None
+
+
+FAR_ABOVE = 3.0  # this many times the usual quantity is worth a look
+
+
+async def _purchase_advice(ctx: ToolContext, draft: dict[str, Any]):
+    from app.models import TradePurchase, TradePurchaseLine
+
+    bid, staff = uuid.UUID(str(ctx.business_id)), should_redact_financials(ctx.role)
+    lines = [x for x in (draft.get("lines") or [])[:30] if isinstance(x, dict)]
+    ids = [i for x in lines if (i := MORE._uuid(x.get("catalog_item_id")))]
+    names = dict((await ctx.db.execute(select(CatalogItem.id, CatalogItem.name).where(CatalogItem.business_id == bid, CatalogItem.id.in_(ids)))).all()) if ids else {}
+    if not names:
+        return
+    for x in lines:
+        iid, unit = MORE._uuid(x.get("catalog_item_id")), str(x.get("unit") or "").lower()
+        try:
+            qty = float(x.get("qty") or 0)
+        except (TypeError, ValueError):
+            continue
+        if iid not in names or qty <= 0:
+            continue
+        usual = (await buying_memory.item_memory(ctx.db, bid, iid, money=False))["usual"].get("qty")
+        if usual and usual["unit"] == unit and usual["qty"] > 0 and qty >= usual["qty"] * FAR_ABOVE:
+            was, now = amount(usual["qty"], unit), num(qty)
+            yield {"key": f"qty:{iid}:{now}", "text": f"{names[iid]}: usual is {was}. You typed {now}.", "ml": f"{names[iid]}: സാധാരണ {was}. നിങ്ങൾ എഴുതിയത് {now}."}
+    if sup := MORE._uuid(draft.get("supplier_id")):
+        T, N = TradePurchase, TradePurchaseLine
+        row = (await ctx.db.execute(
+            select(T.id, T.human_id, N.item_name).join(N, N.trade_purchase_id == T.id)
+            .where(T.business_id == bid, T.supplier_id == sup, T.purchase_date == business_today(), T.status.notin_(MORE._DEAD), N.catalog_item_id.in_(list(names))).order_by(T.created_at.desc()).limit(1)
+        )).first()
+        if row:
+            yield {"key": f"same:{row.id}", "text": f"Bill {row.human_id} of today already has {row.item_name} from this supplier.", "ml": f"ഈ സപ്ലയറുടെ ഇന്നത്തെ ബില്ലിൽ ({row.human_id}) {row.item_name} ഉണ്ട്.", "label": "Open bill", "to": f"/purchase/detail/{row.id}"}
+    from app.services.agent_purchase_card import build_card
+
+    try:
+        card = (await build_card(ctx, draft))[0]
+    except (ToolError, HTTPException, ValueError, KeyError, TypeError):
+        return  # a half filled form is no reason for an error
+    for kinds in (("way",) if staff else ("price", "way")):
+        if t := await _buying_tip(ctx, card, kinds):
+            yield {"key": "buy:" + t["en"][:180], "text": t["en"], "ml": t["ml"]}
 
 
 async def _due(ctx: ToolContext, item_id: uuid.UUID | None = None) -> dict[str, Any] | None:
@@ -129,7 +203,7 @@ async def _due(ctx: ToolContext, item_id: uuid.UUID | None = None) -> dict[str, 
     if name is None:
         return None
     go = {"label": "Order it", "to": f"/purchase/new?items={d['item']}"} if not should_redact_financials(ctx.role) and _may("create_purchase", ctx) else {"label": "Open item", "to": f"/catalog/item/{d['item']}"}
-    return {"key": f"due:{d['item']}:{d['due_on']}", "text": f"{name} is bought about every {d['every_days']} days. It is day {d['since']}.", **go}
+    return {"key": f"due:{d['item']}:{d['due_on']}", "text": f"{name} is bought about every {d['every_days']} days. It is day {d['since']}.", "ml": f"{name} ഏകദേശം {d['every_days']} ദിവസം കൂടുമ്പോൾ വാങ്ങും. ഇന്ന് {d['since']}-ാം ദിവസം.", **go}
 
 
 def _low_tip(ctx: ToolContext, page: str, snap: dict[str, Any]) -> dict[str, Any]:
@@ -138,9 +212,10 @@ def _low_tip(ctx: ToolContext, page: str, snap: dict[str, Any]) -> dict[str, Any
     need = max(0.0, it["reorder_level"] - it["current_stock"])
     order = {"label": "Order now", "to": "/purchase/new?items=" + ",".join(i["id"] for i in snap["items"])} if not staff and _may("create_purchase", ctx) else {"label": "Show them", "to": "/staff/low-stock" if staff else "/stock/low-stock"}
     if page == "home":
-        return {"key": key, "text": f"{n} {'item is' if n == 1 else 'items are'} low. First: {it['name']}.", **order}
+        return {"key": key, "text": f"{n} {'item is' if n == 1 else 'items are'} low. First: {it['name']}.", "ml": f"{n} ഐറ്റം കുറവാണ്. ആദ്യം: {it['name']}.", **order}
     left = "none left" if it["out"] else f"{amount(it['current_stock'], it['unit'])} left"
-    return {"key": "stock:" + key, "text": f"{it['name']}: {left}" + (f", order {amount(need, it['unit'])}." if need else "."), "label": "Open item", "to": f"/catalog/item/{it['id']}"}
+    left_ml = "തീർന്നു" if it["out"] else f"{amount(it['current_stock'], it['unit'])} ബാക്കി"
+    return {"key": "stock:" + key, "text": f"{it['name']}: {left}" + (f", order {amount(need, it['unit'])}." if need else "."), "ml": f"{it['name']}: {left_ml}" + (f", {amount(need, it['unit'])} വാങ്ങണം." if need else "."), "label": "Open item", "to": f"/catalog/item/{it['id']}"}
 
 
 async def _tips(ctx: ToolContext, m: Membership, page: str, item_id: uuid.UUID | None):
@@ -157,28 +232,28 @@ async def _tips(ctx: ToolContext, m: Membership, page: str, item_id: uuid.UUID |
             yield d
         if page == "home" and (m.role or "") in ("owner", "admin") and (twins := await buying_memory.twins(db, business_id)):
             a, b = twins[0]["people"][:2]
-            yield {"key": f"twins:{a['id']}:{b['id']}", "text": f"{a['name']} and {b['name']} look like the same {twins[0]['kind']}. Two names split the price history.", "label": "Open Contacts", "to": "/contacts"}
+            yield {"key": f"twins:{a['id']}:{b['id']}", "text": f"{a['name']} and {b['name']} look like the same {twins[0]['kind']}. Two names split the price history.", "ml": f"{a['name']}, {b['name']}: ഒരാൾ തന്നെയാണെന്ന് തോന്നുന്നു.", "label": "Open Contacts", "to": "/contacts"}
     if page == "item" and item_id:
         item = (await db.execute(select(CatalogItem).where(CatalogItem.id == item_id, CatalogItem.business_id == business_id, CatalogItem.deleted_at.is_(None)))).scalar_one_or_none()
         if item is None:
             return
         at = (await db.execute(select(func.max(StockPhysicalCount.counted_at)).where(StockPhysicalCount.item_id == item_id))).scalar_one_or_none()
         if at is None:
-            yield {"key": f"item:{item_id}:never", "text": "This item was never counted on the shelf. Say the number to me, or tap Physical."}
+            yield {"key": f"item:{item_id}:never", "text": "This item was never counted on the shelf. Say the number to me, or tap Physical.", "ml": "ഈ ഐറ്റം ഇതുവരെ എണ്ണിയിട്ടില്ല. എണ്ണം എന്നോട് പറയൂ, അല്ലെങ്കിൽ Physical തൊടൂ."}
         days = 0 if at is None else (business_today() - (at if at.tzinfo else at.replace(tzinfo=timezone.utc)).astimezone(business_tz()).date()).days
         if days >= 3:
-            yield {"key": f"item:{item_id}:{days}", "text": f"Not counted for {days} days. Say the number to me, or tap Physical."}
+            yield {"key": f"item:{item_id}:{days}", "text": f"Not counted for {days} days. Say the number to me, or tap Physical.", "ml": f"{days} ദിവസമായി എണ്ണിയിട്ടില്ല. എണ്ണം എന്നോട് പറയൂ, അല്ലെങ്കിൽ Physical തൊടൂ."}
         if d := await _due(ctx, item_id):
             yield d
         known = (await buying_memory.sellers(db, business_id, [item_id], money=False)).get(str(item_id))
         if known and known["sellers"] and (who := known["sellers"][0])["phone"]:
-            yield {"key": f"seller:{item_id}:{who['id']}", "text": f"Usual supplier: {who['name']}.", "label": "Call", "to": "tel:" + "".join(c for c in who["phone"] if c in "+0123456789")}
+            yield {"key": f"seller:{item_id}:{who['id']}", "text": f"Usual supplier: {who['name']}.", "ml": f"സ്ഥിരം സപ്ലയർ: {who['name']}.", "label": "Call", "to": "tel:" + "".join(c for c in who["phone"] if c in "+0123456789")}
     if page == "purchases":
         n, bills = await R.waiting_bills(ctx, 1)
         p, sup = bills[0] if n else (None, "")
         days = (business_today() - p.purchase_date).days if p else 0
         if days >= 2:
-            yield {"key": f"wait:{p.id}:{days}", "text": f"{sup}: ordered {days} days ago, not received.", "label": "Open bill", "to": f"/purchase/detail/{p.id}"}
+            yield {"key": f"wait:{p.id}:{days}", "text": f"{sup}: ordered {days} days ago, not received.", "ml": f"{sup}: ഓർഡർ ചെയ്തിട്ട് {days} ദിവസമായി, കിട്ടിയിട്ടില്ല.", "label": "Open bill", "to": f"/purchase/detail/{p.id}"}
         if d := await _due(ctx):
             yield d
     if page == "reports" and not staff and (m.role == "owner" or ctx.permissions.get("reports_access")):
@@ -186,7 +261,56 @@ async def _tips(ctx: ToolContext, m: Membership, page: str, item_id: uuid.UUID |
         ch = out["metrics"][0].get("change")
         if ch is None or abs(ch) < 5:
             return
-        yield {"key": f"spend:{business_today():%Y-%m}:{round(ch)}", "text": f"Spend is {'up' if ch > 0 else 'down'} {num(abs(round(ch)))}% on the same days last month."}
+        yield {"key": f"spend:{business_today():%Y-%m}:{round(ch)}", "text": f"Spend is {'up' if ch > 0 else 'down'} {num(abs(round(ch)))}% on the same days last month.", "ml": f"വാങ്ങിയ തുക കഴിഞ്ഞ മാസം ഇതേ ദിവസങ്ങളേക്കാൾ {num(abs(round(ch)))}% {'കൂടുതൽ' if ch > 0 else 'കുറവ്'}."}
+    if page == "bill" and item_id:
+        async for t in _bill_tips(ctx, item_id, staff):
+            yield t
+    if page == "supplier" and item_id and not staff:
+        async for t in _supplier_tips(ctx, item_id):
+            yield t
+    if page == "low":
+        for it in (await A.low_stock_snapshot(db, business_id, limit=5))["items"]:
+            last = (await buying_memory.item_memory(db, business_id, uuid.UUID(it["id"]), money=False))["last"]
+            if not last or not last.get("supplier"):
+                continue
+            who, much = last["supplier"]["name"], amount(last["qty"], last["unit"])
+            go = {"label": "Order it", "to": f"/purchase/new?items={it['id']}"} if not staff and _may("create_purchase", ctx) else {"label": "Open item", "to": f"/catalog/item/{it['id']}"}
+            yield {"key": f"again:{it['id']}:{last['booked']}", "text": f"{it['name']}: last bought {much} from {who}.", "ml": f"{it['name']}: അവസാനം {who}-ൽ നിന്ന് {much} വാങ്ങി.", **go}
+
+
+async def _bill_tips(ctx: ToolContext, bill_id: uuid.UUID, staff: bool):
+    from app.models import TradePurchase
+
+    today = business_today()
+    p = next(iter(await MORE._bills_of(ctx, TradePurchase.id == bill_id)), None)
+    if p is None:
+        return
+    days = (today - p.purchase_date).days
+    if days >= 2 and MORE.stage(p) != "Received":
+        yield {"key": f"wait:{p.id}:{days}", "text": f"Ordered {days} days ago, not received yet.", "ml": f"ഓർഡർ ചെയ്തിട്ട് {days} ദിവസമായി, കിട്ടിയിട്ടില്ല.", "label": "Receive goods", "to": f"/{'staff' if staff else 'purchase'}/receive/{p.id}"}
+    owed, due = MORE.balance(p), MORE.due_on(p)
+    if staff or not owed or not due or (due - today).days > 7:
+        return
+    late = (today - due).days
+    when, ml = (f"{late} {'day' if late == 1 else 'days'} late", f"{late} ദിവസം വൈകി") if late > 0 else ("due today", "ഇന്ന് കൊടുക്കണം") if late == 0 else (f"due on {due:%d %b}", f"{due:%d %b}-ന് കൊടുക്കണം")
+    yield {"key": f"owed:{p.id}:{late}", "text": f"Balance {MORE.inr(owed)}, {when}.", "ml": f"ബാക്കി {num(round(owed))} രൂപ, {ml}."}
+
+
+async def _supplier_tips(ctx: ToolContext, supplier_id: uuid.UUID):
+    from app.models import TradePurchase
+
+    today, bid = business_today(), uuid.UUID(str(ctx.business_id))
+    late = sorted((b for b in await MORE._bills_of(ctx, TradePurchase.supplier_id == supplier_id) if MORE.balance(b) and (d := MORE.due_on(b)) and d < today), key=MORE.due_on)
+    if late:
+        total, n = round(sum(map(MORE.balance, late)), 2), len(late)
+        yield {"key": f"late:{supplier_id}:{n}:{total}", "text": f"{MORE.inr(total)} is late on {n} {'bill' if n == 1 else 'bills'}.", "ml": f"{n} ബില്ലിൽ {num(round(total))} രൂപ വൈകി.", "label": "Open bill", "to": f"/purchase/detail/{late[0].id}"}
+    usual = (await buying_memory.usual_items(ctx.db, bid, suppliers=[supplier_id], money=False, limit=5)).get(str(supplier_id), [])
+    low = {i["id"]: i for i in (await A.low_stock_snapshot(ctx.db, bid, limit=50))["items"]}
+    for u in usual:
+        if it := low.get(u["id"]):
+            left = "none left" if it["out"] else f"{amount(it['current_stock'], it['unit'])} left"
+            left_ml = "തീർന്നു" if it["out"] else f"{amount(it['current_stock'], it['unit'])} ബാക്കി"
+            yield {"key": f"sup-low:{supplier_id}:{u['id']}", "text": f"{u['name']} is low, {left}. You usually buy it here.", "ml": f"{u['name']} കുറവാണ്, {left_ml}. സാധാരണ ഇവിടെ നിന്നാണ് വാങ്ങുന്നത്.", **({"label": "Order it", "to": f"/purchase/new?items={u['id']}"} if _may("create_purchase", ctx) else {})}
 
 
 @router.post("/live-token")
@@ -210,15 +334,21 @@ async def live_token(business_id: uuid.UUID, body: StartIn, m: Member, user: Me,
     buy, count = _may("create_purchase", ctx), _may("record_physical_count", ctx)
     names = await L._names(db, business_id, with_suppliers=buy)
     from app.services import agent_reports as R
+    from app.services.page_facts import for_ai
 
+    page = await _open_page(ctx, body.screen) or {}
+    seen = body.screen.for_ai() if body.screen else None
+    if seen and page.get("what"):
+        seen["open"] = for_ai(page)
+    how_many = await R.run_report(ctx, {"topic": "lists"})
     system = L.instructions(
-        name=(user.name or "").split(" ")[0], role=m.role, items=names.items, suppliers=names.suppliers, brokers=names.brokers, money=money, screen=body.screen.for_ai() if body.screen else None, malayalam=body.lang == "ml", how_many=(await R.run_report(ctx, {"topic": "lists"}))["say"]["en"],
+        name=(user.name or "").split(" ")[0], role=m.role, items=names.items, suppliers=names.suppliers, brokers=names.brokers, money=money, screen=seen, malayalam=body.lang == "ml", how_many=how_many["say"]["en"],
     )
     token = await L.one_time_key(key, L.setup(cfg.live_voice_model, cfg.live_voice_name, system, L.tools_for(buy, count, money, _may("create_item", ctx), [a for a in RECORDS.ACTIONS if _may(a, ctx)]), body.resume if going_on else None), left)
     if token is None:
         return {"on": False}
     sid = body.session_id if going_on else await L.open_session(db, business_id, m.user_id, cfg.live_voice_model)
-    return {"on": True, "token": token, "url": L.SOCKET_URL, "model": f"models/{cfg.live_voice_model}", "session_id": str(sid), "seconds_left": left}
+    return {"on": True, "token": token, "url": L.SOCKET_URL, "model": f"models/{cfg.live_voice_model}", "session_id": str(sid), "seconds_left": left, "facts": [how_many, page.get("record")]}
 
 
 @router.post("/live-beat")
@@ -417,7 +547,7 @@ def _same(a: dict[str, Any], b: dict[str, Any]) -> bool:
     return {k: v for k, v in a.items() if k not in drop} == {k: v for k, v in b.items() if k not in drop}
 
 
-async def _buying_tip(ctx: ToolContext, card: dict[str, Any]) -> dict[str, str] | None:
+async def _buying_tip(ctx: ToolContext, card: dict[str, Any], kinds: tuple[str, ...] = ("price", "way")) -> dict[str, str] | None:
     """One fact worth knowing before this purchase is saved, from real bills only: a price that moved, or the same goods still on the way."""
     from app.models import TradePurchase, TradePurchaseLine
     from app.services.trade_purchase_service import pending_delivery_filters
@@ -427,10 +557,12 @@ async def _buying_tip(ctx: ToolContext, card: dict[str, Any]) -> dict[str, str] 
         h, rate = ln.get("hint") or {}, ln.get("rate")
         if h.get("rate_from") == "bill" and h.get("rate") and rate and h.get("basis") == ln.get("rate_basis_key") and abs(rate / h["rate"] - 1) >= 0.03:
             moved.append((abs(rate / h["rate"] - 1), ln["item"]["name"], rate - h["rate"], h["rate"]))
-    if moved:
+    if moved and "price" in kinds:
         _, name, diff, last = max(moved)
         en = f"{name} is {_rs(abs(diff))} {'more' if diff > 0 else 'less'} than last time, which was {_rs(last)}."
         return {"en": en, "ml": f"{name}: കഴിഞ്ഞ തവണ {num(last)} രൂപ ആയിരുന്നു, ഇപ്പോൾ {num(abs(round(diff, 2)))} രൂപ {'കൂടുതൽ' if diff > 0 else 'കുറവ്'}."}
+    if "way" not in kinds:
+        return None
     ids = [uuid.UUID(ln["item"]["id"]) for ln in card["lines"] if ln["item"].get("id")]
     row = (await ctx.db.execute(
         select(TradePurchaseLine.item_name, TradePurchaseLine.qty, TradePurchaseLine.unit, TradePurchase.purchase_date).join(TradePurchase, TradePurchase.id == TradePurchaseLine.trade_purchase_id)
