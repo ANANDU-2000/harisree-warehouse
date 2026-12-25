@@ -126,8 +126,17 @@ test('list all suppliers gives the names, how to gives the steps', async ({ page
   await page.goto('/assistant')
   const ask = async (q: string) => { await page.getByRole('textbox', { name: 'Message' }).fill(q); await page.getByRole('button', { name: /send/i }).click() }
   await ask('list all suppliers')
-  const list = page.getByRole('link', { name: new RegExp(supplier) }).or(page.getByRole('button', { name: new RegExp(supplier) })).first()
-  await expect(list).toBeVisible()
+  const names = page.locator('main a[href^="/supplier/"]')
+  const known = (await call<unknown[]>(`/v1/businesses/${s.businessId}/suppliers`, { token: s.owner.access })).length
+  await expect(names).toHaveCount(Math.min(8, known))
+  if (known > 8) { // the rest is one tap away, and one tap closes it again
+    await page.getByTestId('report-all').last().click()
+    const sheet = page.getByRole('dialog')
+    await expect(sheet.locator('a[href^="/supplier/"]')).toHaveCount(Math.min(50, known))
+    await expect(sheet.getByRole('link', { name: new RegExp(supplier) })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(sheet).toHaveCount(0)
+  } else await expect(page.getByRole('link', { name: new RegExp(supplier) })).toBeVisible()
   await expect(page.getByText('NaN')).toHaveCount(0)
   await fits(page)
   await ask('how to connect chatgpt')

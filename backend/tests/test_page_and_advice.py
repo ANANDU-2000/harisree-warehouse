@@ -295,6 +295,15 @@ def test_the_guide_is_found_by_what_people_say(said, title):
 
 
 def test_delete_is_refused_in_plain_words(monkeypatch):
+    from app.routers import agent_tools as A
+
+    async def never(messages, tools):
+        raise AssertionError("no AI is needed to refuse")
+
+    async def planner(*_a):
+        return never
+
+    monkeypatch.setattr(A, "get_planner", planner)
     h, bid, *_ = _shop()
     r = client.post(f"/v1/businesses/{bid}/agent/chat", headers=h, json={"message": "delete the last bill"})
     assert "I cannot delete anything" in r.text and '"card"' not in r.text
@@ -335,10 +344,10 @@ def test_list_them_gives_the_names_not_only_a_total():
     assert sorted(r["title"] for r in s["rows"]) == sorted(p["name"] for p in pages) and s["rows"][0]["to"].startswith("/supplier/")
     assert _report(h, bid, topic="lists", show="brokers")["say"]["en"] == "No broker is saved in Harisree."
     assert _report(h, bid, topic="lists", show="categories")["rows"] and _report(h, bid, topic="lists", show="subcategories")["rows"]
-    for i in range(9):
+    for i in range(51):
         client.post(f"/v1/businesses/{bid}/suppliers", headers=h, json={"name": f"Zed Traders {i}", "location": "Kochi", "phone": f"98470123{i:02d}"})
     s = _report(h, bid, topic="lists", show="suppliers")
-    assert len(s["rows"]) == 8 and s["more"] == len(pages) + 1 and "984701" not in json.dumps(s)
+    assert len(s["rows"]) == 50 and s["more"] == len(pages) + 1 and "984701" not in json.dumps(s)
     staff = _report(_staff_headers(h, bid), bid, topic="lists", show="suppliers")
     assert staff["rows"] and "to" not in staff["rows"][0] and "\u20b9" not in json.dumps(staff, ensure_ascii=False)
 

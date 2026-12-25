@@ -377,6 +377,7 @@ def guide_keys() -> str:
     return ", ".join(f"{t['key']} ({t['title']['en']})" for t in guide())
 
 
+LIST_ROWS = 50
 LISTS = ("items", "suppliers", "brokers", "categories", "subcategories")
 _LIST_ML = {"items": "ഐറ്റം", "suppliers": "സപ്ലയർ", "brokers": "ബ്രോക്കർ", "categories": "കാറ്റഗറി", "subcategories": "സബ് കാറ്റഗറി"}
 
@@ -384,7 +385,6 @@ _LIST_ML = {"items": "ഐറ്റം", "suppliers": "സപ്ലയർ", "brok
 async def listing(ctx: ToolContext, args: dict[str, Any], today: date) -> dict[str, Any]:
     """The names themselves: "list all suppliers", "list the items with stock". Items by what is in hand, the others by name. No money, no phone."""
     from app.models import Broker, CategoryType, ItemCategory
-    from app.services.agent_reports import MAX_ROWS
     from app.services.staff_view import should_redact_financials
     from app.services.unit_normalization import catalog_stock_unit
 
@@ -396,7 +396,7 @@ async def listing(ctx: ToolContext, args: dict[str, Any], today: date) -> dict[s
         hand = await in_hand_map(ctx.db, bid, [i.id for i in items])
         items = sorted(items, key=lambda i: (-float(hand[i.id]), i.name))
         n = len(items)
-        rows = [{"id": str(i.id), "title": i.name, "value": float(hand[i.id]), "unit": unit_word(catalog_stock_unit(i), float(hand[i.id])), "kind": "qty", "to": f"/catalog/item/{i.id}"} for i in items[:MAX_ROWS]]
+        rows = [{"id": str(i.id), "title": i.name, "value": float(hand[i.id]), "unit": unit_word(catalog_stock_unit(i), float(hand[i.id])), "kind": "qty", "to": f"/catalog/item/{i.id}"} for i in items[:LIST_ROWS]]
         action = {"label": "Open Stock", "to": "/stock"}
     else:
         if what in ("suppliers", "brokers"):
@@ -408,7 +408,7 @@ async def listing(ctx: ToolContext, args: dict[str, Any], today: date) -> dict[s
             q, page = select(CategoryType.id, CategoryType.name).join(ItemCategory, ItemCategory.id == CategoryType.category_id).where(ItemCategory.business_id == bid), None
         got = sorted((await ctx.db.execute(q)).all(), key=lambda r: r[1].lower())
         n = len(got)
-        rows = [{"id": str(i), "title": name, **({"to": f"{page}{i}"} if page else {})} for i, name in got[:MAX_ROWS]]
+        rows = [{"id": str(i), "title": name, **({"to": f"{page}{i}"} if page else {})} for i, name in got[:LIST_ROWS]]
         action = {"label": "Open Stock", "to": "/stock"} if staff or what in ("categories", "subcategories") else {"label": "Open Contacts", "to": "/contacts?tab=brokers" if what == "brokers" else "/contacts"}
     one = {"categories": "category", "subcategories": "subcategory"}.get(what, what[:-1])
     names = ", ".join(r["title"] + (f" {amount(r['value'], r['unit'])}" if what == "items" else "") for r in rows[:3])

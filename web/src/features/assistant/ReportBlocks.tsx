@@ -175,7 +175,8 @@ function partsOf(r: Report): Part[] {
   const t = r.trend, b = r.bars
   if (t && t.points.length > 1) out.push({ key: 'trend', tab: 'Chart', title: t.title, count: 0, more: 0, fits: 0, draw: () => <TrendPart t={t} price={r.topic === 'item' || r.topic === 'prices'} /> })
   if (b && b.items.length > 0) out.push({ key: 'bars', tab: b.tab ?? b.title, title: b.title, count: b.items.length, more: 0, fits: 4, draw: (all) => <BarsPart b={b} all={all} /> })
-  const list = (key: string, title: string, rows: Row[] | undefined, more = 0) => { if (rows?.length) out.push({ key, tab: title, title, count: rows.length, more, fits: 3, draw: (all) => <RowList rows={all ? rows : rows.slice(0, 3)} /> }) }
+  const fits = r.topic === 'lists' ? 8 : 3 // "list them" wants the names at once
+  const list = (key: string, title: string, rows: Row[] | undefined, more = 0) => { if (rows?.length) out.push({ key, tab: title, title, count: rows.length, more, fits, draw: (all) => <RowList rows={all ? rows : rows.slice(0, fits)} /> }) }
   list('rows', r.rows_title ?? r.title, r.rows, r.more)
   list('bills', 'Bills', r.bills, r.bills_more)
   return out
