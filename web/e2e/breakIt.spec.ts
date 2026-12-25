@@ -68,8 +68,8 @@ for (const role of ['owner', 'admin', 'manager', 'staff'] as Role[]) {
         await page.goto(url(path))
         await settled(page).catch(() => bad.push(`${role} ${path}: never finished loading`))
         await look(page, role, path, bad)
-        const price = page.locator('main').getByText(/₹\s?\d/)
-        if (role === 'staff' && (await price.count())) bad.push(`staff ${path}: shows "${(await price.first().innerText()).slice(0, 90)}"`)
+        const price = role === 'staff' && (await page.locator('main').getByText(/₹\s?\d/).allInnerTexts()).find((t) => t.trim()) // the closed "About this software" names what the app costs
+        if (price) bad.push(`staff ${path}: shows "${price.slice(0, 90)}"`)
         if (role === 'staff' && /^\/(home|reports|settings\/(users|credentials|app-health)|supplier)/.test(path) && new URL(page.url()).pathname === url(path)) bad.push(`staff may open ${path}`)
       }
       await ctx.close()

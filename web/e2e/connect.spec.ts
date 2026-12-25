@@ -38,7 +38,7 @@ test('sign in, Allow, use, disconnect', async ({ page, baseURL }) => {
   await expect(page.getByTestId('connected-address')).toContainText('/mcp')
   await page.getByTestId('steps-claude').locator('summary').click()
   await page.getByTestId('steps-chatgpt').locator('summary').click()
-  await expect(page.getByText('Gemini', { exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /^Gemini, or any AI/ })).toBeVisible()
   await fits(page)
   await shot(page, 'settings')
 

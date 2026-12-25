@@ -1,5 +1,6 @@
 """Try to break the server: every address, every role, with wrong, empty, huge and strange data. A wrong request gets a clear "no", never a server fault,
 staff never receive a price, and nobody reaches another shop."""
+import asyncio
 import copy
 import re
 import uuid
@@ -7,7 +8,9 @@ import uuid
 import pytest
 from fastapi.testclient import TestClient
 
+from app.database import async_session_factory
 from app.main import app
+from app.models import Business
 from tests.test_agent_records import S
 from tests.test_staff_financial_redaction import _staff_headers
 from tests.test_stock_in_hand import client
@@ -182,9 +185,15 @@ def test_the_public_label_lookup_finds_one_item_and_gives_no_price(shop):
     r = calm.get("/public/items/lookup", params={"barcode": code, "business": shop.bid})
     assert r.status_code == 200, r.text
     assert r.json()["name"] and not list(money_in(r.json()))
-    S()  # the test shops share one name: neither is guessed
-    name = client.get("/v1/me/businesses", headers=shop.h).json()[0]["name"]
-    for business in (name, "no such shop", str(uuid.uuid4())):
+    twins = f"Twin {code}"
+
+    async def two_shops_with_one_name():
+        async with async_session_factory() as db:
+            db.add_all([Business(name=twins), Business(name=twins)])
+            await db.commit()
+
+    asyncio.run(two_shops_with_one_name())
+    for business in (twins, "no such shop", str(uuid.uuid4())):
         assert calm.get("/public/items/lookup", params={"barcode": code, "business": business}).status_code == 404
 
 
