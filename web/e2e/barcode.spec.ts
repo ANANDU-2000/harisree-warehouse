@@ -98,6 +98,11 @@ test('staff scan a new web label, count on the card, and a USB scan opens the ne
   // A scanner types the next code into the focused count field and presses Enter.
   await page.keyboard.type(b.item_code); await page.keyboard.press('Enter')
   await expect(card).toContainText(b.itemName)
+  // On a slow phone the keys come slowly: still a scan, never a count.
+  await page.keyboard.type(a.item_code, { delay: 90 }); await page.keyboard.press('Enter')
+  await expect(card).toContainText(a.itemName)
+  await page.keyboard.type(b.item_code); await page.keyboard.press('Enter')
+  await expect(card).toContainText(b.itemName)
   await expect(page.getByTestId('card-system')).toContainText('20')
   expect(await a.now()).toEqual([50, 50])
   await page.getByLabel(/Physical stock now/).fill('17')

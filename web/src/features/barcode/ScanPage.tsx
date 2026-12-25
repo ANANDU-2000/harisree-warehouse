@@ -82,21 +82,26 @@ function useCamera(onCode: (c: string) => boolean) {
 /**
  * A USB or Bluetooth scanner types the code like a very fast keyboard, then Enter. While the count field is ready,
  * that must open the scanned item, never save the code as a count of 8,901,234,567,890.
+ * On a slow phone the keys can come slowly: a text with letters, or 8 digits and more, is a code at any speed.
  */
 function useScannerKeys(active: boolean, onCode: (c: string) => void) {
   const cb = useRef(onCode); cb.current = onCode
   useEffect(() => {
     if (!active) return
-    let buf = ''; let last = 0
+    let buf = '', all = '', last = 0
+    const clear = () => { buf = all = '' }
     const down = (e: KeyboardEvent) => {
       const fast = e.timeStamp - last < 50
       if (e.key === 'Enter') {
-        const code = buf; buf = ''
-        if (fast && code.length >= 4) { e.preventDefault(); e.stopPropagation(); cb.current(code) }
-      } else if (e.key.length === 1) { buf = fast ? buf + e.key : e.key; last = e.timeStamp }
+        const code = fast && (/[^\d.]/.test(buf) || buf.length >= 8) ? buf : all // a number typed just before is not a part of it
+        const scanned = (fast && buf.length >= 4) || (code.length >= 4 && /[^\d.]/.test(code)) || /^\d{8,}$/.test(code)
+        clear()
+        if (scanned) { e.preventDefault(); e.stopPropagation(); cb.current(code) }
+      } else if (e.key.length === 1) { buf = fast ? buf + e.key : e.key; all += e.key; last = e.timeStamp } else if (e.key === 'Backspace' || e.key === 'Tab') clear()
     }
     window.addEventListener('keydown', down, true)
-    return () => window.removeEventListener('keydown', down, true)
+    window.addEventListener('pointerdown', clear, true)
+    return () => { window.removeEventListener('keydown', down, true); window.removeEventListener('pointerdown', clear, true) }
   }, [active])
 }
 
