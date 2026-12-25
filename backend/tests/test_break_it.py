@@ -175,10 +175,17 @@ def test_staff_never_receive_a_price(shop):
         assert not leaks, f"may buy: {may_buy}\n" + "\n".join(sorted(leaks))
 
 
-def test_two_shops_with_one_name_do_not_break_the_label_lookup(shop):
-    S(), S()
+def test_the_public_label_lookup_finds_one_item_and_gives_no_price(shop):
+    code = f"L{uuid.uuid4().hex[:8]}"
+    r = client.patch(f"{shop.base}/catalog-items/{shop.ids['item_id']}/barcode", headers=shop.h, json={"barcode": code})
+    assert r.status_code == 200, r.text
+    r = calm.get("/public/items/lookup", params={"barcode": code, "business": shop.bid})
+    assert r.status_code == 200, r.text
+    assert r.json()["name"] and not list(money_in(r.json()))
+    S()  # the test shops share one name: neither is guessed
     name = client.get("/v1/me/businesses", headers=shop.h).json()[0]["name"]
-    assert calm.get("/public/items/lookup", params={"barcode": "x1", "business": name}).status_code == 404
+    for business in (name, "no such shop", str(uuid.uuid4())):
+        assert calm.get("/public/items/lookup", params={"barcode": code, "business": business}).status_code == 404
 
 
 def test_nobody_reaches_another_shop(shop):

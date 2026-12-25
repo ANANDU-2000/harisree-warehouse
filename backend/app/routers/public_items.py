@@ -4,7 +4,7 @@ from datetime import timezone
 from decimal import Decimal
 
 from fastapi import APIRouter, HTTPException, Query, Request, status
-from sqlalchemy import String, func, select
+from sqlalchemy import func, select
 from starlette.responses import HTMLResponse, JSONResponse
 
 from app.database import async_session_factory
@@ -80,14 +80,16 @@ async def _load_public_item(
         return _safe_item_payload(item, category_name, await in_hand_qty(db, item.business_id, item.id), await _last_change(db, item))
 
 
-async def _resolve_business_id(db, business: str) -> str:
+async def _resolve_business_id(db, business: str) -> uuid.UUID:
     raw = business.strip()
     if not raw:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Business not found")
-    by_id = await db.execute(select(Business.id).where(func.cast(Business.id, String) == raw))
-    bid = by_id.scalar_one_or_none()
+    try:
+        bid = (await db.execute(select(Business.id).where(Business.id == uuid.UUID(raw)))).scalar_one_or_none()
+    except ValueError:
+        bid = None  # a name, not an id
     if bid is not None:
-        return str(bid)
+        return bid
     slug = raw.replace("-", " ").strip().lower()
     by_name = await db.execute(
         select(Business.id).where(func.lower(Business.name) == slug).limit(2)
@@ -96,7 +98,7 @@ async def _resolve_business_id(db, business: str) -> str:
     bid = found[0] if len(found) == 1 else None  # two shops with one name: neither is guessed
     if bid is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Business not found")
-    return str(bid)
+    return bid
 
 
 @router.get("/{token}.json")
