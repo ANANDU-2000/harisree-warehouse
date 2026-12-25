@@ -24,6 +24,7 @@ PUBLIC_ALLOWED_EXACT = {
     "/mcp", "/oauth/register", "/oauth/token",
     "/.well-known/oauth-protected-resource", "/.well-known/oauth-protected-resource/mcp",
     "/.well-known/oauth-authorization-server", "/.well-known/oauth-authorization-server/mcp",
+    "/.well-known/assetlinks.json",  # Android asks it: the app name and the public fingerprint of its key, nothing else
 }
 
 
