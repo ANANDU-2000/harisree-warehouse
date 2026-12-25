@@ -48,6 +48,7 @@ _PURCHASE_HEADER_FINANCIAL_KEYS = frozenset(
         "delivered_rate",
         "billty_rate",
         "freight_amount",
+        "freight_value",
         "total_amount",
         "total_landing_subtotal",
         "total_selling_subtotal",

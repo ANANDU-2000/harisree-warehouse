@@ -487,14 +487,14 @@ async def audit_for_item(
         .limit(50)
     )
     return await _adjustments_to_out(db, business_id, list(r.scalars().all()))
-def _staff_purchase_out(log: StaffPurchaseLog) -> StaffPurchaseLogOut:
+def _staff_purchase_out(log: StaffPurchaseLog, role: str | None = None) -> StaffPurchaseLogOut:
     return StaffPurchaseLogOut(
         id=log.id,
         item_id=log.item_id,
         item_name=log.item_name,
         qty=log.qty,
         unit=log.unit,
-        amount=log.amount,
+        amount=None if should_redact_financials(role) else log.amount,
         supplier_id=getattr(log, "supplier_id", None),
         supplier_name=log.supplier_name,
         broker_id=getattr(log, "broker_id", None),
@@ -510,7 +510,11 @@ def _movement_out(
     *,
     item_name: str | None = None,
     duplicate: bool = False,
+    role: str | None = None,
 ) -> StockMovementOut:
+    more = movement.metadata_json
+    if should_redact_financials(role) and isinstance(more, dict):
+        more = {k: v for k, v in more.items() if k != "amount"}
     return StockMovementOut(
         id=movement.id,
         item_id=movement.item_id,
@@ -528,7 +532,7 @@ def _movement_out(
         actor_id=movement.actor_id,
         actor_name=movement.actor_name,
         created_at=movement.created_at,
-        metadata_json=movement.metadata_json,
+        metadata_json=more,
         duplicate=duplicate,
     )
 async def _supplier_snapshot(
@@ -577,7 +581,7 @@ async def list_staff_purchase_logs(
     if item_id:
         stmt = stmt.where(StaffPurchaseLog.item_id == item_id)
     r = await db.execute(stmt.order_by(desc(StaffPurchaseLog.created_at)).limit(limit))
-    return [_staff_purchase_out(log) for log in r.scalars().all()]
+    return [_staff_purchase_out(log, _m.role) for log in r.scalars().all()]
 @router.post("/staff-purchases", response_model=StaffPurchaseLogOut)
 async def create_staff_purchase_log(
     business_id: uuid.UUID,

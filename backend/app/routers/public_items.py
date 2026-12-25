@@ -90,9 +90,10 @@ async def _resolve_business_id(db, business: str) -> str:
         return str(bid)
     slug = raw.replace("-", " ").strip().lower()
     by_name = await db.execute(
-        select(Business.id).where(func.lower(Business.name) == slug)
+        select(Business.id).where(func.lower(Business.name) == slug).limit(2)
     )
-    bid = by_name.scalar_one_or_none()
+    found = by_name.scalars().all()
+    bid = found[0] if len(found) == 1 else None  # two shops with one name: neither is guessed
     if bid is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Business not found")
     return str(bid)

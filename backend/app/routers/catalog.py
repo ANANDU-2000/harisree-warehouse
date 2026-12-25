@@ -2704,7 +2704,7 @@ async def catalog_item_trade_supplier_prices(
 async def catalog_item_insights(
     business_id: uuid.UUID,
     item_id: uuid.UUID,
-    _m: Annotated[Membership, Depends(require_membership)],
+    _m: Annotated[Membership, Depends(require_role("owner", "admin", "manager", "super_admin"))],  # profit
     db: Annotated[AsyncSession, Depends(get_db)],
     from_date: date = Query(..., alias="from"),
     to_date: date = Query(..., alias="to"),
@@ -2880,7 +2880,7 @@ async def catalog_item_lines(
 async def category_insights(
     business_id: uuid.UUID,
     category_id: uuid.UUID,
-    _m: Annotated[Membership, Depends(require_membership)],
+    _m: Annotated[Membership, Depends(require_role("owner", "admin", "manager", "super_admin"))],  # profit
     db: Annotated[AsyncSession, Depends(get_db)],
     from_date: date = Query(..., alias="from"),
     to_date: date = Query(..., alias="to"),

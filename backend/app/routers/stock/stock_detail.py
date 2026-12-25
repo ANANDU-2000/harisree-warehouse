@@ -391,8 +391,8 @@ async def stock_item_activity(
     events.sort(key=lambda e: e.created_at, reverse=True)
     return StockItemActivityOut(
         item=item,
-        movements=[_movement_out(m, item_name=item.name) for m in movements],
-        purchases=[_staff_purchase_out(p) for p in purchases],
+        movements=[_movement_out(m, item_name=item.name, role=membership.role) for m in movements],
+        purchases=[_staff_purchase_out(p, membership.role) for p in purchases],
         activity=events[:limit],
     )
 @router.get("/{item_id}/intelligence", response_model=StockIntelligenceOut)

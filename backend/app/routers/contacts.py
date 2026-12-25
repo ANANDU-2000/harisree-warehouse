@@ -15,6 +15,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import load_only
 
 from app.database import get_db
+from app.services.permissions import membership_permissions
+from app.services.staff_view import should_redact_financials
 from app.services.trade_query import trade_purchase_status_in_reports
 from app.services import trade_query as tq
 from app.db_resilience import execute_with_retry
@@ -310,6 +312,16 @@ async def _supplier_dup(
     return r.first() is not None
 
 
+_TERMS = ("commission_value", "default_discount", "default_delivered_rate", "default_billty_rate")
+
+
+async def _terms_for(m: Membership, rows: list) -> list:
+    """Commission and other money terms: staff get them only when they may enter purchases, because that form works with them."""
+    if not should_redact_financials(m.role) or (await membership_permissions(m)).get("purchase_create"):
+        return rows
+    return [x.model_copy(update={k: None for k in _TERMS if hasattr(x, k)}) for x in rows]
+
+
 async def _supplier_out(db: AsyncSession, s: Supplier) -> SupplierOut:
     base = SupplierOut.model_validate(s).model_dump()
     rb = await db.execute(
@@ -396,7 +408,6 @@ async def list_suppliers(
         ),
     ] = None,
 ):
-    del _m
     t0 = time.perf_counter()
 
     async def _read_full() -> list[SupplierOut]:
@@ -509,7 +520,7 @@ async def list_suppliers(
         len(out),
         ms,
     )
-    return out
+    return await _terms_for(_m, out)
 
 
 @router.post("/suppliers", response_model=SupplierOut, status_code=status.HTTP_201_CREATED)
@@ -798,7 +809,6 @@ async def list_brokers(
     _m: Annotated[Membership, Depends(require_membership)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
-    del _m
     t0 = time.perf_counter()
 
     async def _read() -> list[BrokerOut]:
@@ -830,7 +840,7 @@ async def list_brokers(
         len(out),
         ms,
     )
-    return out
+    return await _terms_for(_m, out)
 
 
 class BrokerCreate(BaseModel):
@@ -1041,14 +1051,13 @@ async def get_broker(
     _m: Annotated[Membership, Depends(require_membership)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
-    del _m
     r = await db.execute(
         select(Broker).where(Broker.id == broker_id, Broker.business_id == business_id)
     )
     b = r.scalar_one_or_none()
     if b is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Broker not found")
-    return await _broker_out(db, b)
+    return (await _terms_for(_m, [await _broker_out(db, b)]))[0]
 
 
 @router.get("/brokers/{broker_id}/linked-suppliers", response_model=list[LinkedSupplierOut])
@@ -1097,14 +1106,13 @@ async def get_supplier(
     _m: Annotated[Membership, Depends(require_membership)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
-    del _m
     r = await db.execute(
         select(Supplier).where(Supplier.id == supplier_id, Supplier.business_id == business_id)
     )
     s = r.scalar_one_or_none()
     if s is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Supplier not found")
-    return await _supplier_out(db, s)
+    return (await _terms_for(_m, [await _supplier_out(db, s)]))[0]
 
 
 def _trade_purchase_date_filter(business_id: uuid.UUID, from_date: date, to_date: date):

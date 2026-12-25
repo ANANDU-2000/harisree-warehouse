@@ -145,14 +145,40 @@ def money_in(x, at=""):
             yield from money_in(v, at + "[]")
 
 
+# The New purchase form works with these; the owner can take "enter purchases" away from a staff member.
+FORM_TERMS = re.compile(r"/(brokers|suppliers)(/\{\w+\})?: (\[\])?\.(commission_value|default_(discount|billty_rate|delivered_rate))=")
+
+
 def test_staff_never_receive_a_price(shop):
-    leaks = set()
-    for path, _m, op in ops("get"):
-        need = {p["name"]: good(p["schema"], shop.ids, p["name"]) for p in op.get("parameters", []) if p["in"] == "query" and p.get("required")}
-        r = calm.get(fill(path, shop.ids), headers=shop.who["staff"], params=need)
-        if r.status_code == 200 and "json" in r.headers.get("content-type", ""):
-            leaks |= {f"{path}: {x}" for x in money_in(r.json())}
-    assert not leaks, "\n" + "\n".join(sorted(leaks))
+    """Every address staff can read, in a shop where every money field has a value: an empty field once hid seven of them."""
+    b, h, ids = shop.base, shop.h, dict(shop.ids)
+    terms = {"default_discount": 3, "default_delivered_rate": 41, "default_billty_rate": 17}
+    ids["broker_id"] = client.post(f"{b}/brokers", headers=h, json={"name": f"Money {uuid.uuid4().hex[:6]}", "commission_value": 7, **terms}).json()["id"]
+    assert client.patch(f"{b}/suppliers/{ids['supplier_id']}", headers=h, json=terms).status_code == 200
+    assert client.post(f"{b}/stock/staff-purchases", headers=h, json={"item_id": ids["item_id"], "qty": 1, "amount": 543}).status_code in (200, 201)
+    line = {"catalog_item_id": ids["item_id"], "item_name": "Rice Bag", "qty": "2", "unit": "piece", "purchase_rate": "100", "landing_cost": "100", "freight_value": "9"}
+    r = client.post(f"{b}/trade-purchases", headers=h, json={"supplier_id": ids["supplier_id"], "purchase_date": "2026-12-01", "status": "confirmed", "freight_value": "55", "freight_type": "separate", "commission_percent": "2", "lines": [line]})
+    assert r.status_code == 201, r.text
+    ids["purchase_id"] = r.json()["id"]
+    people = lambda: {u["id"] for u in client.get(f"{b}/users", headers=h).json()}  # noqa: E731
+    before = people()
+    no_buy = _staff_headers(h, shop.bid)
+    r = client.patch(f"{b}/users/{(people() - before).pop()}/permissions", headers=h, json={"permissions": {"purchase_create": False}})
+    assert r.status_code == 200, r.text
+    for who, may_buy in ((shop.who["staff"], True), (no_buy, False)):
+        leaks = set()
+        for path, _m, op in ops("get"):
+            need = {p["name"]: good(p["schema"], ids, p["name"]) for p in op.get("parameters", []) if p["in"] == "query" and p.get("required")}
+            r = calm.get(fill(path, ids), headers=who, params=need)
+            if r.status_code == 200 and "json" in r.headers.get("content-type", ""):
+                leaks |= {x for x in (f"{path}: {x}" for x in money_in(r.json())) if not (may_buy and FORM_TERMS.search(x))}
+        assert not leaks, f"may buy: {may_buy}\n" + "\n".join(sorted(leaks))
+
+
+def test_two_shops_with_one_name_do_not_break_the_label_lookup(shop):
+    S(), S()
+    name = client.get("/v1/me/businesses", headers=shop.h).json()[0]["name"]
+    assert calm.get("/public/items/lookup", params={"barcode": "x1", "business": name}).status_code == 404
 
 
 def test_nobody_reaches_another_shop(shop):

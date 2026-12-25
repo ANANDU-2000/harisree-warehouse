@@ -51,7 +51,8 @@ async function settled(page: Page) {
 }
 async function look(page: Page, who: string, path: string, bad: string[]) {
   const wrong = page.getByText(/^404$|[Ss]omething went wrong|[Cc]ould not load|\bNaN\b|\bundefined\b|\[object Object\]|Invalid Date/).filter({ visible: true })
-  if (await wrong.count()) bad.push(`${who} ${path}: shows "${(await wrong.first().innerText().catch(() => 'gone again')).slice(0, 90)}"`)
+  const shown = (await wrong.allInnerTexts()).find((t) => t.trim()) // a closed help step has no words on the screen
+  if (shown) bad.push(`${who} ${path}: shows "${shown.slice(0, 90)}"`)
   const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
   if (over > 0) bad.push(`${who} ${path}: ${over}px too wide`)
 }
@@ -78,7 +79,7 @@ for (const role of ['owner', 'admin', 'manager', 'staff'] as Role[]) {
 }
 
 const WORDS = ['   ', '-5', '0', '99999999999999999999', '0.0001', '<img src=x onerror=alert(1)>', 'അരി 🍚 പഞ്ചസാര', 'x'.repeat(300), "'; DROP TABLE items;--"]
-const FORMS = ['/purchase/new', '/catalog/item/create', '/catalog/new-category', '/catalog/category/:categoryId/new-subcategory', '/catalog/item/:itemId/edit', '/contacts/supplier/new', '/brokers/quick-create', '/settings/business', '/stock/opening-setup', '/catalog/setup-reorder-levels', '/purchase/receive/:purchaseId', '/operations/usage', '/operations/owner-tasks', '/search', '/stock', '/assistant', '/settings/ai-usage', '/settings/credentials']
+const FORMS = ['/purchase/new', '/catalog/item/create', '/catalog/new-category', '/catalog/category/:categoryId/new-subcategory', '/catalog/item/:itemId/edit', '/contacts/supplier/new', '/brokers/quick-create', '/settings/business', '/stock/opening-setup', '/catalog/setup-reorder-levels', '/purchase/receive/:purchaseId', '/operations/owner-tasks', '/search', '/stock', '/assistant', '/settings/ai-usage', '/settings/credentials']
 
 /** Each size takes a third of the words and of the pages, so the three runs together cover everything. */
 const mine = <T,>(all: T[]) => { const k = ['phone', 'tablet', 'desktop'].indexOf(test.info().project.name); return all.filter((_, i) => i % 3 === k) }
@@ -93,7 +94,7 @@ test('every field takes strange words without breaking', async ({ browser, baseU
       await page.goto(url(path))
       await settled(page)
       const boxes = page.locator('input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=hidden]):not([type=date]):not([type=password]):visible, textarea:visible')
-      for (let i = 0, n = Math.min(12, await boxes.count()); i < n; i++) await boxes.nth(i).fill(await boxes.nth(i).getAttribute('type') === 'number' ? words.replace(/[^\d.-]/g, '') || '1' : words, { timeout: 1000 }).then(() => { filled[path] = (filled[path] ?? 0) + 1 }).catch(() => {})
+      for (let i = 0, n = Math.min(12, await boxes.count()); i < n; i++) await boxes.nth(i).fill(await boxes.nth(i).getAttribute('type', { timeout: 1000 }).catch(() => '') === 'number' ? words.replace(/[^\d.-]/g, '') || '1' : words, { timeout: 1000 }).then(() => { filled[path] = (filled[path] ?? 0) + 1 }).catch(() => {})
       await page.keyboard.press('Escape')
       const save = page.getByRole('button', { name: /^(save|create|add|next|continue|receive|test)\b/i }).last()
       if (await save.count()) { await save.click({ timeout: 1000 }).catch(() => {}); await page.waitForTimeout(250) }

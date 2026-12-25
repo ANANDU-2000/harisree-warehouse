@@ -128,7 +128,7 @@ export function TermsStep({ onChanged, compact }: { onChanged: () => void; compa
         : d.supplierName ? <p className="text-sm text-muted">{`Defaults from ${d.supplierName}`}</p> : null}
       <div className="grid grid-cols-2 gap-3 tablet:grid-cols-4">
         <Input label="Payment days" inputMode="numeric" value={payText} hint={due ?? undefined}
-          onChange={(e) => { const t = e.target.value; setPayText(t); const n = Number.parseInt(t.trim(), 10); setDraft((x) => ({ ...x, paymentDays: t.trim() && !Number.isNaN(n) ? n : null })); onChanged() }} />
+          onChange={(e) => { const digits = e.target.value.replace(/\D/g, '').slice(0, 4), n = digits ? Math.min(3650, Number(digits)) : null /* ten years, as the server */; setPayText(n?.toString() ?? ''); setDraft((x) => ({ ...x, paymentDays: n })); onChanged() }} />
         <Input label="Discount %" inputMode="decimal" value={discText}
           onChange={(e) => { const t = e.target.value; setDiscText(t); setDraft((x) => ({ ...x, headerDiscountPercent: t.trim() ? parseDec(t) : null })); onChanged() }} />
         <div className="col-span-2">
