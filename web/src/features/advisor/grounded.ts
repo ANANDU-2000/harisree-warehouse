@@ -246,7 +246,7 @@ export class Facts {
         for (const n of numbers(clause)) {
           if (n.unit === 'year' || n.unit === 'other' || (!n.unit && n.value <= 3 && n.closed)) continue
           const still = tail && !n.closed && !clause.slice(n.end).trim()
-          if (this.holds(n, here.size ? here : all, still)) { if (still) waiting = true; continue } // "forty" may become "forty thousand"
+          if (this.holds(n, here.size ? here : all, still)) continue // what is said so far is true; if more makes it wrong, the voice stops there
           if (this.said.has(n.value) && (asks || ['day', 'date', 'month'].includes(n.unit) || NOT.test(sentence))) continue
           if (still || (open && this.said.has(n.value))) { waiting = true; continue }
           return 'bad'

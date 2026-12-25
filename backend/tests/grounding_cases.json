@@ -91,9 +91,9 @@
     ["", "", "The market price is 45 rupees a kilo.", "bad"]
   ],
   "spoken": [
-    ["sugar", ["We have 12 ", "bags of sugar", " in the warehouse."], ["wait", "ok", "ok"]],
+    ["sugar", ["We have 12 ", "bags of sugar", " in the warehouse."], ["ok", "ok", "ok"]],
     ["sugar", ["We have 14", " bags of sugar"], ["wait", "bad"]],
     ["sugar", ["SUGAR 50KG ", "രണ്ടായിരത്തി നൂറ്റി", " അമ്പത് രൂപയ്ക്കാണ്", " വാങ്ങിയത്."], ["ok", "wait", "ok", "ok"]],
-    ["sugar", ["We have 12 ", "kilos of sugar"], ["wait", "bad"]]
+    ["sugar", ["We have 12 ", "kilos of sugar"], ["ok", "bad"]]
   ]
 }

@@ -43,13 +43,18 @@ describe('only true words are heard', () => {
       expect(g.text('Rice has forty bags.')).toBe(false)
     }
   })
-  it('a number that is not finished waits: "forty" may become "forty thousand"', () => {
+  it('a number still being said is heard only while it is the saved one, and never its wrong end', () => {
     const { g, heard } = talk(rice)
     g.sound(sound(0.2))
     g.text('Rice has forty')
-    expect(heard()).toBe(0)
+    const true_ = heard()
+    g.sound(sound(1))
     expect(g.text(' thousand bags.')).toBe(true)
-    expect(heard()).toBe(0)
+    expect(heard()).toBe(true_)
+    const other = talk(rice)
+    other.g.sound(sound(0.2))
+    other.g.text('Rice has thirty')
+    expect(other.heard()).toBe(0)
   })
   it('sound whose words never came is not played', () => {
     const { g, heard } = talk(rice)

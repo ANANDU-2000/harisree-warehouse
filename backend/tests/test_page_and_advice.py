@@ -209,3 +209,26 @@ def test_quick_questions_with_a_name(said, topic, name):
     from app.services.agent_loop import quick_plan
 
     assert quick_plan(said)["args"] == {"topic": topic, "name": name}
+
+
+def test_every_page_of_the_app_says_what_it_is():
+    """Each address of the app gives its real record, or its name with the guide's steps. Never an error, never another record."""
+    from pathlib import Path
+
+    table = (Path(__file__).parents[2] / "web/src/app/routeTable.ts").read_text(encoding="utf-8")
+    paths = [p for p in re.findall(r"path: '(/[^']*)'", table) if "*" not in p]
+    assert len(paths) > 90
+    h, bid, sup, sid, item, iid = _shop()
+    b = _bill(h, bid, sid, iid)
+    ids = {"purchase": b["id"], "supplier": sid, "item": iid}
+    for p in paths:
+        kind = "supplier" if "supplier" in p else "purchase" if "purchase" in p or "receive" in p else "item"
+        route = re.sub(r":\w+\??", ids[kind], p)
+        r = client.post(f"/v1/businesses/{bid}/agent/page", headers=h, json={"page": "Page", "route": route})
+        assert r.status_code == 200, (p, r.text)
+        page = r.json()["page"]
+        assert page, p
+        if p in ("/purchase/detail/:id", "/purchase/detail/:purchaseId"):
+            assert b["human_id"] in r.text
+        if p.startswith("/supplier/:") and p.count("/") == 2:
+            assert sup in r.text

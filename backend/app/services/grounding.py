@@ -349,7 +349,6 @@ class Facts:
                         continue
                     still = tail and not n.closed and not clause[n.end:].strip()
                     if self._holds(n, here or allnamed, still):
-                        waiting = waiting or still  # "forty" may become "forty thousand"
                         continue
                     if n.value in self.said and (asks or n.unit in ("day", "date", "month") or _NOT.search(sentence)):
                         continue

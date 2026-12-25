@@ -54,7 +54,7 @@ def test_a_typed_question_is_counted_for_the_person_who_asked(s, monkeypatch):
     async def post(self, url, **k):
         if "generativelanguage" not in str(url):
             return await real(self, url, **k)
-        return httpx.Response(200, request=httpx.Request("POST", str(url)), json={"candidates": [{"content": {"parts": [{"text": json.dumps({"text": "Hello"})}]}}], "usageMetadata": {"promptTokenCount": 20000, "candidatesTokenCount": 500, "thoughtsTokenCount": 100}})
+        return httpx.Response(200, request=httpx.Request("POST", str(url)), json={"candidates": [{"content": {"parts": [{"text": json.dumps({"text": "Hello", "kind": "hello"})}]}}], "usageMetadata": {"promptTokenCount": 20000, "candidatesTokenCount": 500, "thoughtsTokenCount": 100}})
 
     monkeypatch.setattr(httpx.AsyncClient, "post", post)
     before = s.req("GET", "/ai-usage")

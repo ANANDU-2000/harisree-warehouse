@@ -41,7 +41,7 @@ def google(monkeypatch):
         h = k.get("headers") or {}
         asked.append((str(url), h, k.get("json") or {}))
         good = KEY in (h.get("x-goog-api-key") or h.get("Authorization") or "")
-        reply = {"models": offers, "name": "auth_tokens/x", "candidates": [{"content": {"parts": [{"text": '{"text": "Hello"}'}]}}]}
+        reply = {"models": offers, "name": "auth_tokens/x", "candidates": [{"content": {"parts": [{"text": '{"text": "Hello", "kind": "hello"}'}]}}]}
         return httpx.Response(seen["status"] if good else 400, request=httpx.Request(method, str(url)), json=reply)
 
     monkeypatch.setattr(httpx.AsyncClient, "request", request)
