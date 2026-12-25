@@ -12,6 +12,7 @@ import re
 from typing import Any, AsyncIterator, Awaitable, Callable
 
 from app.services import name_match
+from app.services.agent_reports_more import guide_key
 from app.services.grounding import Facts, numbers
 from app.services.page_facts import for_ai
 from app.services.tool_registry import ToolContext, ToolError, ToolRegistry
@@ -40,6 +41,9 @@ def detect_lang(text: str) -> str:
 _QUICK: tuple[tuple[str, dict[str, Any]], ...] = (
     (r"(what( is|'s)?|which items?( are)?|show)?( me)?( the)? ?(low (on|in) stock|low stock|low stock items|running low)", {"topic": "low_stock"}),
     (r"(how many|total|number of|count of)( total)? (suppliers?|brokers?|items?|products?|categories|subcategories)( (and|,) (suppliers?|brokers?|items?|categories))*( (do|did) (we|i|you) have| are there| have we| in (the )?(shop|app|list|system))*( now| in total)?", {"topic": "lists"}),
+    *((rf"(please )?(list|show|give|tell|name)( me)?( out)?( (of )?(all|the|our|my|every))*( names of)?( (all|the|our))* ({w})( names| list)?( (we have|with (the )?(stock|quantity|qty)|in (the )?(shop|app|stock|warehouse)))*|(all|full) ({w})( list)?|({w}) list|what ({w}) (do we|are|have we)( have)?( there)?", {"topic": "lists", "show": k})
+      for w, k in (("items?|products?|item", "items"), ("suppliers?", "suppliers"), ("brokers?", "brokers"), ("categories|category", "categories"), ("subcategories|subcategory", "subcategories"))),
+    *((rf"(എല്ലാ |മുഴുവൻ )?({w}) (ലിസ്റ്റ്|list|പേരുകൾ|ആരൊക്കെ|ഏതൊക്കെ)( കാണിക്കൂ| കാണിക്ക്| ആണ്| ഉണ്ട്)?", {"topic": "lists", "show": k}) for w, k in (("ഐറ്റം|സാധനങ്ങൾ|item", "items"), ("സപ്ലയർ|supplier", "suppliers"), ("ബ്രോക്കർ|broker", "brokers"))),
     (r"(ആകെ )?എത്ര (സപ്ലയർ|സപ്ലയേഴ്സ്|ബ്രോക്കർ|ബ്രോക്കർമാർ|ഐറ്റം|supplier|broker|item)s?( ഉണ്ട്| ഉണ്ട)?", {"topic": "lists"}),
     (r"(what|how much|who) (do|should|must) (we|i) (have to |need to |still )?(owe|pay)( to)?( now| today)?( suppliers?)?|(show )?(the |our |supplier )?(pending |due |late )?(payments|dues)( due| pending)?|(what|how much|which bills?)( is| are)? (left |due )?to pay|(show )?(unpaid|late|due) bills", {"topic": "payments"}),
     (r"(how much|what) (do|should|must) (we|i) (have to |need to |still )?(owe|pay)( to)? (the )?(?P<name>.{2,60})|(what is |show )?(the )?(balance|dues?) (of|to|for) (the )?(?P<name2>.{2,60})", {"topic": "payments"}),
@@ -60,6 +64,7 @@ _QUICK: tuple[tuple[str, dict[str, Any]], ...] = (
     (r"(what is |which items are )?not (checked|counted)( yet)?( today)?", {"topic": "not_checked", "period": "today"}),
     (r"(who (has not|hasn't|did not|didn't) (count|counted)( yet)?( today)?)", {"topic": "staff", "period": "today"}),
     (r"(who|which supplier|which broker) (sells?|supplies|gives|has|brings)( us| me)? (the )?(?P<name>.{2,60})", {"topic": "sellers"}),
+    (r"(did|has) (?!we\b|i\b|you\b|any|some|the\b|they\b)(?P<name>[^ ]{2,30}( [^ ]{2,30})?) (count|counted|work|worked|do any work|done any work)( anything| stock)?( today)?", {"topic": "staff", "period": "today"}),
     (r"(call|ring) (the |my |our )?(?P<name>.{2,60}?)( supplier| broker)?", {"topic": "sellers"}),
     (r"(what is |give me |show )?(the )?(phone |mobile |contact )?number (of|for) (the )?(?P<name>.{2,60}?)( supplier| broker)?", {"topic": "sellers"}),
     (r"(?P<name>.{2,60}?)( supplier| broker)?(?: ?'s)? (phone number|mobile number|contact number)", {"topic": "sellers"}),
@@ -118,13 +123,22 @@ def _plain(t: str) -> str:
     return t.replace("\u200c", "").replace("\u200d", "")
 
 
+_HOW = re.compile(r"(please )?(how (do|can|should) (i|we)|how to|show me how to|steps to|teach me to) (?P<name>.{3,60})")
+# "Every supplier name" wants the names; "who did we buy from most" does not.
+_NAMES = re.compile(r"\b(list|names?|every|each|all)\b", re.I)
+_NOT_NAMES = re.compile(r"\b(spend|spent|total|most|biggest|top|buy|bought|purchases?|amount|how (many|much)|month|week|year)\b", re.I)
+_LISTED = {"suppliers": "suppliers", "brokers": "brokers", "stock": "items"}
+
+
 def quick_plan(text: str) -> dict[str, Any] | None:
     """The report a plain question asks for, or None when the AI has to read it. Only whole-sentence matches count."""
     t = re.sub(r"\s+", " ", re.sub(r"[?.!,]+", " ", _plain((text or "").lower()))).strip()
+    if (m := _HOW.fullmatch(t)) and guide_key(m["name"]):
+        return {"tool": "report", "args": {"topic": "how_to", "name": guide_key(m["name"])}}
     for pattern, args in (*_QUICK, *_QUICK_ML):
         if m := re.fullmatch(pattern, t):
             named = {"name": v for k, v in m.groupdict().items() if k in ("name", "name2") and v}
-            if re.match(r"(last|this|that|these|those|my|our|all|every|each|it|them|him|her)\b", named.get("name", "")):
+            if re.match(r"(on|for|in|at|to|last|this|that|these|those|my|our|all|every|each|it|them|him|her)\b", named.get("name", "")):
                 return None  # "the balance of the last bill": the AI knows which one
             return {"tool": "report", "args": {**args, **named}}
     return None
@@ -149,6 +163,7 @@ _WORDS = {
     "unclear": ("I could not understand the recording. Please try again.", "പറഞ്ഞത് മനസ്സിലായില്ല. ഒന്നുകൂടി പറയൂ."),
     "not_saved": ("That is not saved in Harisree. I can show stock, purchases, bills, suppliers, deliveries and payments.", "അത് Harisree-യിൽ സേവ് ചെയ്തിട്ടില്ല. സ്റ്റോക്ക്, പർച്ചേസ്, ബിൽ, സപ്ലയർ, ഡെലിവറി, പേയ്മെന്റ് ഇവ കാണിക്കാം."),
     "outside": ("I only know this shop. Ask me about stock, purchases, suppliers, deliveries or how to use the app.", "എനിക്ക് ഈ കടയിലെ കാര്യങ്ങൾ മാത്രമേ അറിയൂ. സ്റ്റോക്ക്, പർച്ചേസ്, സപ്ലയർ, ഡെലിവറി, ആപ്പ് ഉപയോഗിക്കുന്ന വിധം ഇവ ചോദിക്കാം."),
+    "no_delete": ("I cannot delete anything. Open it in the app; the owner can cancel or delete it there.", "എനിക്ക് ഒന്നും ഡിലീറ്റ് ചെയ്യാൻ പറ്റില്ല. ആപ്പിൽ അത് തുറക്കൂ; ഓണർക്ക് അവിടെ നിന്ന് ക്യാൻസൽ ചെയ്യുകയോ ഡിലീറ്റ് ചെയ്യുകയോ ചെയ്യാം."),
     "not_allowed": ("You may not see that. Ask the owner.", "അത് കാണാൻ നിങ്ങൾക്ക് അനുവാദമില്ല. ഓണറോട് ചോദിക്കൂ."),
     "silence": ("I did not hear anything. Please try again.", "ഒന്നും കേട്ടില്ല. ഒന്നുകൂടി പറയൂ."),
 }
@@ -219,6 +234,7 @@ _CHECKER = (
 _NOT_KEPT = re.compile(
     r"\b(profits?|expir(y|es?|ed|ing)|best before|salar(y|ies)|wages?|loans?|bank balance|customers?|electricity|current bill|house rent|labham|laabham|shambalam|sambalam|market (price|rate)s?|sales? (total|today|this|last|figures?|report)|(did|do|have) (we|i) (sell|sold))\b"
     r"|ലാഭം|ശമ്പളം|കസ്റ്റമർ|എക്സ്പയറി|കാലാവധി|ബാങ്ക് ബാലൻസ്|മാർക്കറ്റ് (വില|റേറ്റ്)|ലോൺ", re.I)
+_DELETE = re.compile(r"(please |can you |could you )?(delete|erase|wipe)\b(?!d)", re.I)
 # The sales tools stay for the pages; nobody enters sales here, so an answer from them would always be a false zero.
 NO_ANSWERS_FROM = frozenset({"sales_summary", "recent_sales", "create_sale", "record_sale_payment"})
 _ENGLISH = re.compile(r"\b(the|what|when|how|is|are|do|does|did|we|who|which|show|why)\b", re.I)
@@ -252,6 +268,10 @@ async def run_agent(
 
     if answerers and _NOT_KEPT.search(user_text) and len(user_text.split()) <= 14 and quick_plan(user_text) is None and not (context or {}).get("form"):
         yield {"type": "text", "text": words("not_saved", lang), "missing": "none"}
+        yield {"type": "done"}
+        return
+    if answerers and _DELETE.match(user_text.strip()) and not (context or {}).get("form"):
+        yield {"type": "text", "text": words("no_delete", lang)}
         yield {"type": "done"}
         return
     facts = Facts()
@@ -331,6 +351,8 @@ async def run_agent(
             args = call.get("args") if isinstance(call.get("args"), dict) else {}
             if name == "report" and args.get("topic") == "stock" and not args.get("name") and (thing := name_match.thing(user_text)):
                 args = {"topic": "item", "name": thing}  # "how much rice" is never the whole warehouse
+            if name == "report" and args.get("topic") in _LISTED and not args.get("name") and _NAMES.search(user_text) and not _NOT_NAMES.search(user_text):
+                args = {"topic": "lists", "show": _LISTED[args["topic"]]}
             spec = next((t for t in tools if t["name"] == name), None)
             try:
                 if spec is not None and spec["writes"] and name in (card_builders or {}):

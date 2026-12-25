@@ -377,11 +377,74 @@ def guide_keys() -> str:
     return ", ".join(f"{t['key']} ({t['title']['en']})" for t in guide())
 
 
+LISTS = ("items", "suppliers", "brokers", "categories", "subcategories")
+_LIST_ML = {"items": "ഐറ്റം", "suppliers": "സപ്ലയർ", "brokers": "ബ്രോക്കർ", "categories": "കാറ്റഗറി", "subcategories": "സബ് കാറ്റഗറി"}
+
+
+async def listing(ctx: ToolContext, args: dict[str, Any], today: date) -> dict[str, Any]:
+    """The names themselves: "list all suppliers", "list the items with stock". Items by what is in hand, the others by name. No money, no phone."""
+    from app.models import Broker, CategoryType, ItemCategory
+    from app.services.agent_reports import MAX_ROWS
+    from app.services.staff_view import should_redact_financials
+    from app.services.unit_normalization import catalog_stock_unit
+
+    what = str(args.get("show") or "").strip().lower()
+    bid, staff = _bid(ctx), should_redact_financials(ctx.role)
+    rows: list[dict[str, Any]] = []
+    if what == "items":
+        items = (await ctx.db.execute(select(CatalogItem).where(CatalogItem.business_id == bid, CatalogItem.deleted_at.is_(None)))).scalars().all()
+        hand = await in_hand_map(ctx.db, bid, [i.id for i in items])
+        items = sorted(items, key=lambda i: (-float(hand[i.id]), i.name))
+        n = len(items)
+        rows = [{"id": str(i.id), "title": i.name, "value": float(hand[i.id]), "unit": unit_word(catalog_stock_unit(i), float(hand[i.id])), "kind": "qty", "to": f"/catalog/item/{i.id}"} for i in items[:MAX_ROWS]]
+        action = {"label": "Open Stock", "to": "/stock"}
+    else:
+        if what in ("suppliers", "brokers"):
+            M: Any = Supplier if what == "suppliers" else Broker
+            q, page = select(M.id, M.name).where(M.business_id == bid), None if staff else f"/{what[:-1]}/"
+        elif what == "categories":
+            q, page = select(ItemCategory.id, ItemCategory.name).where(ItemCategory.business_id == bid), None
+        else:
+            q, page = select(CategoryType.id, CategoryType.name).join(ItemCategory, ItemCategory.id == CategoryType.category_id).where(ItemCategory.business_id == bid), None
+        got = sorted((await ctx.db.execute(q)).all(), key=lambda r: r[1].lower())
+        n = len(got)
+        rows = [{"id": str(i), "title": name, **({"to": f"{page}{i}"} if page else {})} for i, name in got[:MAX_ROWS]]
+        action = {"label": "Open Stock", "to": "/stock"} if staff or what in ("categories", "subcategories") else {"label": "Open Contacts", "to": "/contacts?tab=brokers" if what == "brokers" else "/contacts"}
+    one = {"categories": "category", "subcategories": "subcategory"}.get(what, what[:-1])
+    names = ", ".join(r["title"] + (f" {amount(r['value'], r['unit'])}" if what == "items" else "") for r in rows[:3])
+    if not n:
+        en, ml = f"No {one} is saved in Harisree.", f"Harisree-യിൽ {_LIST_ML[what]} ഒന്നും ഇല്ല."
+    else:
+        first = "First" if n > 3 else "They are" if n > 1 else "It is"
+        en = f"There {'is' if n == 1 else 'are'} {n} {one if n == 1 else what}. {first}: {names}."
+        ml = f"{n} {_LIST_ML[what]} ഉണ്ട്. {names}."
+    return {
+        "title": what.capitalize(), "period": "Now", "say": {"en": en, "ml": ml}, "metrics": [{"label": what.capitalize(), "value": n, "kind": "count"}],
+        "rows": rows, "rows_title": ("Most in stock" if what == "items" else "By name") if rows else None, "more": max(0, n - len(rows)), "action": action,
+    }
+
+
+# What people say for a guide page whose title they do not know. The first that fits wins.
+_GUIDE_SAID = tuple((re.compile(p, re.I), k) for p, k in (
+    (r"chat ?gpt|claude|gemini app|connect", "connected-ai"), (r"photo|notebook|picture", "photo"), (r"\b(ai )?key\b|ai (cost|usage)", "ai-usage"),
+    (r"receiv|goods (came|arrived)|unload", "receive"), (r"(add|new|create|make) (an? |the )?item", "item-entry"),
+    (r"(add|new|create|make|enter|save|write) (an? |the )?(purchase|bill|order)|purchase entry|\bbuy\b", "purchase-new"),
+    (r"count|physical", "item"), (r"scan|label|barcode|qr", "scan"), (r"(find|call|phone|search)", "search"), (r"supplier|broker|contact", "contacts"),
+    (r"report", "reports"), (r"alert|notification", "alerts"), (r"deliver", "deliveries"), (r"user|staff|password|setting", "settings"),
+))
+
+
+def guide_key(said: str) -> str | None:
+    return next((k for p, k in _GUIDE_SAID if p.search(said or "")), None)
+
+
 async def how_to(ctx: ToolContext, args: dict[str, Any], today: date) -> dict[str, Any]:
     from app.services.name_match import find
 
     said = str(args.get("name") or "").strip()
     t = next((x for x in guide() if x["key"] == said.lower().replace(" ", "-")), None)
+    if t is None and (key := guide_key(said)):
+        t = next((x for x in guide() if x["key"] == key), None)
     if t is None and said:
         got = find(said, [(x["key"], x["title"]["en"]) for x in guide()])
         key = (got.exact or (got.full[0] if got.full else None) or (got.near[0] if got.near else None) or [None])[0]

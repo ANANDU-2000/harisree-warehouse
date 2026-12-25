@@ -245,7 +245,10 @@ class Found(NamedTuple):
 
 def thing(text: str) -> str | None:
     """The first thing a shop like this sells that the text names (rice, പഞ്ചസാര, uzhunnu), or None."""
-    return next((w for w in read(text).words if len(w) > 2 and w not in {"loose", "broken", "ലൂസ്"} and sound(w) in _GROUP), None)
+    return next((w for w in read(text).words if len(w) > 2 and w not in _PLAIN and w not in {"loose", "broken", "ലൂസ്"} and sound(w) in _GROUP), None)
+
+
+_PLAIN = frozenset("the and with without for from this that these those what which how much many are was were have has had does did our your all any stock item items bag bags show list tell give say compare who when where why not now today".split())
 
 
 _SHOP = {"trader", "traders", "trading", "agency", "agencies", "brother", "brothers", "bros", "store", "stores", "company", "co", "enterprise", "enterprises", "mills", "mill", "foods", "sons", "supplier", "broker", "ട്രേഡേഴ്സ്", "ഏജൻസി", "ഏജൻസീസ്"}

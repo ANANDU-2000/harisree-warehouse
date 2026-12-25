@@ -92,7 +92,7 @@ function RowList({ rows }: { rows: Row[] }) {
             {x.sub && <span className="block truncate text-[13px] text-muted">{w(x.sub)}</span>}
             {x.max ? <span className="mt-1 block h-1 max-w-64 rounded-full bg-surface2" aria-hidden><span className={clsx('bar-grow block h-1 rounded-full', FILL[tone])} style={{ width: `${Math.max(2, Math.min(100, (x.value / x.max) * 100))}%` }} /></span> : null}
           </span>
-          <span className={clsx('shrink-0 text-right text-[15px] font-bold', tone === 'bad' ? 'text-error' : 'text-text')}>{x.text ? w(x.text) : show(x.value, x.kind)}{x.unit && <span className="text-[13px] font-semibold"> {w(x.unit)}</span>}</span>
+          <span className={clsx('shrink-0 text-right text-[15px] font-bold', tone === 'bad' ? 'text-error' : 'text-text')}>{x.text ? w(x.text) : x.value == null ? '' : show(x.value, x.kind)}{x.unit && <span className="text-[13px] font-semibold"> {w(x.unit)}</span>}</span>
         </>
       )
       const cls = 'flex min-h-[52px] items-center gap-3 py-1.5'
@@ -207,7 +207,7 @@ export function ReportBlocks({ report, said, onRead, folded = false }: { report:
   const names = [r.title, ...(r.rows ?? []).map((x) => x.title), ...(r.bars?.items ?? []).map((x) => x.label)]
   const rest = now ? Math.max(0, now.count - now.fits) + now.more : 0
   const share = async () => {
-    const lines = [`${w(r.title)}${r.period ? ` (${w(r.period)})` : ''}`, text, ...(r.metrics ?? []).map((m) => `${w(m.label)}: ${show(m.value, m.kind)}${m.unit ? ` ${w(m.unit)}` : ''}`), ...(r.rows ?? []).map((x) => `${w(x.title)}: ${x.text ? w(x.text) : show(x.value, x.kind)}${x.unit ? ` ${w(x.unit)}` : ''}`)]
+    const lines = [`${w(r.title)}${r.period ? ` (${w(r.period)})` : ''}`, text, ...(r.metrics ?? []).map((m) => `${w(m.label)}: ${show(m.value, m.kind)}${m.unit ? ` ${w(m.unit)}` : ''}`), ...(r.rows ?? []).map((x) => `${w(x.title)}: ${x.text ? w(x.text) : x.value == null ? '' : show(x.value, x.kind)}${x.unit ? ` ${w(x.unit)}` : ''}`)]
     try {
       if (navigator.share) await navigator.share({ title: r.title, text: lines.join('\n') })
       else { await navigator.clipboard.writeText(lines.join('\n')); toast.success('Copied. Paste it anywhere.') }

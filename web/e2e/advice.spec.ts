@@ -120,3 +120,18 @@ test('an answer opens the bill it came from; a question without data is listed f
   await card.getByRole('button', { name: 'Remove what is our profit' }).click()
   await expect(card).toHaveCount(0)
 })
+
+test('list all suppliers gives the names, how to gives the steps', async ({ page }) => {
+  await as(page)
+  await page.goto('/assistant')
+  const ask = async (q: string) => { await page.getByRole('textbox', { name: 'Message' }).fill(q); await page.getByRole('button', { name: /send/i }).click() }
+  await ask('list all suppliers')
+  const list = page.getByRole('link', { name: new RegExp(supplier) }).or(page.getByRole('button', { name: new RegExp(supplier) })).first()
+  await expect(list).toBeVisible()
+  await expect(page.getByText('NaN')).toHaveCount(0)
+  await fits(page)
+  await ask('how to connect chatgpt')
+  await expect(page.getByTestId('report-steps')).toBeVisible()
+  await expect(page.getByTestId('report-steps')).toContainText('Claude or ChatGPT')
+  await fits(page)
+})

@@ -60,7 +60,10 @@ async def staff(ctx: ToolContext, args: dict[str, Any], today: date) -> dict[str
     elif said:
         hits = [p for p in people if _is(said, p["name"])]
         if not hits:
-            raise ToolError("not_found", f"No one here is called {said}. People: {', '.join(p['name'] for p in people[:10])}.")
+            from app.services.agent_reports_more import _missing
+
+            who = ", ".join(p["name"] for p in people[:5])
+            return _missing("Person not found", f"No one here is called {said}. People: {who}.", f"{said} എന്ന് പേരുള്ള ആരും ഇവിടെ ഇല്ല. ഉള്ളവർ: {who}.")
         if len(hits) > 1:
             raise ToolError("ambiguous", f"Which one: {', '.join(p['name'] for p in hits[:5])}?")
         one = hits[0]

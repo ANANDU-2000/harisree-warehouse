@@ -376,6 +376,7 @@ test('when the daily time is used it says so in plain words and opens no microph
 })
 
 test('the circle is on every main page, covers nothing at the end of the page, and stays away from forms', async ({ page }) => {
+  test.setTimeout(120_000) // ten pages, each scrolled to its end
   await prepare(page)
   for (const path of ['/home', '/stock', '/purchase', '/reports', '/contacts', '/catalog']) {
     await page.goto(path)

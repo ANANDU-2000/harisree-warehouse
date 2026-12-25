@@ -271,3 +271,87 @@ def test_the_last_bill_is_not_a_name():
     from app.services.agent_loop import quick_plan
 
     assert quick_plan("what is the balance of the last bill") is None and quick_plan("last rate of this item") is None
+
+
+def test_a_plain_word_is_never_an_item_or_a_person():
+    from app.services.agent_loop import quick_plan
+    from app.services.name_match import thing
+
+    assert thing("list all items with stock") is None and thing("compare sugar and rice stock") == "sugar"
+    assert quick_plan("how much do we have to pay on this one") is None
+
+
+def test_the_stock_of_a_named_thing_is_never_the_whole_warehouse():
+    h, bid, sup, sid, item, iid = _shop()
+    assert _report(h, bid, topic="stock", name=item)["about"] == item
+    assert _report(h, bid, topic="stock", name="turmeric")["missing"] is True
+    assert _report(h, bid, topic="stock", name="all")["title"] == "Warehouse stock"
+
+
+@pytest.mark.parametrize("said,title", [("add a purchase", "New purchase"), ("how to count stock", "Count one item"), ("add a new item", "Add an item"), ("receive goods", "Receive goods"), ("connect chatgpt", "Connected AI"), ("add a user", "Settings"), ("call a supplier", "Search and call"), ("purchase-new", "New purchase")])
+def test_the_guide_is_found_by_what_people_say(said, title):
+    h, bid, *_ = _shop()
+    assert _report(h, bid, topic="how_to", name=said)["title"] == title
+
+
+def test_delete_is_refused_in_plain_words(monkeypatch):
+    h, bid, *_ = _shop()
+    r = client.post(f"/v1/businesses/{bid}/agent/chat", headers=h, json={"message": "delete the last bill"})
+    assert "I cannot delete anything" in r.text and '"card"' not in r.text
+
+
+def test_every_report_answers_the_outside_ai():
+    """ChatGPT and Claude: every topic gives an answer, an unknown name is said to be not saved, and sales are not there."""
+    from app.services.agent_reports import TOPICS
+    from tests.connect_help import ai
+    from tests.test_mcp import rpc
+
+    h, bid, sup, sid, item, iid = _shop()
+    _bill(h, bid, sid, iid, qty=5, days_ago=1)
+    k = ai(h, bid)
+    of = {"item": item, "sellers": item, "bill": sup, "supplier": sup, "broker": "nobody", "history": item, "how_to": "add a purchase", "category": "General"}
+    for topic in TOPICS:
+        r = rpc(k, "tools/call", {"name": "report", "arguments": {"topic": topic, **({"name": of[topic]} if topic in of else {})}}).json()["result"]
+        assert not r["isError"] and json.loads(r["content"][0]["text"])["answer"], (topic, r)
+    for topic in ("item", "supplier", "broker", "bill", "category"):
+        said = rpc(k, "tools/call", {"name": "report", "arguments": {"topic": topic, "name": "ZZQ 99999"}}).json()["result"]["content"][0]["text"]
+        assert "No " in json.loads(said)["answer"] and "\u20b9" not in said, said
+    assert "error" in rpc(k, "tools/call", {"name": "sales_summary", "arguments": {}}).json()
+
+
+def test_list_them_gives_the_names_not_only_a_total():
+    from app.services.agent_loop import quick_plan
+
+    h, bid, sup, sid, item, iid = _shop()
+    client.post(f"/v1/businesses/{bid}/stock/{iid}/physical-count", headers=h, json={"counted_qty": 37, "idempotency_key": "l1"})
+    for q, show in (("list all suppliers", "suppliers"), ("list the brokers", "brokers"), ("list all items with stock", "items"), ("show me all items", "items"), ("supplier list", "suppliers"), ("list all categories", "categories"), ("സപ്ലയർ ലിസ്റ്റ്", "suppliers")):
+        assert quick_plan(q) == {"tool": "report", "args": {"topic": "lists", "show": show}}, q
+    assert quick_plan("show the items to order") is None and quick_plan("show low stock items")["args"]["topic"] == "low_stock"
+    got = _report(h, bid, topic="lists", show="items")
+    assert [(r["title"], r["value"], r["unit"]) for r in got["rows"]] == [(item, 37, "bags")] and "37 bags" in got["say"]["en"]
+    assert _report(h, bid, topic="stock", show="items")["rows"] == got["rows"]
+    pages = client.get(f"/v1/businesses/{bid}/suppliers", headers=h).json()
+    s = _report(h, bid, topic="lists", show="suppliers")
+    assert sorted(r["title"] for r in s["rows"]) == sorted(p["name"] for p in pages) and s["rows"][0]["to"].startswith("/supplier/")
+    assert _report(h, bid, topic="lists", show="brokers")["say"]["en"] == "No broker is saved in Harisree."
+    assert _report(h, bid, topic="lists", show="categories")["rows"] and _report(h, bid, topic="lists", show="subcategories")["rows"]
+    for i in range(9):
+        client.post(f"/v1/businesses/{bid}/suppliers", headers=h, json={"name": f"Zed Traders {i}", "location": "Kochi", "phone": f"98470123{i:02d}"})
+    s = _report(h, bid, topic="lists", show="suppliers")
+    assert len(s["rows"]) == 8 and s["more"] == len(pages) + 1 and "984701" not in json.dumps(s)
+    staff = _report(_staff_headers(h, bid), bid, topic="lists", show="suppliers")
+    assert staff["rows"] and "to" not in staff["rows"][0] and "\u20b9" not in json.dumps(staff, ensure_ascii=False)
+
+
+def test_how_to_and_who_counted_need_no_ai():
+    from app.services.agent_loop import quick_plan
+
+    for q, key in (("how to connect chatgpt", "connected-ai"), ("How do I add a purchase?", "purchase-new"), ("how can I receive goods", "receive"), ("how do i count stock", "item")):
+        assert quick_plan(q) == {"tool": "report", "args": {"topic": "how_to", "name": key}}, q
+    for q in ("how do we owe", "how many bags", "how is the shop doing now friend"):
+        assert (quick_plan(q) or {"args": {}})["args"].get("topic") != "how_to", q
+    assert quick_plan("did ravi count today") == {"tool": "report", "args": {"topic": "staff", "period": "today", "name": "ravi"}}
+    assert quick_plan("did we count today") is None and quick_plan("did anyone count today") is None
+    h, bid, *_ = _shop()
+    said = _report(h, bid, topic="staff", name="ravi", period="today")
+    assert "ravi" in said["say"]["en"].lower() and said.get("missing", True), said

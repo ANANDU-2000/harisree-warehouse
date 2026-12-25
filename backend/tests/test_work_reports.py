@@ -45,7 +45,7 @@ def test_the_owner_sees_everyone_and_staff_only_themselves(t):
 
 def test_one_person_by_name_and_an_unknown_name(t):
     r = ask(t, t.owner, topic="staff", name="Ramesh")
-    assert r.status_code == 422 and "Staff Redact" in r.text
+    assert r.status_code == 200 and r.json()["result"]["missing"] is True and "Staff Redact" in r.text  # a plain answer, with who is there
     assert ask(t, t.owner, topic="staff", name="Staff").status_code == 422  # two people: asks which one
 
 

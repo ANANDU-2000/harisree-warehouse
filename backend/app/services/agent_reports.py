@@ -670,11 +670,15 @@ async def run_report(ctx: ToolContext, args: dict[str, Any]) -> dict[str, Any]:
         raise ToolError("bad_argument", "topic must be one of " + ", ".join(TOPICS))
     if topic in MONEY_TOPICS and (should_redact_financials(ctx.role) or not (ctx.role == "owner" or ctx.permissions.get("reports_access"))):
         raise ToolError("forbidden", "This person may not see purchase amounts or prices.")
+    if topic == "stock" and str(args.get("name") or "").strip().lower() not in {"", "all", "warehouse", "shop", "total", "everything", "stock", "items"}:
+        topic = "item"  # the stock of a named thing is never the whole warehouse
     today = business_today()
     from app.services import agent_reports_more as M
     from app.services import agent_reports_work as W
 
-    if topic in ("suppliers", "brokers"):
+    if topic in ("lists", "stock") and str(args.get("show") or "").strip().lower() in M.LISTS:
+        out = await M.listing(ctx, args, today)
+    elif topic in ("suppliers", "brokers"):
         out = await _who(ctx, args, today, topic[:-1])
     elif topic in ("supplier", "broker"):
         out = await M.person(ctx, args, today, topic)
