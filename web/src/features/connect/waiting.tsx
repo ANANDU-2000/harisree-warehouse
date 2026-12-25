@@ -9,7 +9,7 @@ import { ChevronRight, Sparkles } from '@/ui/icons'
 export interface Waiting {
   id: string
   tool: string
-  kind: 'purchase' | 'item' | 'change' | 'plain'
+  kind: 'purchase' | 'bill' | 'item' | 'change' | 'plain'
   title: string
   about: string
   /** which AI tool asked */

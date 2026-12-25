@@ -8,7 +8,9 @@ import { ChangeCard, type ChangeCardData, type Saved } from '@/features/assistan
 import { ItemCard, type SavedItems } from '@/features/assistant/ItemCard'
 import type { ItemCardData } from '@/features/assistant/itemDraft'
 import { PurchaseCard, type Card as PurchaseForm } from '@/features/assistant/PurchaseCard'
+import type { PhotoStep } from '@/features/assistant/photo'
 import { BackBtn } from '@/features/contacts/BackBtn'
+import { BillSteps } from '@/features/purchase/BillSteps'
 import { friendlyApiError } from '@/lib/friendlyApiError'
 import { Button, EmptyState, ErrorState, ListCard, PageHeader, RowText, SkeletonList, confirm, formatDateTime, toast } from '@/ui'
 import { ChevronRight } from '@/ui/icons'
@@ -111,6 +113,9 @@ function OpenOne({ bid, id, back }: { bid: string; id: string; back: () => void 
     } catch (e) { toast.error(friendlyApiError(e)) }
   }
   const no = () => void reject()
+  const [ended, setEnded] = useState(false)
+  // The last form of a bill is done: it leaves the list.
+  const finish = (n: number) => { setEnded(true); if (n) void api(bizPath(bid, `/agent/pending/${id}`), { method: 'DELETE' }).catch(() => null).then(() => qc.invalidateQueries({ queryKey: ['waiting', bid] })) }
   return (
     <div data-testid="waiting-open" className="mx-auto max-w-2xl pb-10">
       <PageHeader title={r?.title ?? 'Waiting for you'} back={<BackBtn to="/waiting" />} />
@@ -130,7 +135,8 @@ function OpenOne({ bid, id, back }: { bid: string; id: string; back: () => void 
             <p className="text-[15px] text-muted">{r.source} prepared this, {formatDateTime(r.created_at)}. Nothing is saved until you tap Save.</p>
             {!r.card ? (
               <div className="grid justify-items-start gap-3 rounded-2xl border border-border bg-card p-4"><p className="text-[17px] font-semibold text-text">{r.problem}</p><Button variant="secondary" onClick={no}>Reject</Button></div>
-            ) : r.kind === 'purchase' ? <PurchaseCard bid={bid} initial={r.card as PurchaseForm} cancel="Reject" onSaved={() => {}} onDismiss={no} save={async (draft, allow_duplicate) => { const o = await post<Saved>({ draft, allow_duplicate }); saved(o.say.en, o.to); return o.say.en }} />
+            ) : r.kind === 'bill' ? <><BillSteps bid={bid} first={(r.card as { steps: PhotoStep[] }).steps} save={post} onEnd={finish} end={(n) => <div className="flex flex-wrap justify-center gap-3">{!n && <Button variant="secondary" onClick={no}>Remove this bill</Button>}<Button onClick={back}>Back to the list</Button></div>} /><button type="button" onClick={no} className="min-h-12 justify-self-center px-4 text-[15px] font-semibold text-error" data-testid="bill-reject" hidden={ended}>Reject the whole bill</button></>
+              : r.kind === 'purchase' ? <PurchaseCard bid={bid} initial={r.card as PurchaseForm} cancel="Reject" onSaved={() => {}} onDismiss={no} save={async (draft, allow_duplicate) => { const o = await post<Saved>({ draft, allow_duplicate }); saved(o.say.en, o.to); return o.say.en }} />
               : r.kind === 'item' ? <ItemCard bid={bid} initial={r.card as ItemCardData} cancel="Reject" onSaved={(note, _undo, items) => saved(note, items?.length === 1 ? `/catalog/item/${items[0]!.id}` : null)} onDismiss={no} save={(draft) => post<SavedItems>({ draft })} />
               : r.kind === 'change' ? <ChangeCard bid={bid} initial={r.card as ChangeCardData} cancel="Reject" onSaved={saved} onDismiss={no} save={(draft) => post<Saved>({ draft })} />
               : <PlainCard initial={r.card as { text: string }} onSaved={saved} onDismiss={no} save={(text) => post<Saved>({ text })} />}

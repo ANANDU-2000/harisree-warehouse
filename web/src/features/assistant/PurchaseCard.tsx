@@ -159,8 +159,18 @@ export function PurchaseCard({ bid, initial, onSaved, onDismiss, live, cancel = 
         {r.how_many && <p className="text-[15px] text-body">{r.how_many} names match. Say the brand or size too.</p>}
       </div>
     )
+  /** A photo or a waiting bill names somebody who is not in the list yet: added here, without leaving the form. */
+  const addPerson = async (what: 'supplier' | 'broker' | 'item', name: string) => {
+    if (what === 'item' || !(await confirm({ title: `Add ${name}?`, message: `Only the name is saved now. You can add the phone number later in Contacts.`, confirmLabel: `Add ${what}` }))) return
+    const made = await api<{ id: string; name: string }>(bizPath(bid, `/${what}s`), { method: 'POST', body: { name } })
+    toast.success(`${made.name} added`)
+    void qc.invalidateQueries({ queryKey: [`${what}s`] })
+    setEditing(null)
+    edit(what === 'supplier' ? { ...card, supplier: picked({ id: made.id, name: made.name }) } : { ...card, broker: null, terms: { ...card.terms, broker_id: made.id, broker_name: made.name } }, true)
+  }
+  const onNew = live ? live.onMakeNew : addPerson
   const makeNew = (what: 'supplier' | 'broker' | 'item', r: Resolved | null | undefined) =>
-    live?.onMakeNew && r && r.state !== 'ok' && r.name && <div className="px-2 pb-2"><Button variant="secondary" disabled={busy} onClick={() => void live.onMakeNew!(what, r.name).catch((e) => setError(friendlyApiError(e)))} className="min-h-12 max-w-full" data-testid={`card-new-${what}`}><Plus className="size-4 shrink-0" aria-hidden /><span className="min-w-0 truncate">New {what}: {r.name}</span></Button></div>
+    onNew && (live || what !== 'item') && r && r.state !== 'ok' && r.name && <div className="px-2 pb-2"><Button variant="secondary" disabled={busy} onClick={() => void onNew(what, r.name).catch((e) => setError(friendlyApiError(e)))} className="min-h-12 max-w-full" data-testid={`card-new-${what}`}><Plus className="size-4 shrink-0" aria-hidden /><span className="min-w-0 truncate">New {what}: {r.name}</span></Button></div>
   const named = (name: string): Resolved => ({ id: null, name, state: 'missing', candidates: [] })
   const picked = (c: Candidate): Resolved => ({ id: c.id, name: c.name, state: 'ok', candidates: [] })
   const brokerName = card.broker?.name || t.broker_name || ''

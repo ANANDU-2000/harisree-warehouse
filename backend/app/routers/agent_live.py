@@ -74,7 +74,8 @@ class ChangeIn(FormIn):
 
 
 class PhotoIn(BaseModel):
-    images: list[str] = Field(min_length=1, max_length=4)  # base64 JPEG, PNG or WebP
+    images: list[str] = Field(default_factory=list, max_length=4)  # base64 JPEG, PNG, WebP or a short PDF
+    text: str = Field(default="", max_length=20_000)  # a bill as text: from any AI tool, or a message
 
 
 class CountIn(BaseModel):
@@ -711,30 +712,32 @@ async def live_change(business_id: uuid.UUID, body: ChangeIn, m: Member, user: M
 async def photo(business_id: uuid.UUID, body: PhotoIn, m: Member, user: Me, db: Db):
     """Read a notebook or bill, up to four pages, into forms to check. Saves nothing, and the photo is not kept."""
     from app.services import notebook_photo as N
-    from app.services.bill_vision import decode_image
+    from app.services.bill_vision import decode_page
     from app.services.llm_failover import resolve_provider_keys
 
     ctx = _ctx(business_id, m, db, user)
     can_buy, can_add = _may("create_purchase", ctx), _may("create_item", ctx)
     if not can_buy and not can_add:
         raise HTTPException(403, "forbidden")
-    pages = [decode_image(x) for x in body.images]
+    pages, text = [decode_page(x) for x in body.images], body.text.strip()
     if None in pages:
-        raise HTTPException(422, {"code": "not_a_photo", "message": "This file is not a photo that can be read. Use a JPG or PNG."})
+        raise HTTPException(422, {"code": "not_a_photo", "message": "This file is not a photo that can be read. Use a JPG, a PNG or a short PDF."})
+    if not pages and not text:
+        raise HTTPException(422, {"code": "nothing_sent", "message": "Take a photo, or paste the text of the bill."})
     _enforce_cap(_PHOTO_LIMITER, user)
     cfg = await ai_setup.settings_for(db, business_id)
     key = (await resolve_provider_keys(cfg, db, business_id)).get("gemini") if cfg.enable_ai and cfg.enable_vision else None
     if not key:
         raise HTTPException(422, {"code": "photo_off", "message": "Photo reading is not set up. Ask the owner to add the Google AI key."})
     names = await L._names(db, business_id, True)
-    data, used = await N.read(pages, [cfg.photo_model, cfg.gemini_model], key, N.prompt(business_today(), names.items, names.suppliers))
+    data, used = await N.read(pages, [cfg.photo_model, cfg.gemini_model], key, N.prompt(business_today(), names.items, names.suppliers) + (N.text_part(text) if text and not pages else ""))
     if data is None:
-        raise HTTPException(422, {"code": "photo_failed", "message": "The photo could not be read now. Try again in a minute."})
+        raise HTTPException(422, {"code": "photo_failed", "message": f"The {'photo' if pages else 'text'} could not be read now. Try again in a minute."})
     await ai_meter.note(business_id, user.id, N.FEATURE, [(used["model"], used["tokens_in"], used["tokens_out"])])
     bills = N.clean(data)
     out = await N.forms(ctx, bills, can_buy=can_buy, can_add=can_add)
     if not out["steps"]:
-        out["message"] = ("All items on this page are already in the list." if out["known"] else "No new items were found on this page.") if bills else "No items could be read. Take the photo closer, flat and in good light."
+        out["message"] = ("All items on this page are already in the list." if out["known"] else "No new items were found on this page.") if bills else "No items could be read. Take the photo closer, flat and in good light." if pages else "No items were found in this text."
     return out
 
 

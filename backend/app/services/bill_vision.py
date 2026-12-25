@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import base64
 import logging
+import re
 from typing import Any
 
 import httpx
@@ -16,6 +17,7 @@ logger = logging.getLogger(__name__)
 
 MAX_IMAGE_BYTES = 8 * 1024 * 1024
 _MAGIC = ((b"\xff\xd8\xff", "image/jpeg"), (b"\x89PNG\r\n\x1a\n", "image/png"), (b"RIFF", "image/webp"))
+MAX_PDF_PAGES = 12
 
 PROMPT = (
     "You read photographed wholesale purchase bills (India, rupees). Extract JSON with keys: "
@@ -49,6 +51,19 @@ def decode_image(b64: str) -> tuple[bytes, str] | None:
         return None
     mime = sniff_image_mime(raw)
     return (raw, mime) if mime else None
+
+
+def decode_page(b64: str) -> tuple[bytes, str] | None:
+    """A photo, or a PDF of a few pages."""
+    got = decode_image(b64)
+    if got or not b64:
+        return got
+    try:
+        raw = base64.b64decode(b64.split(",", 1)[1] if b64.startswith("data:") and "," in b64 else b64, validate=False)
+    except Exception:  # noqa: BLE001
+        return None
+    pages = len(re.findall(rb"/Type\s*/Page(?![s\w])", raw))
+    return (raw, "application/pdf") if raw.startswith(b"%PDF-") and len(raw) <= MAX_IMAGE_BYTES and pages <= MAX_PDF_PAGES else None
 
 
 async def _gemini_vision(raw: bytes, mime: str, settings: Settings, key: str) -> dict[str, Any] | None:

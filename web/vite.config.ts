@@ -35,6 +35,8 @@ export default defineConfig({
         start_url: '/',
         // A sign-in that ChatGPT or Claude opened must stay in the browser, not jump into the installed app.
         handle_links: 'not-preferred',
+        // Share → Harisree in WhatsApp, Gallery, ChatGPT, Gemini or Claude (Android, app installed): opens as filled forms.
+        share_target: { action: '/share', method: 'POST', enctype: 'multipart/form-data', params: { title: 'title', text: 'text', url: 'url', files: [{ name: 'files', accept: ['image/*', 'application/pdf'] }] } },
         icons: [{ src: 'logo.webp', sizes: '512x512', type: 'image/webp', purpose: 'any' }],
       },
     }),

@@ -17,6 +17,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from sqlalchemy import delete, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
@@ -217,6 +218,27 @@ async def note_question(db: AsyncSession, conn_id: uuid.UUID) -> None:
         await db.commit()
 
 
+LOOKS = "connected_ai_looks"
+
+
+async def note_look(db: AsyncSession, conn: ConnectedAI) -> None:
+    """The AI tool read the list of what Harisree can do. Shows the owner how far a connection came."""
+    key = (conn.business_id, LOOKS)
+    row, now = await db.get(BusinessSetting, key), _now()
+    seen = dict(row.value) if row else {}
+    if str(conn.id) in seen and now - datetime.fromisoformat(seen[str(conn.id)]) < timedelta(minutes=5):
+        return
+    seen = dict([*((k, v) for k, v in seen.items() if k != str(conn.id)), (str(conn.id), now.isoformat())][-20:])
+    if row:
+        row.value = seen
+    else:
+        db.add(BusinessSetting(business_id=key[0], key=LOOKS, value=seen))
+    try:
+        await db.commit()
+    except IntegrityError:  # two at the same moment
+        await db.rollback()
+
+
 async def unfinished(db: AsyncSession, business_id: uuid.UUID) -> dict[str, Any] | None:
     """Allow was pressed last, but the AI tool never came for its key: its return page did not work."""
     c = (await db.execute(select(ConnectedAI).where(ConnectedAI.business_id == business_id).order_by(ConnectedAI.created_at.desc()).limit(1))).scalar_one_or_none()
@@ -229,4 +251,6 @@ async def unfinished(db: AsyncSession, business_id: uuid.UUID) -> dict[str, Any]
 async def connected(db: AsyncSession, business_id: uuid.UUID) -> list[dict[str, Any]]:
     rows = (await db.execute(select(ConnectedAI).where(ConnectedAI.business_id == business_id, ConnectedAI.id.in_(select(ConnectedAIKey.connected_ai_id).where(ConnectedAIKey.kind == "refresh", ConnectedAIKey.expires_at > _now()))).order_by(ConnectedAI.created_at.desc()))).scalars().all()
     today = business_today()
-    return [{"id": str(c.id), "name": c.name, "connected_at": _utc(c.created_at).isoformat(), "last_used_at": _utc(c.last_used_at).isoformat() if c.last_used_at else None, "today": c.used_count if c.used_on == today else 0} for c in rows]
+    look = await db.get(BusinessSetting, (business_id, LOOKS))
+    looks = look.value if look else {}
+    return [{"id": str(c.id), "name": c.name, "connected_at": _utc(c.created_at).isoformat(), "looked_at": looks.get(str(c.id)), "last_used_at": _utc(c.last_used_at).isoformat() if c.last_used_at else None, "today": c.used_count if c.used_on == today else 0} for c in rows]

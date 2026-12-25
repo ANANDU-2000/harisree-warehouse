@@ -59,7 +59,7 @@ export function AppShell({ variant: page }: { variant: 'owner' | 'staff' }) {
   useAlertWatcher()
   const unread = useUnread()
   const bp = useBreakpoint()
-  const loc = useLocation().pathname
+  const { pathname: loc, search } = useLocation()
   const nav = useNavigate()
   const { business, profile, signOut } = useSession()
   const [more, setMore] = useState(false)
@@ -82,7 +82,7 @@ export function AppShell({ variant: page }: { variant: 'owner' | 'staff' }) {
   // The assistant has the whole screen: no title bar, no tabs, only its own small header and message line.
   const chat = loc === '/assistant'
   // The circle stays away from forms and full screens, where it would cover a button; a talk that is on is always shown.
-  const canHost = !fullScreen && !chat && !FORMS.test(loc)
+  const canHost = !fullScreen && !chat && !FORMS.test(loc) && !(loc === '/waiting' && search.includes('open='))
   const talkOpen = useTalk((s) => s.open)
   const atHome = loc === '/home' || loc === '/staff/home'
   // The quick-add button lives on Home and Purchases only, so it never sits over rows elsewhere.

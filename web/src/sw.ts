@@ -2,6 +2,7 @@
 import { clientsClaim } from 'workbox-core'
 import { cleanupOutdatedCaches, createHandlerBoundToURL, precacheAndRoute } from 'workbox-precaching'
 import { NavigationRoute, registerRoute } from 'workbox-routing'
+import { SHARED } from './lib/shared'
 
 // Minimal worker typings (the app tsconfig uses the DOM lib, not WebWorker).
 interface PushEv extends Event { data: { json(): unknown } | null; waitUntil(p: Promise<unknown>): void }
@@ -54,6 +55,17 @@ sw.addEventListener('message', ((e: Waits & { data?: unknown }) => {
     for (const r of await c.keys()) if (!now.has(r.url)) await c.delete(r)
   })())
 }) as (e: never) => void)
+// Share → Harisree from another app (a photo, a PDF, or what ChatGPT wrote): kept on the phone until the page reads it. It never goes to a server from here.
+registerRoute(({ url, sameOrigin }) => sameOrigin && url.pathname === '/share', async ({ request }) => {
+  const f = await request.formData()
+  await caches.delete(SHARED)
+  const c = await caches.open(SHARED)
+  const files = f.getAll('files').filter((x): x is File => x instanceof File && x.size > 0).slice(0, 4)
+  await Promise.all(files.map((x, i) => c.put(`/shared/${i}`, new Response(x, { headers: { 'content-type': x.type } }))))
+  await c.put('/shared/text', new Response([f.get('title'), f.get('text'), f.get('url')].filter((x) => typeof x === 'string' && x).join('\n')))
+  await c.put('/shared/at', new Response(String(Date.now())))
+  return Response.redirect('/purchase/scan-draft?shared=1', 303)
+}, 'POST')
 // SPA navigation fallback; API and health stay network-only.
 // In `npm run dev` nothing is precached, so there is no shell to fall back to.
 if (manifest.some((e) => e.url === 'index.html' || e.url === '/index.html')) {

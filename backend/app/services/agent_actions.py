@@ -472,6 +472,7 @@ async def prepare_purchase(ctx: ToolContext, args: dict[str, Any]) -> dict[str, 
             AgentPendingAction.business_id == _bid(ctx),
             AgentPendingAction.user_id == uuid.UUID(ctx.user_id),
             AgentPendingAction.tool == "create_purchase",
+            AgentPendingAction.source.is_(None),  # what ChatGPT or Claude prepared goes on waiting
         )
     )
     return out
