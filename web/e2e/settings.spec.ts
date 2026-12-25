@@ -63,7 +63,8 @@ test('business profile validates, settings hub and notifications load', async ({
   const low = page.getByRole('checkbox', { name: 'An item is finished or low' })
   await expect(low).toBeChecked()
   const kept = page.waitForResponse((r) => r.request().method() === 'PUT' && r.ok())
-  await low.uncheck()
+  await low.click()
+  await expect(low).not.toBeChecked()
   await kept // the choice is on the server
   await page.goto('/notifications')
   await expect(page.getByTestId('notifications-page')).toBeVisible()

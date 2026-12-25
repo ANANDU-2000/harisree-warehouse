@@ -50,6 +50,7 @@ test('select several low items and create one purchase with all lines', async ({
 
 test('what was chosen stays chosen when another item is searched', async ({ page }) => {
   const other = await createSupplierAndItem(s, `ORD SECOND ${tag}`, `MOONG ${tag} 25KG`)
+  await call(`${bp()}/stock/${other.itemId}/physical-count`, { method: 'POST', token: s.owner.access, body: JSON.stringify({ counted_qty: 3 }) }) // an item that never had stock is not low
   await call(`${bp()}/catalog-items/${other.itemId}`, { method: 'PATCH', token: s.owner.access, body: JSON.stringify({ reorder_level: 40 }) })
   await page.addInitScript((t) => localStorage.setItem('hx.refresh', t), s.owner.refresh)
   await page.goto('/stock/low-stock')
