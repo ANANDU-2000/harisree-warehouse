@@ -1,5 +1,6 @@
 /** The one owner of the microphone: only one recording can exist, and leaving the page always turns the mic off without sending. */
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { create } from 'zustand'
 import { createEndpointer } from './endpointer'
 
 export type Capture = { kind: 'audio'; blob: Blob } | { kind: 'silent' } | { kind: 'cancelled' } | { kind: 'error'; message: string }
@@ -9,6 +10,13 @@ const BARS = 21
 const flat = () => Array<number>(BARS).fill(0)
 
 type Session = { drop: 'cancelled' | 'silent' | null; rec?: MediaRecorder; close?: () => void }
+
+/** The microphone while it only waits for "Hey Sri": whoever needs it takes it over, with no gap, or closes it. */
+let lent: { off: () => void; take: (onAudio: Heard, onLost: () => void) => void } | null = null
+type Heard = (pcm: ArrayBuffer, rms: number) => void
+const giveBack = () => lent?.off()
+/** Is a recording on? "Hey Sri" waits until it is over: never two microphones. */
+export const useMic = create<{ recording: boolean }>(() => ({ recording: false }))
 
 export function useRecorder() {
   const [recording, setRecording] = useState(false)
@@ -30,9 +38,7 @@ export function useRecorder() {
   useEffect(() => cancel, [cancel])
   const active = useCallback(() => session.current !== null, [])
 
-  /** auto: finish by itself when the person stops talking. onOpen runs once the mic is really on. */
-  const start = useCallback(async (o: { auto?: boolean; onOpen?: () => void } = {}): Promise<Capture> => {
-    if (session.current) return { kind: 'cancelled' } // a second tap while the mic is opening or on
+  const record = useCallback(async (o: { auto?: boolean; onOpen?: () => void } = {}): Promise<Capture> => {
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') return { kind: 'error', message: 'Voice is not supported in this browser. Type your question instead.' }
     const s: Session = { drop: null }
     session.current = s
@@ -78,6 +84,14 @@ export function useRecorder() {
       } : undefined)
     })
   }, [stop])
+
+  /** auto: finish by itself when the person stops talking. onOpen runs once the mic is really on. */
+  const start = useCallback(async (o: { auto?: boolean; onOpen?: () => void } = {}): Promise<Capture> => {
+    if (session.current) return { kind: 'cancelled' } // a second tap while the mic is opening or on
+    giveBack()
+    useMic.setState({ recording: true })
+    try { return await record(o) } finally { useMic.setState({ recording: false }) }
+  }, [record])
 
   return { recording, level, seconds, start, stop, cancel, active }
 }
@@ -143,17 +157,19 @@ const WORKLET = `registerProcessor('mic16', class extends AudioWorkletProcessor 
   }
 })`
 let streaming = false
-
 /** Opens the mic for a live talk. Resolves with the way to switch it off, or an error to show. Only one can be open. */
-export async function openMicStream(onAudio: (pcm: ArrayBuffer, rms: number) => void, onLost: () => void): Promise<{ off: () => void } | { error: string }> {
+export async function openMicStream(onAudio: Heard, onLost: () => void, o: { lend?: boolean } = {}): Promise<{ off: () => void } | { error: string }> {
+  if (lent && !o.lend) { const l = lent; l.take(onAudio, onLost); return { off: l.off } }
   if (streaming) return { error: 'The microphone is already on.' }
   if (!navigator.mediaDevices?.getUserMedia || typeof AudioWorkletNode === 'undefined') return { error: 'Voice is not supported in this browser. Type your question instead.' }
   streaming = true
+  let hear = onAudio, lost = onLost
   let stream: MediaStream | null = null
   let ctx: AudioContext | null = null
   const off = () => {
     if (!streaming) return
     streaming = false
+    if (lent?.off === off) { lent = null; lost() }
     stream?.getTracks().forEach((t) => { t.onended = null; t.stop() })
     void ctx?.close().catch(() => undefined)
   }
@@ -162,11 +178,15 @@ export async function openMicStream(onAudio: (pcm: ArrayBuffer, rms: number) => 
     stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } })
     const url = URL.createObjectURL(new Blob([WORKLET], { type: 'text/javascript' }))
     try { await ctx.audioWorklet.addModule(url) } finally { URL.revokeObjectURL(url) }
-    if (ctx.state === 'suspended') await ctx.resume()
+    if (ctx.state === 'suspended') await Promise.race([ctx.resume(), new Promise((_, no) => setTimeout(() => no(new Error('no touch yet')), 4000))])
     const node = new AudioWorkletNode(ctx, 'mic16', { numberOfOutputs: 0 })
-    node.port.onmessage = (e: MessageEvent<{ pcm: ArrayBuffer; rms: number }>) => { if (streaming) onAudio(e.data.pcm, e.data.rms) }
+    node.port.onmessage = (e: MessageEvent<{ pcm: ArrayBuffer; rms: number }>) => { if (streaming) hear(e.data.pcm, e.data.rms) }
     ctx.createMediaStreamSource(stream).connect(node)
-    stream.getTracks().forEach((t) => { t.onended = onLost })
+    stream.getTracks().forEach((t) => { t.onended = () => { off(); lost() } })
+    if (o.lend) {
+      lent = { off, take: (a, l) => { lent = null; hear = a; lost = l } }
+      return { off: () => { if (lent?.off === off) off() } } // once taken over, only the new owner can close it
+    }
     return { off }
   } catch (e) {
     off()

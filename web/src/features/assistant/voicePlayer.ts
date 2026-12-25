@@ -8,7 +8,16 @@ export type SpeakEnd = 'ended' | 'stopped' | 'blocked' | 'failed'
 const START_TIMEOUT_MS = 6000
 const toBase64 = (b: Uint8Array) => btoa(String.fromCharCode(...b))
 
-export function createVoicePlayer(onSpeaking: (on: boolean) => void) {
+let voices = 0, quietSince = 0
+/** Is the app's own voice heard now, or was it a moment ago? */
+export const appSpeaking = () => voices > 0 || Date.now() - quietSince < 1200
+
+export function createVoicePlayer(told: (on: boolean) => void) {
+  let speaking = false
+  const onSpeaking = (on: boolean) => {
+    if (on !== speaking) { speaking = on; voices += on ? 1 : -1; if (!on) quietSince = Date.now() }
+    told(on)
+  }
   let el: HTMLAudioElement | null = null
   let settle: ((r: SpeakEnd) => void) | null = null
   let utterance: SpeechSynthesisUtterance | null = null // kept, or Chrome may drop it and never fire onend

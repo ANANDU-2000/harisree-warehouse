@@ -15,6 +15,9 @@ import { adviseTalk, endTalk, startTalk, tellPage, useTalk } from './liveTalk'
 import { LivePanel, STATE_ORB, STATE_WORD } from './LivePanel'
 import { Orb } from './Orb'
 import { rememberScreen, screenNow } from './screenFacts'
+import { feedback } from '@/lib/feedback'
+import { useMic } from '@/features/assistant/useRecorder'
+import { listen, restLeft, talkEnded, useWake, WAKE_BAR } from './wakeWord'
 
 import { closedTips, closeTipKey, tipsOn, type Tip } from './tips'
 const SPOT = 'hx.orb.spot'
@@ -66,6 +69,58 @@ function useTip(bid: string | null | undefined, path: string, on: boolean): [Tip
   return [tip, close]
 }
 
+const WakeDot = ({ className }: { className: string }) => <span role="img" aria-label="Listening for Hey Sri" data-testid="wake-dot" className={clsx('pointer-events-none size-3 rounded-full border-2 border-white bg-success', className)} />
+
+/** Waits for "Hey Sri" while nothing else needs the microphone. True while it listens. */
+function useWakeWord(begin: () => Promise<void>): boolean {
+  const { on, screen, state } = useWake()
+  const phase = useTalk((s) => s.phase)
+  const recording = useMic((s) => s.recording)
+  const [front, setFront] = useState(!document.hidden)
+  const [touched, setTouched] = useState(() => !!navigator.userActivation?.hasBeenActive || matchMedia('(display-mode: standalone)').matches)
+  const [round, setRound] = useState(0) // after a talk that did not begin, and after a rest
+  const go = useRef(begin)
+  useEffect(() => { go.current = begin })
+  useEffect(() => {
+    const see = () => setFront(!document.hidden)
+    document.addEventListener('visibilitychange', see)
+    return () => document.removeEventListener('visibilitychange', see)
+  }, [])
+  useEffect(() => {
+    if (!on || touched) return
+    const t = () => setTouched(true)
+    window.addEventListener('pointerdown', t, { once: true, capture: true })
+    return () => window.removeEventListener('pointerdown', t, { capture: true })
+  }, [on, touched])
+  const free = on && front && touched && phase === 'off' && !recording
+  useEffect(() => {
+    if (!free) return
+    const rest = restLeft()
+    if (rest) { useWake.setState({ state: 'resting' }); const t = window.setTimeout(() => setRound((r) => r + 1), rest); return () => window.clearTimeout(t) }
+    return listen(() => {
+      byWake.current = useTalk.getState().log.length
+      feedback('scan')
+      void go.current().finally(() => { if (useTalk.getState().phase === 'off') setRound((r) => r + 1) })
+    }, WAKE_BAR)
+  }, [free, round])
+  // A talk it opened in which nobody said anything was a wrong wake.
+  const byWake = useRef(-1)
+  useEffect(() => {
+    if (phase !== 'off' || byWake.current < 0) return
+    const spoke = useTalk.getState().log.slice(byWake.current).some((l) => l.role === 'user')
+    byWake.current = -1
+    if (talkEnded(spoke)) toast.info('It is noisy here. "Hey Sri" rests for 10 minutes. Tap the circle to talk.')
+  }, [phase])
+  // A phone on the counter: keep the screen on while it listens.
+  useEffect(() => {
+    if (!on || !screen || !front || !('wakeLock' in navigator)) return
+    let lock: WakeLockSentinel | undefined, gone = false
+    navigator.wakeLock.request('screen').then((l) => { if (gone) void l.release(); else lock = l }).catch(() => undefined)
+    return () => { gone = true; void lock?.release().catch(() => undefined) }
+  }, [on, screen, front])
+  return state === 'listening'
+}
+
 export function AdvisorHost({ hidden }: { hidden: boolean }) {
   const bid = useBusinessId()
   const bp = useBreakpoint()
@@ -78,6 +133,7 @@ export function AdvisorHost({ hidden }: { hidden: boolean }) {
   const level = useTalk((s) => s.level)
   const waiting = useTalk((s) => !!(s.card || s.count || s.items || s.change))
   const talking = phase !== 'off'
+  const wake = useWakeWord(() => start())
   const [tip, dropTip] = useTip(bid, path, !hidden && (talking || !open))
   const [player] = useState(() => createVoicePlayer(() => undefined))
   const [ready, setReady] = useState('') // the tip slides in a moment after the page, so it never fights the first look or tap
@@ -128,7 +184,7 @@ export function AdvisorHost({ hidden }: { hidden: boolean }) {
   }, [aloud, text, player])
   if (!bid || !signedIn) return null
   if (open) return <LivePanel bid={bid} bp={bp} onTalk={() => void start()} />
-  if (hidden && !talking) return null
+  if (hidden && !talking) return wake ? <WakeDot className="fixed bottom-2 left-1/2 z-30" /> : null
   const tap = () => { if (dragged.current) { dragged.current = false; return } if (talking) useTalk.setState({ open: true }); else void start() }
   return (
     <div
@@ -156,6 +212,7 @@ export function AdvisorHost({ hidden }: { hidden: boolean }) {
         className="pointer-events-auto relative grid shrink-0 touch-none place-items-center rounded-full"
       >
         <Orb state={STATE_ORB[phase]} level={level} size={52} />
+        {wake && <WakeDot className="absolute right-0.5 bottom-0.5" />}
         {talking && <span className="absolute -top-6 rounded-full bg-text px-2 py-0.5 text-xs font-semibold whitespace-nowrap text-white">{STATE_WORD[phase]}</span>}
       </button>
     </div>

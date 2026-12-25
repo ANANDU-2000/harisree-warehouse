@@ -31,10 +31,17 @@ const pages = new Map(manifest.filter((e) => !needed(e.url)).map((e) => {
   const u = new URL(e.url, self.location.origin)
   return [u.pathname, e.revision ? `${u.href}?rev=${e.revision}` : u.href] as const
 }))
+/** "Hey Sri" and its engine: 15 MB, fetched only by a phone that switched it on, then kept until a new one comes. */
+const EAR = /\.(wasm|onnx)$/
+const stem = (u: string) => u.replace(/-[\w-]{8}\.(wasm|onnx)$/, '.$1')
 const keep = async (path: string, key: string) => {
   const r = await self.fetch(path)
   // A file of an older version is gone from the server, which then answers with the start page: never keep that.
-  if (r.ok && !r.headers.get('content-type')?.includes('text/html')) await (await caches.open(PAGES)).put(key, r.clone())
+  if (r.ok && !r.headers.get('content-type')?.includes('text/html')) {
+    const c = await caches.open(PAGES)
+    await c.put(key, r.clone())
+    if (EAR.test(path)) for (const old of await c.keys()) if (old.url !== key && stem(old.url) === stem(key)) await c.delete(old)
+  }
   return r
 }
 registerRoute(({ url, sameOrigin }) => sameOrigin && (pages.has(url.pathname) || url.pathname.startsWith('/assets/')), async ({ url }) => {
@@ -52,7 +59,7 @@ sw.addEventListener('message', ((e: Waits & { data?: unknown }) => {
     const c = await caches.open(PAGES)
     for (const [path, key] of pages) if (!(await c.match(key))) await keep(path, key).catch(() => null)
     const now = new Set(pages.values())
-    for (const r of await c.keys()) if (!now.has(r.url)) await c.delete(r)
+    for (const r of await c.keys()) if (!now.has(r.url) && !EAR.test(r.url)) await c.delete(r)
   })())
 }) as (e: never) => void)
 // Share → Harisree from another app (a photo, a PDF, or what ChatGPT wrote): kept on the phone until the page reads it. It never goes to a server from here.

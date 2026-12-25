@@ -132,6 +132,7 @@ export const TOPICS: Topic[] = [
       { en: 'It answers only from your own data. If something is not saved, it says so. It never guesses.', ml: 'നിങ്ങളുടെ സ്വന്തം ഡാറ്റയിൽ നിന്ന് മാത്രമേ ഉത്തരം പറയൂ. സേവ് ചെയ്യാത്ത കാര്യമാണെങ്കിൽ അത് തുറന്നു പറയും. ഊഹിച്ച് പറയില്ല.' },
       { en: 'It knows the page you are on. Ask: what is this? Or: why is this red?', ml: 'നിങ്ങൾ ഏത് പേജിലാണെന്ന് അതിന് അറിയാം. ഇത് എന്താണ്, ഇത് എന്താ ചുവപ്പ്, എന്നൊക്കെ ചോദിക്കാം.' },
       { en: 'Say: new item, Kolam rice, 25 kilo bag. It asks only what is missing, then reads it back.', ml: 'പുതിയ ഐറ്റം, കോലം അരി, 25 കിലോ ബാഗ്, എന്ന് പറഞ്ഞാൽ മതി. ബാക്കി വേണ്ടത് മാത്രം ചോദിക്കും. എന്നിട്ട് വായിച്ചു കേൾപ്പിക്കും.' },
+      { en: 'To talk without touching, turn on Hey Sri in Settings, AI and guide. Say Hey Sri, wait for the sound, then talk. The app must be open on the screen.', ml: 'തൊടാതെ സംസാരിക്കാൻ സെറ്റിങ്സിൽ AI and guide എടുത്ത് ഹേയ് ശ്രീ ഓൺ ചെയ്യുക. ഹേയ് ശ്രീ എന്ന് പറഞ്ഞ്, ശബ്ദം കേട്ടാൽ സംസാരിക്കാം. ആപ്പ് സ്ക്രീനിൽ തുറന്നിരിക്കണം.' },
       { en: 'If the shop is noisy, press Hold to talk. It hears you only while you press.', ml: 'കടയിൽ ശബ്ദം കൂടുതലാണെങ്കിൽ ഹോൾഡ് ടു ടോക്ക് അമർത്തുക. അമർത്തിപ്പിടിക്കുമ്പോൾ മാത്രമേ കേൾക്കൂ.' },
       { en: 'You can also say: this is the new number of Ravi broker. Or: what happened today?', ml: 'രവി ബ്രോക്കറുടെ പുതിയ നമ്പർ ഇതാണ്, എന്നും പറയാം. ഇന്ന് എന്തൊക്കെ നടന്നു, എന്നും ചോദിക്കാം.' },
     ],

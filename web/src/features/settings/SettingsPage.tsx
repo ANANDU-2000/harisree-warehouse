@@ -9,6 +9,7 @@ import { feedback, isMuted, setMuted, setSoundLevel, setVibrate, soundLevel, vib
 import { setTipsAloud, tipsAloud } from '@/features/advisor/AdvisorHost'
 import { setTipsOn, tipsOn } from '@/features/advisor/tips'
 import { AlertChoices } from './AlertChoices'
+import { HeySri } from './HeySri'
 import { currentPushEndpoint, disablePush, enablePush, pushSupported } from '@/lib/push'
 import { Button, PageHeader, confirm, toast, play, setSoundOn, soundOn } from '@/ui'
 import { useWaiting } from '@/features/connect/waiting'
@@ -58,14 +59,15 @@ export default function SettingsPage() {
         </Group>)
       break
     case 'AI and guide':
-      body = (
+      body = (<>
+        <HeySri />
         <Group title="AI and guide">
           {isOwner && <Nav to="/settings/connected-ai" title="Connected AI" sub="Use Harisree from Claude or ChatGPT" />}
           {isOwner && <Nav to="/waiting" title="Waiting for you" sub="What Claude or ChatGPT prepared" count={waiting} />}
           <Nav to="/settings/ai-usage" title={isOwner ? 'AI usage and keys' : 'AI usage'} sub={isOwner ? 'Keys, models, cost and limits' : isOwnerOrAdmin ? 'Minutes, cost and limits' : 'My minutes of live talk'} />
           <Nav to="/settings/learning" title="What the app learned" sub="Suppliers, prices, words, and how often it was right" />
           <Nav to="/settings/help" title="User guide" sub="Everything on one page, to read or to hear" />
-        </Group>)
+        </Group></>)
       break
     case 'Business':
       body = (
