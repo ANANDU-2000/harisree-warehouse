@@ -2,6 +2,7 @@
  * The one place to see and change an item's stock: phone stock tap, desktop pane, item page and scan result.
  * System = purchased and received (the book). Physical = on the shelf (last check + received since). Checking never changes System.
  */
+import { unitWord } from '@/features/learning/learning'
 import { AdviceLine, useSay } from '@/features/advisor/AdviceLine'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { clsx } from 'clsx'
@@ -213,7 +214,7 @@ export function ItemStockCard({ item: seed, onSaved, onLeave, onDraft, showName,
           <span data-testid="card-gap">{gap ? (draft == null ? '' : gap.text) : 'Enter a quantity'}</span>
           {gap && draft == null && <span className="font-medium" data-testid="card-source">{inHandSource(it, unit)}</span>}
         </p>
-        {draft != null && entered != null && it.physical_stock_counted_at != null && farOff(hand, entered) && <AdviceLine tip={{ key: `far:${id}:${entered}`, text: say(`The app has ${formatStockQtyForUnit(unit, hand)} ${unit}. Count again?`, `ആപ്പിൽ ${formatStockQtyForUnit(unit, hand)} ${unit} ഉണ്ട്. ഒന്നുകൂടി എണ്ണാമോ?`) }} />}
+        {draft != null && entered != null && it.physical_stock_counted_at != null && farOff(hand, entered) && <AdviceLine tip={{ key: `far:${id}:${entered}`, text: say(`The app has ${formatStockQtyForUnit(unit, hand)} ${unitWord(hand, unit)}. Count again?`, `ആപ്പിൽ ${formatStockQtyForUnit(unit, hand)} ${unitWord(hand, unit)} ഉണ്ട്. ഒന്നുകൂടി എണ്ണാമോ?`) }} />}
         {note != null && <input autoFocus aria-label="Note" placeholder="Note (optional)" value={note} onChange={(e) => setNote(e.target.value)} className="min-h-12 rounded-xl border-2 border-border bg-card px-3 outline-none focus:border-primary" />}
         <Button type="submit" block loading={busy} disabled={entered == null || !id}>Save physical stock</Button>
       </form>

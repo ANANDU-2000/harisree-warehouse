@@ -72,7 +72,7 @@ test('a bill that is late and not received, and a count far from the app, each s
   await card.getByLabel(/Physical stock now/).fill('38')
   await expect(card.getByTestId('advice-line')).toHaveCount(0) // close enough
   await card.getByLabel(/Physical stock now/).fill('4')
-  await expect(card.getByTestId('advice-line')).toContainText('The app has 40')
+  await expect(card.getByTestId('advice-line')).toContainText('The app has 40 bags. Count again?')
   await fits(page)
 })
 
