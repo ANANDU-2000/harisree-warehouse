@@ -8,6 +8,7 @@ import { useIsStaff, useSession } from '@/auth/session'
 import { feedback, isMuted, setMuted, setSoundLevel, setVibrate, soundLevel, vibrateOn, type SoundLevel } from '@/lib/feedback'
 import { setTipsAloud, tipsAloud } from '@/features/advisor/AdvisorHost'
 import { setTipsOn, tipsOn } from '@/features/advisor/tips'
+import { AlertChoices } from './AlertChoices'
 import { currentPushEndpoint, disablePush, enablePush, pushSupported } from '@/lib/push'
 import { Button, PageHeader, confirm, toast, play, setSoundOn, soundOn } from '@/ui'
 import { useWaiting } from '@/features/connect/waiting'
@@ -19,9 +20,6 @@ type Cat = (typeof CATS)[number]
 export function settingsCategoriesFor(isStaff: boolean, isOwnerOrAdmin: boolean): Cat[] {
   return CATS.filter((c) => !(c === 'Workspace' && isStaff) && !(c === 'System' && !isOwnerOrAdmin))
 }
-export const NOTIF_KINDS: [string, string][] = [['low_stock', 'Low stock alerts'], ['delivery', 'Delivery updates'], ['stock_variance', 'Stock variance'], ['staff_alert', 'Staff requests & reorder'], ['opening_stock', 'Opening stock reminders'], ['physical_reminder', 'Evening physical count']]
-const KEY = 'hx.notifKinds'
-const loadKinds = (): string[] => { try { const v = JSON.parse(localStorage.getItem(KEY) ?? 'null'); return Array.isArray(v) ? v : NOTIF_KINDS.map(([k]) => k) } catch { return NOTIF_KINDS.map(([k]) => k) } }
 
 export default function SettingsPage() {
   const { business, profile, signOut } = useSession()
@@ -39,7 +37,6 @@ export default function SettingsPage() {
   const picked = cats.find((c) => c === part.get('part')) ?? null
   const setCat = (c: Cat) => setPart({ part: c }, { replace: wide })
   const cat: Cat | null = picked ?? (wide ? 'Account' : null)
-  const [kinds, setKinds] = useState<string[]>(loadKinds)
   const [pushOn, setPushOn] = useState(false)
   const [pushBusy, setPushBusy] = useState(false)
   useEffect(() => { void currentPushEndpoint().then((e) => setPushOn(!!e)) }, [])
@@ -49,8 +46,6 @@ export default function SettingsPage() {
       if (on) { await enablePush(business?.id ?? ''); setPushOn(true); toast.success('Phone alerts are on') } else { await disablePush(); setPushOn(false); toast.success('Phone alerts are off') }
     } catch (e) { toast.error(e instanceof Error ? e.message : 'Could not change phone alerts') } finally { setPushBusy(false) }
   }
-  const [optIn, setOptIn] = useState(() => localStorage.getItem('hx.notifOptIn') === '1')
-  const toggleKind = (k: string) => setKinds((cur) => { const n = cur.includes(k) ? cur.filter((x) => x !== k) : [...cur, k]; localStorage.setItem(KEY, JSON.stringify(n)); return n })
   const home = staffRole ? '/staff' : ''
 
   let body: ReactNode
@@ -83,17 +78,16 @@ export default function SettingsPage() {
         </Group>)
       break
     case 'Notifications':
-      body = (
+      body = (<>
         <Group title="Notifications">
-          <SwitchRow title="Local notifications" sub="Alert on this device for the kinds below" checked={optIn} onChange={(e) => { setOptIn(e.target.checked); localStorage.setItem('hx.notifOptIn', e.target.checked ? '1' : '0') }} />
-          {optIn && NOTIF_KINDS.map(([k, l]) => <SwitchRow key={k} title={l} checked={kinds.includes(k)} onChange={() => toggleKind(k)} />)}
           <SwitchRow title="Sounds" sub="Beep on scan, save and new alerts" data-testid="sound-toggle" defaultChecked={!isMuted()} onChange={(e) => setMuted(!e.target.checked)} />
           <SoundExtras />
           <SwitchRow title="Show advice" sub="One short line on a page, from your own data" data-testid="tips-on" defaultChecked={tipsOn()} onChange={(e) => setTipsOn(e.target.checked)} />
           <SwitchRow title="Speak tips aloud" sub="Reads one short tip on a page, after your first touch" data-testid="tips-aloud" defaultChecked={tipsAloud()} onChange={(e) => setTipsAloud(e.target.checked)} />
-          {pushSupported() && <SwitchRow title="Phone alerts (push)" sub="Low stock and delivery alerts even when the app is closed" data-testid="push-toggle" checked={pushOn} disabled={pushBusy} onChange={(e) => void togglePush(e.target.checked)} />}
+          {pushSupported() && <SwitchRow title="Phone alerts (push)" sub="Also when the app is closed" data-testid="push-toggle" checked={pushOn} disabled={pushBusy} onChange={(e) => void togglePush(e.target.checked)} />}
           <Nav to="/notifications" title="Open notifications" />
-        </Group>)
+        </Group>
+        <AlertChoices bid={business?.id ?? ''} /></>)
       break
     case 'Workspace':
       body = (

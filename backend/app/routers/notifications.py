@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from pydantic import BaseModel, Field
 from sqlalchemy import String, cast, delete, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import ColumnElement
@@ -121,6 +122,33 @@ async def list_notifications(
             )
         )
     return out
+
+
+class ChoicesIn(BaseModel):
+    off: list[str] = Field(default_factory=list, max_length=20)
+    speak: bool = True
+
+
+def _choices_out(role: str | None, v: dict[str, Any]) -> dict[str, Any]:
+    from app.services.alert_rules import GROUPS
+
+    leads = (role or "").lower() in ("owner", "admin", "manager", "super_admin")
+    return {"kinds": [{"key": k, "label": label, "on": k not in v["off"]} for k, (label, _kinds, staff) in GROUPS.items() if leads or staff], "speak": v["speak"], "can_speak": (role or "").lower() == "owner"}
+
+
+@router.get("/choices")
+async def alert_choices(business_id: uuid.UUID, m: Annotated[Membership, Depends(require_membership)], db: Annotated[AsyncSession, Depends(get_db)]):
+    """Which alerts ring this person's phone. All of them stay in the list."""
+    from app.services import alert_rules
+
+    return _choices_out(m.role, (await alert_rules.choices(db, business_id, [m.user_id]))[m.user_id])
+
+
+@router.put("/choices")
+async def set_alert_choices(business_id: uuid.UUID, body: ChoicesIn, m: Annotated[Membership, Depends(require_membership)], db: Annotated[AsyncSession, Depends(get_db)]):
+    from app.services import alert_rules
+
+    return _choices_out(m.role, await alert_rules.choose(db, business_id, m.user_id, body.off, body.speak))
 
 
 @router.get("/summary", response_model=NotificationSummaryOut)

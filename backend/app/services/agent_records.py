@@ -28,6 +28,7 @@ from app.services.tool_registry import Tool, ToolContext, ToolError
 
 MANAGERS = frozenset({"owner", "admin", "manager", "super_admin"})
 OWNERS = frozenset({"owner", "super_admin"})
+NOT_OWNER = frozenset({"admin", "manager", "staff"})
 ALIKE = 86  # two names this close are asked about
 REASONS = {"torn_bag": "Torn bag", "wet_damage": "Wet", "wrong_item": "Wrong item", "short_weight": "Short weight", "other": "Other"}
 GST = re.compile(r"\d{2}[A-Z]{5}\d{4}[A-Z][A-Z\d]Z[A-Z\d]")
@@ -772,6 +773,58 @@ async def _save_delete(ctx: ToolContext, v: dict[str, Any], what: str) -> dict[s
     return {"id": v[f"{what}_id"], "to": None, "note": f"{v[what]} is deleted."}
 
 
+# ---------------------------------------------------------------- tell the owner
+
+TELL_A_DAY = 10
+
+
+async def _tell(ctx: ToolContext, v: dict[str, Any]) -> Form:
+    f = Form("tell_owner", "Message to the owner", v)
+    v["message"] = _s(v.get("message"), 300) or None
+    if _s(v.get("item")) or v.get("item_id"):
+        from app.services.stock_in_hand import in_hand_qty
+
+        item = await _match(ctx, f, "item", CatalogItem, "item", CatalogItem.business_id == _bid(ctx), CatalogItem.deleted_at.is_(None))
+        if item is None:
+            f.field("item", "Item")
+        else:
+            row = (await ctx.db.execute(select(CatalogItem.stock_unit, CatalogItem.default_unit).where(CatalogItem.id == item.id))).one()
+            f.facts += [["Item", item.name], ["In the app", f"{_g(max(0, await in_hand_qty(ctx.db, _bid(ctx), item.id)))} {row.stock_unit or row.default_unit or ''}".strip()]]
+    f.field("message", "Message", "text", need="What should I tell the owner?")
+    return f
+
+
+async def _save_tell(ctx: ToolContext, v: dict[str, Any]) -> dict[str, Any]:
+    from datetime import datetime, timezone
+    from hashlib import sha256
+
+    from app.models import Membership, User
+    from app.models.notification import AppNotification as N
+    from app.services.business_time import business_today, day_start_utc
+    from app.services.notification_emitter import CATEGORY_STAFF, PRIORITY_HIGH, emit_notification
+
+    me, today, now = uuid.UUID(ctx.user_id), business_today(), datetime.now(timezone.utc)
+    mine = [N.business_id == _bid(ctx), N.kind == "staff_message", N.triggered_by_user_id == me, N.created_at >= day_start_utc(today), N.created_at <= now]
+    key = "staff_message:" + sha256(f"{me}|{today}|{v.get('item_id')}|{v['message'].lower()}".encode()).hexdigest()[:40]
+    sent = set((await ctx.db.execute(select(N.dedupe_key).where(*mine))).scalars())
+    if key not in sent and len(sent) >= TELL_A_DAY:
+        raise ToolError("not_saved", f"You sent {TELL_A_DAY} messages today. Please call the owner.")
+    owners = [u for (u,) in (await ctx.db.execute(select(Membership.user_id).where(Membership.business_id == _bid(ctx), Membership.role == "owner"))).all()]
+    who = _s((await ctx.db.execute(select(func.coalesce(User.name, User.username)).where(User.id == me))).scalar_one_or_none(), 60) or "Staff"
+    f = await _tell(ctx, dict(v))
+    have = next((x for k, x in f.facts if k == "In the app"), None)
+    item, text = v.get("item"), v["message"]
+    about = "" if not item or item.lower() in text.lower() else f"{item}: "
+    await emit_notification(
+        ctx.db, business_id=_bid(ctx), user_ids=[u for u in owners if u != me], kind="staff_message", title=f"{who}: {about}{text}"[:200],
+        body=f"{item}. In the app: {have}." if have else None, priority=PRIORITY_HIGH, category=CATEGORY_STAFF, dedupe_key=key, triggered_by_user_id=me,
+        action_route=f"/catalog/item/{v['item_id']}" if v.get("item_id") else "/notifications", related_item_id=_uuid(v.get("item_id")),
+        say={"en": f"{who} says: {about}{text}.", "ml": f"{who} പറയുന്നു: {about}{text}."},
+    )
+    await ctx.db.commit()
+    return {"id": v.get("item_id") or str(me), "to": None, "note": "The owner is told."}
+
+
 # ---------------------------------------------------------------- one entry for all
 
 Build = Callable[[ToolContext, dict[str, Any]], Awaitable[Form]]
@@ -779,6 +832,7 @@ ACTIONS: dict[str, tuple[Build, Callable[[ToolContext, dict[str, Any]], Awaitabl
     "create_supplier": (_supplier, _save_supplier), "create_broker": (_broker, _save_broker), "create_category": (_category, _save_category), "create_subcategory": (_subcategory, _save_subcategory),
     "edit_supplier": (_edit_supplier, _save_edit_supplier), "edit_broker": (_edit_broker, _save_edit_broker),
     "edit_item": (_item, _save_item), "receive_goods": (_receive, _save_receive), "report_damage": (_damage, _save_damage),
+    "tell_owner": (_tell, _save_tell),
     "supplier_payment": (_payment, _save_payment), "edit_purchase": (_edit, _save_edit), "cancel_purchase": (_cancel, _save_cancel),
     **{f"delete_{w}": (partial(_delete, what=w), partial(_save_delete, what=w)) for w in ("item", "supplier", "broker", "category")},
 }
@@ -854,6 +908,7 @@ def question(card: dict[str, Any]) -> str:
 
 READ_AT_MOST = 6  # more lines than this are not read out: they are checked on the screen
 _ML = {
+    "message": "ഓണറോട് എന്ത് പറയണം",
     "name": "പേര്", "new_name": "പുതിയ പേര്", "supplier": "ഏത് supplier", "payment_days": "payment എത്ര ദിവസം", "discount": "discount എത്ര ശതമാനം", "place": "സ്ഥലം", "phone": "ഫോൺ നമ്പർ", "gst": "GST നമ്പർ", "broker": "broker", "commission": "commission", "category": "category", "item": "ഏത് ഐറ്റം", "type": "subcategory", "bill": "ഏത് bill",
     "qty": "എത്ര എണ്ണം", "reason": "കാരണം", "amount": "എത്ര രൂപ", "rate": "purchase rate", "sell": "selling rate", "reorder": "reorder level", "hsn": "HSN",
 }
@@ -895,6 +950,9 @@ def read_back(card: dict[str, Any]) -> dict[str, str]:
         if f["key"] == "phone":
             shown = " ".join(str(v))  # one digit at a time, so a wrong one is heard
         parts.append(shown if f["key"] == "name" else f"{f['label']} {shown}")
+    if card["action"] == "tell_owner":
+        about = f"{fact}. " if fact and fact.lower() not in card["values"]["message"].lower() else ""
+        return {"en": f"To the owner: {about}{card['values']['message']}. Shall I send it?", "ml": f"ഓണറോട്: {about}{card['values']['message']}. അയക്കട്ടെ?"}
     text = f"{card['title']}: " + ", ".join(([fact] if fact else []) + parts)
     return {"en": f"{text}. Shall I save it?", "ml": f"{text}. Save ചെയ്യട്ടെ?"}
 
@@ -919,9 +977,9 @@ def tell(card: dict[str, Any]) -> dict[str, Any]:
 def summary(action: str, values: dict[str, Any]) -> str:
     """One line for the list of waiting changes."""
     title = {"create_supplier": "New supplier", "create_broker": "New broker", "create_category": "New category", "create_subcategory": "New subcategory", "edit_supplier": "Change supplier", "edit_broker": "Change broker", "edit_item": "Change item", "receive_goods": "Receive goods",
-             "report_damage": "Damaged goods", "supplier_payment": "Payment", "edit_purchase": "Change bill", "cancel_purchase": "Cancel bill",
+             "report_damage": "Damaged goods", "tell_owner": "To the owner", "supplier_payment": "Payment", "edit_purchase": "Change bill", "cancel_purchase": "Cancel bill",
              "delete_item": "Delete item", "delete_supplier": "Delete supplier", "delete_broker": "Delete broker", "delete_category": "Delete category"}[action]
-    what = values.get("bill") or values.get("item") or values.get("name") or (values.get(action.split("_", 1)[1]) if action.startswith(("edit_", "delete_")) else "") or ""
+    what = values.get("message") or values.get("bill") or values.get("item") or values.get("name") or (values.get(action.split("_", 1)[1]) if action.startswith(("edit_", "delete_")) else "") or ""
     more = _rs(values["amount"]) if action == "supplier_payment" and values.get("amount") else values.get("item") if action in ("report_damage", "edit_purchase") else ""
     return f"{title}: {what}" + (f", {more}" if more else "")
 
@@ -939,7 +997,7 @@ def tools() -> list[Tool]:
             return await save(ctx, name, args)
 
         return Tool(name, description + " Leave out what they did not say: the form asks for it. Never guess.", params, run, writes=True, permission=permission, optional=optional,
-                    summarize=lambda a: summary(name, a), prepare=prepare, roles=OWNERS if owner else MANAGERS if managers else None)
+                    summarize=lambda a: summary(name, a), prepare=prepare, roles=NOT_OWNER if name == "tell_owner" else OWNERS if owner else MANAGERS if managers else None)
 
     bill = "bill is the bill number like PUR-2026-0012, or the supplier's name."
     return [
@@ -952,6 +1010,7 @@ def tools() -> list[Tool]:
         one("edit_item", "Change an item that is already there: sell is the selling rate (sell_basis per_unit or per_kg), reorder the reorder level, rack, hsn, type the subcategory.", {}, {"item": str, "sell": float, "sell_basis": str, "reorder": float, "rack": str, "hsn": str, "type": str}),
         one("receive_goods", f"The goods of a bill have come: check them in and add them to stock. {bill} lines is a list of {{item, received, damaged}}; all_received true only when they said everything came in full.", {}, {"bill": str, "lines": list, "all_received": bool}, "stock_edit"),
         one("report_damage", f"Some goods of a bill are damaged. {bill} reason is one of {', '.join(REASONS)}.", {}, {"bill": str, "item": str, "qty": float, "reason": str, "notes": str}, "stock_edit"),
+        one("tell_owner", "Send the owner a short message, for example that an item is finished. message is what they said, in their words. item only when it is about one.", {}, {"message": str, "item": str}),
         one("supplier_payment", f"Write down money paid to a supplier for a bill, added to what was paid before. No money is sent. {bill} full true when they paid all of the balance.", {}, {"bill": str, "amount": float, "full": bool}, "purchase_edit"),
         one("edit_purchase", f"Change the quantity, purchase rate (rate) or selling rate (sell) of one item on a bill whose goods have not come yet. {bill} rate_basis and sell_basis are per_kg or per_unit.", {}, {"bill": str, "item": str, "qty": float, "rate": float, "rate_basis": str, "sell": float, "sell_basis": str}, "purchase_edit"),
         one("cancel_purchase", f"Cancel a bill. {bill} reason is why. Also when they say delete the bill.", {}, {"bill": str, "reason": str}, "purchase_edit"),

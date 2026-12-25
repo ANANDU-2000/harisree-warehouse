@@ -49,8 +49,9 @@ async def run_idle_delivery_notification_scan(db: AsyncSession) -> int:
             db,
             business_id=tp.business_id,
             kind="delivery_idle",
-            title=f"Delivery idle · {hid}",
-            body="Dispatched 2+ hours ago — follow up or mark arrived",
+            title=f"On the way, not here yet: {hid}",
+            body="Sent 2 hours ago or more. Call the driver, or mark it arrived.",
+            push=False,
             priority=PRIORITY_HIGH,
             category=CATEGORY_PURCHASE,
             dedupe_key=f"delivery_idle:{tp.id}:{day}",
@@ -94,8 +95,9 @@ async def run_due_soon_payment_scan(db: AsyncSession, *, within_days: int = 3) -
             db,
             business_id=tp.business_id,
             kind="payment_due_soon",
-            title=f"Payment due soon · {hid}",
-            body=f"Due {due} — review balance or mark paid",
+            title=f"Payment due soon: {hid}",
+            body=f"Due on {tp.due_date:%d %b}. Pay it, or mark it paid.",
+            push=False,  # comes in the morning message
             priority=PRIORITY_HIGH,
             category=CATEGORY_PURCHASE,
             dedupe_key=f"payment_due_soon:{tp.id}:{day}",
@@ -113,6 +115,31 @@ async def run_due_soon_payment_scan(db: AsyncSession, *, within_days: int = 3) -
     if inserted:
         await db.commit()
     return inserted
+
+
+LATE_GOODS_DAYS = 7
+LATE_PAY_DAYS = 30
+
+
+async def late_now(db: AsyncSession, business_id, today: date) -> tuple[str, str]:
+    """(goods ordered a week ago or more and not received, payments late or due today). Older than a month is a clean-up, not news."""
+    from app.models.contacts import Supplier
+    from app.services.agent_reports import inr
+    from app.services.pending_rules import stale_pending_cutoff
+
+    T = TradePurchase
+    base = select(T, Supplier.name).join(Supplier, Supplier.id == T.supplier_id, isouter=True).where(T.business_id == business_id, T.status.notin_(("deleted", "cancelled", "draft")))
+    goods = (await db.execute(base.where(T.delivery_status.notin_(("stock_committed", "cancelled")), T.purchase_date <= today - timedelta(days=LATE_GOODS_DAYS), T.purchase_date >= stale_pending_cutoff(today)).order_by(T.purchase_date))).all()
+    pay = [(p, n) for p, n in (await db.execute(base.where(T.paid_at.is_(None), T.due_date.isnot(None), T.due_date <= today, T.due_date >= today - timedelta(days=LATE_PAY_DAYS)).order_by(T.due_date))).all() if (p.total_amount or 0) > (p.paid_amount or 0)]
+    a = b = ""
+    if goods:
+        p, name = goods[0]
+        a = f"{len(goods)} {'order is' if len(goods) == 1 else 'orders are'} late. Oldest: {name or p.human_id}, ordered {(today - p.purchase_date).days} days ago."
+    if pay:
+        p, name = pay[0]
+        days = (today - p.due_date).days
+        b = f"{len(pay)} {'payment is' if len(pay) == 1 else 'payments are'} due, {inr(sum(float(x.total_amount or 0) - float(x.paid_amount or 0) for x, _n in pay))}. First: {name or p.human_id}, {'today' if not days else f'{days} days late' if days > 1 else '1 day late'}."
+    return a, b
 
 
 async def run_evening_summary(db: AsyncSession) -> int:
@@ -142,7 +169,7 @@ async def run_evening_summary(db: AsyncSession) -> int:
 
 
 async def run_daily_summary(db: AsyncSession, *, today: date | None = None) -> int:
-    """Owner-only morning summary of yesterday's purchases and deliveries still pending.
+    """One message in the morning for the owner, admin and managers: yesterday's purchases, goods that are late, and for the owner the money.
 
     Skipped for a business with nothing to report. Deduped per business per day, so a
     restart or a second run never sends it twice.
@@ -154,6 +181,8 @@ async def run_daily_summary(db: AsyncSession, *, today: date | None = None) -> i
     from app.models import TradePurchaseLine
     from app.services import trade_purchase_service as tps
     from app.services import trade_query as tq
+    from app.services.agent_reports import inr
+    from app.services.notification_emitter import tell_leads
 
     today = today or datetime.now(ZoneInfo("Asia/Kolkata")).date()
     yesterday = today - timedelta(days=1)
@@ -181,26 +210,28 @@ async def run_daily_summary(db: AsyncSession, *, today: date | None = None) -> i
         deals = int(m["deals"] or 0)
         pipeline = await tps.get_trade_purchase_delivery_pipeline(db, business_id)
         pending = int(pipeline.pending or 0)
-        if deals == 0 and pending == 0:
+        late, owed = await late_now(db, business_id, today)
+        if deals == 0 and pending == 0 and not owed:
             continue
         parts = []
         if deals:
-            parts.append(f"{deals} purchase{'s' if deals != 1 else ''} yesterday, Rs {float(m['total']):,.0f}")
+            parts.append(f"{deals} purchase{'s' if deals != 1 else ''} yesterday")
         else:
             parts.append("No purchases yesterday")
         if pending:
-            parts.append(f"{pending} deliver{'ies' if pending != 1 else 'y'} still pending")
-        inserted += await emit_notification(
+            parts.append(f"{pending} order{'s' if pending != 1 else ''} not received yet")
+        money = [f"Bought yesterday: {inr(m['total'])}."] if deals else []
+        inserted += await tell_leads(
             db,
             business_id=business_id,
             kind="daily_summary",
-            title="Yesterday at a glance",
-            body=". ".join(parts),
+            title="Good morning: what waits today" if late or owed else "Yesterday at a glance",
+            body="\n".join(x for x in (". ".join(parts) + ".", late) if x),
+            money="\n" + "\n".join(money + ([owed] if owed else [])) if money or owed else "",
             priority=PRIORITY_MEDIUM,
             category=CATEGORY_PURCHASE,
             dedupe_key=f"daily_summary:{business_id}:{today.isoformat()}",
-            action_route="/home",
-            owner_only=True,
+            action_route="/purchase" if late or owed else "/home",
         )
     if inserted:
         await db.commit()

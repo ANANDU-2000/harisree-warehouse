@@ -27,6 +27,7 @@ export function applyRealtimeEvents(qc: QueryClient, bid: string, events: Ev[], 
   }
   if (data) void qc.invalidateQueries()
   else if (notifications) void qc.invalidateQueries({ queryKey: ['notifications', bid] })
+  if (notifications) setTimeout(() => void qc.invalidateQueries({ queryKey: ['agent-alerts', bid] }), 1200) // the event can be faster than the saving of the alert
   return data || notifications
 }
 export function useRealtime(intervalMs = 10_000) {

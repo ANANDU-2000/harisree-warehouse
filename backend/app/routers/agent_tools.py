@@ -653,7 +653,7 @@ async def list_tools(
     return REGISTRY.describe(_ctx(business_id, m, db, user))
 
 
-ALERT_KINDS = ("low_stock", "count_mismatch", "stock_mismatch", "stock_variance", "staff_system_stock_edit", "damage_report", "bill_removed", "rate_change", "payment_due_soon", "supplier_delayed", "delivery_idle")
+ALERT_KINDS = ("low_stock", "count_mismatch", "stock_mismatch", "stock_variance", "staff_system_stock_edit", "damage_report", "bill_removed", "rate_change", "payment_due_soon", "supplier_delayed", "delivery_idle", "staff_message", "app_problem", "whatsapp_failed", "order_new", "order_cancelled")
 _ALERT_CACHE: dict[str, tuple[float, dict[str, Any]]] = {}
 _ALERT_TTL_S = 15.0
 
@@ -693,6 +693,11 @@ async def live_alerts(
             .limit(10)
         )
     ).scalars().all()
+    from app.services import alert_rules
+
+    mine = (await alert_rules.choices(db, business_id, [m.user_id]))[m.user_id]
+    aloud = (m.role or "").lower() == "owner" and mine["speak"]  # only the owner is spoken to, and not between 9 pm and 7 am
+    aloud = aloud and not alert_rules.night()
     return {
         "low_stock": low,
         "notifications": [
@@ -705,6 +710,7 @@ async def live_alerts(
                 "created_at": n.created_at.isoformat() if n.created_at else None,
                 "action_route": n.action_route,
                 "related_item_id": str(n.related_item_id) if n.related_item_id else None,
+                "say": (n.payload or {}).get("say") if aloud and not alert_rules.is_off(n.kind, mine) else None,
             }
             for n in rows
         ],

@@ -35,7 +35,7 @@ def test_no_ai_tool_touches_users_keys_or_settings():
     assert not any(w in names for w in ("user", "password", "key", "setting", "credential", "wipe"))
 
 
-@pytest.mark.parametrize("action", sorted(R.ACTIONS))
+@pytest.mark.parametrize("action", sorted(set(R.ACTIONS) - {"tell_owner"}))  # the owner has nobody to tell: see test_alert_rules
 def test_an_empty_form_asks_for_everything_at_once(s, action):
     card = s.form(action, {})
     asked = {i["field"] for i in card["issues"]}

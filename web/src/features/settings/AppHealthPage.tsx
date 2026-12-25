@@ -9,7 +9,7 @@ import { CheckCircle2, CircleAlert } from '@/ui/icons'
 import { Button, Card, ErrorState, PageHeader, SkeletonList, toast } from '@/ui'
 
 interface Fault { id: string; kind: 'app' | 'server'; message: string; page: string | null; detail: string | null; version: string | null; role: string | null; times: number; first_at: string; last_at: string; fixed: boolean }
-interface Health { errors: Fault[]; backup: { ok: boolean; at: string } | null; update: { ok: boolean; version: string | null; at: string | null; step: string | null } | null; parts: { name: string; ok: boolean; say: string }[] }
+interface Health { errors: Fault[]; backup: { ok: boolean; at: string } | null; update: { ok: boolean; version: string | null; at: string | null; step: string | null } | null; parts: { name: string; ok: boolean | null; say: string }[] }
 const when = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true }) : '')
 
 export default function AppHealthPage() {

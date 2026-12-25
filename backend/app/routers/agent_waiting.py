@@ -38,7 +38,7 @@ KINDS = {BILL: "bill", "create_purchase": "purchase", "create_item": "item", **{
 WORDS = {
     BILL: "a bill",
     "create_purchase": "a purchase", "create_item": "a new item", "create_supplier": "a new supplier", "create_broker": "a new broker", "edit_supplier": "a change of a supplier", "edit_broker": "a change of a broker", "create_category": "a new category",
-    "create_subcategory": "a new subcategory", "edit_item": "a change to an item", "receive_goods": "goods received", "report_damage": "damaged goods", "supplier_payment": "a supplier payment",
+    "create_subcategory": "a new subcategory", "edit_item": "a change to an item", "receive_goods": "goods received", "report_damage": "damaged goods", "tell_owner": "a message to the owner", "supplier_payment": "a supplier payment",
     "edit_purchase": "a change to a bill", "cancel_purchase": "a bill to cancel", "delete_item": "an item to delete", "delete_supplier": "a supplier to delete", "delete_broker": "a broker to delete", "delete_category": "a category to delete", "record_physical_count": "a stock count", "adjust_stock": "a stock change", "mark_purchase_arrived": "an arrived delivery",
 }
 

@@ -25,13 +25,16 @@ logger = logging.getLogger(__name__)
 def _low_stock_message(name: str, unit: str, cur: float, reorder: float) -> tuple[str, str]:
     left = max(0.0, cur)
     title = f"Out of stock: {name}" if left <= 0 else f"Low stock: {name}"
+    if reorder <= 0:
+        return title, "Nothing is left on the shelf."
     return title, f"{left:g} {unit} left. Reorder level {reorder:g}. Order {max(0.0, reorder - left):g} {unit} or more."
 
 
-async def notify_if_low(db: AsyncSession, *, business_id: uuid.UUID, item: CatalogItem, in_hand: float) -> int:
-    """Tell everyone at once when a count takes an item below its reorder level (once per item per day, shared with the scan)."""
-    reorder = float(item.reorder_level or 0)
-    if reorder <= 0 or in_hand >= reorder:
+async def notify_if_low(db: AsyncSession, *, business_id: uuid.UUID, item: CatalogItem, in_hand: float, had: float = 0) -> int:
+    """Tell everyone at once when a count takes an item below its reorder level (once per item per day, shared with the scan).
+    ``had`` = what was there before: an item without a reorder level is told when it is finished."""
+    reorder, finished = float(item.reorder_level or 0), in_hand <= 0
+    if not (in_hand < reorder if reorder > 0 else finished and had > 0):
         return 0
     title, body = _low_stock_message(item.name, (item.stock_unit or item.default_unit or "units").strip(), in_hand, reorder)
     members = await db.execute(select(Membership.user_id).where(Membership.business_id == business_id))
@@ -48,7 +51,8 @@ async def notify_if_low(db: AsyncSession, *, business_id: uuid.UUID, item: Catal
         action_route=f"/catalog/item/{item.id}",
         related_item_id=item.id,
         payload={"item_id": str(item.id), "in_hand": max(0.0, in_hand), "reorder_level": reorder},
-        push=in_hand <= 0,  # all gone is told at once; low comes in the evening summary
+        push=finished,  # all gone is told at once; low comes in the evening summary
+        say={"en": f"{item.name} is finished.", "ml": f"{item.name} തീർന്നു."} if finished else None,
     )
 
 
@@ -167,6 +171,7 @@ async def run_low_stock_notification_scan(db: AsyncSession) -> int:
                     category=CATEGORY_WAREHOUSE,
                     dedupe_key=f"stock_mismatch:{it.id}:{day}",
                     action_route="/stock/low-stock?filter=disputed",
+                    push=False,  # the count that caused it was told at once
                     related_item_id=it.id,
                     owner_only=True,
                 )
@@ -178,13 +183,13 @@ async def run_low_stock_notification_scan(db: AsyncSession) -> int:
                     db,
                     business_id=business_id,
                     kind="supplier_delayed",
-                    title=f"Supplier delayed purchase: {getattr(it, 'name', '')}",
-                    body=f"Pending for {pending_days} days"
-                    + (f" — supplier: {supplier_name}" if supplier_name else ""),
+                    title=f"Late: {getattr(it, 'name', '')}",
+                    body=f"Ordered {pending_days} days ago" + (f" from {supplier_name}" if supplier_name else "") + ", not received yet.",
                     priority=PRIORITY_HIGH,
                     category=CATEGORY_WAREHOUSE,
                     dedupe_key=f"supplier_delayed:{it.id}:{day}",
                     action_route="/stock/low-stock?filter=delayed",
+                    push=False,  # comes in the morning message
                     related_item_id=it.id,
                     owner_only=True,
                 )

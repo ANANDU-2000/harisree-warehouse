@@ -167,11 +167,11 @@ async def warn_owner(db: AsyncSession, new_faults: int) -> int:
         owners = await N.recipient_user_ids_for_business(db, bid, target_roles=["owner"])
         say: dict[str, Any] = {"business_id": bid, "user_ids": owners, "kind": "app_problem", "priority": N.PRIORITY_HIGH, "category": N.CATEGORY_SYSTEM, "action_route": "/settings/app-health"}
         if new_faults:
-            told += await N.emit_notification(db, title="The app had a problem", body="The work goes on. Open App health to see it.", dedupe_key=f"app_problem:{datetime.now(timezone.utc):%Y-%m-%d}", **say)
+            told += await N.emit_notification(db, title="The app had a problem", body="The work goes on. Open App health to see it.", say={"en": "The app had a problem. The work goes on.", "ml": "ആപ്പിൽ ഒരു പ്രശ്നം ഉണ്ടായി. പണി തുടരാം."}, dedupe_key=f"app_problem:{datetime.now(timezone.utc):%Y-%m-%d}", **say)
         if up and not up["ok"]:
-            told += await N.emit_notification(db, title="The last update did not go through", body="The old version keeps running. Nothing is lost.", dedupe_key=f"app_update:{up['at']}", **say)
+            told += await N.emit_notification(db, title="The last update did not go through", body="The old version keeps running. Nothing is lost.", say={"en": "The last update did not go through. The old version keeps running.", "ml": "അവസാനത്തെ അപ്ഡേറ്റ് നടന്നില്ല. പഴയത് തന്നെ പ്രവർത്തിക്കുന്നു."}, dedupe_key=f"app_update:{up['at']}", **say)
         if bid in bad:
-            told += await N.emit_notification(db, title="The backup did not work", body="Open App health. Make a backup by hand in Settings, Data.", dedupe_key=f"app_backup:{bad[bid].id}", **say)
+            told += await N.emit_notification(db, title="The backup did not work", body="Open App health. Make a backup by hand in Settings, Data.", say={"en": "The backup did not work.", "ml": "ബാക്കപ്പ് നടന്നില്ല."}, dedupe_key=f"app_backup:{bad[bid].id}", **say)
     await db.commit()
     return told
 

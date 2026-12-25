@@ -65,6 +65,14 @@ import pytest  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
+def _by_day(monkeypatch):
+    """Alerts wait at night. A test must not depend on the hour it runs at; the test of the night sets its own."""
+    from app.services import alert_rules
+
+    monkeypatch.setattr(alert_rules, "night", lambda now=None: False)
+
+
+@pytest.fixture(autouse=True)
 def _reset_rate_limiters():
     """Per-IP login limits are per-minute; the suite logs in far more often than that."""
     from app.routers import auth, public_items

@@ -6,6 +6,7 @@ import { ArrowLeft, MoreVertical, PackagePlus, Truck } from '@/ui/icons'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router'
 import { useBusinessId, useHasOwnerDashboard, useIsStaff, useSession } from '@/auth/session'
+import { TellOwner } from './TellOwner'
 import { ItemStockCard } from '@/features/stock/ItemStockCard'
 import { formatStockQtyNumber, type Obj } from '@/features/stock/stockList'
 import { useItemCard } from '@/features/stock/stockUpdate'
@@ -327,6 +328,8 @@ function Timeline({ itemId, activity, loading, error, onRetry }: { itemId: strin
 export default function ItemDetailPage() {
   const { itemId = '' } = useParams()
   const bid = useBusinessId()
+  const role = useSession((x) => x.business?.role?.toLowerCase())
+  const [tell, setTell] = useState(false)
   const isStaff = useIsStaff()
   const isOwner = useHasOwnerDashboard()
   const navigate = useNavigate()
@@ -391,6 +394,7 @@ export default function ItemDetailPage() {
       </header>
 
       <section className="rounded-2xl border border-border bg-card p-4"><ItemStockCard key={itemId} item={item} full={false} /></section>
+      {role && role !== 'owner' && <div><Button variant="secondary" onClick={() => setTell(true)} data-testid="tell-owner-open">Tell the owner</Button><TellOwner bid={bid} item={{ id: itemId, name }} open={tell} onClose={() => setTell(false)} /></div>}
       <div role="tablist" className="flex gap-1 border-b border-border">
         {tabs.map((t, i) => <button key={t.id} role="tab" type="button" data-testid={`item-tab-${t.id}`} aria-selected={tab === i} onClick={() => setTab(i)} className={clsx('min-h-11 flex-1 border-b-2 px-3 text-sm font-bold', tab === i ? 'border-primary text-primary' : 'border-transparent text-muted')}>{t.label}</button>)}
       </div>

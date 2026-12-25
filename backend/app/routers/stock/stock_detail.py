@@ -850,7 +850,7 @@ async def record_physical_stock_count(
         db, business_id=business_id, item=item, effects=effects, counted_by=display, actor_id=user.id
     )
     await notify_if_low(
-        db, business_id=business_id, item=item, in_hand=float(await in_hand_qty(db, business_id, item_id))
+        db, business_id=business_id, item=item, in_hand=float(await in_hand_qty(db, business_id, item_id)), had=float(effects[-1].expected) if effects else 0
     )
     await db.commit()
     await db.refresh(entry)

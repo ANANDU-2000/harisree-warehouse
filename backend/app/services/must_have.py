@@ -14,6 +14,7 @@ MUST: dict[str, tuple[tuple[str, str, str], ...]] = {
     "edit_item": (("item", "item", "Which item?"),),
     "receive_goods": (("bill", "bill number or supplier", "Which bill? Give its number or the supplier."), ("lines", "quantity received of each item", "How much was received?")),
     "report_damage": (("bill", "bill number or supplier", "Which bill? Give its number or the supplier."), ("qty", "damaged quantity", "How much is damaged?"), ("reason", "reason", "What is wrong with it?")),
+    "tell_owner": (("message", "what to say", "What should I tell the owner?"),),
     "supplier_payment": (("bill", "bill number or supplier", "Which bill? Give its number or the supplier."), ("amount", "amount paid", "How much was paid?")),
     "edit_purchase": (("bill", "bill number or supplier", "Which bill? Give its number or the supplier."),),
     "cancel_purchase": (("bill", "bill number or supplier", "Which bill? Give its number or the supplier."), ("reason", "reason", "Why is it cancelled?")),

@@ -329,6 +329,14 @@ async def lifespan(app: FastAPI):
                     await whatsapp_po_delivery.send_due(sess)
             except Exception as e:  # noqa: BLE001
                 logger.warning("order messages failed: %s", type(e).__name__)
+            if shared_state.claim_job_run("waiting_alerts", 50):
+                try:
+                    from app.services import alert_rules
+
+                    async with async_session_factory() as sess:
+                        await alert_rules.send_waiting(sess)
+                except Exception as e:  # noqa: BLE001
+                    logger.warning("waiting alerts failed: %s", type(e).__name__)
 
         async def _nightly_backup_tick() -> None:
             """02:00 IST — JSON backup per business (staggered vs due_soon / evening)."""

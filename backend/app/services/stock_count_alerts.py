@@ -116,6 +116,7 @@ async def notify_odd_count(
     if last.gap < 0:
         bill = await _pending_bill(db, business_id, item.id)
         title = f"{amount(-last.gap, unit)} more than expected: {item.name}"
+        say = {"en": f"{item.name}: {amount(-last.gap, unit)} more than expected.", "ml": f"{item.name}: പ്രതീക്ഷിച്ചതിലും {amount(-last.gap, unit)} കൂടുതൽ."}
         body = said
         if bill:
             body += f" {bill[1]} is not received in the app yet."
@@ -130,6 +131,7 @@ async def notify_odd_count(
             return
         size = float(max(lost, last.gap))
         title = f"{amount(size, unit)} sold or missing: {item.name}"
+        say = {"en": f"{item.name}: {amount(size, unit)} sold or missing today.", "ml": f"{item.name}: ഇന്ന് {amount(size, unit)} വിറ്റതോ കാണാതായതോ ആണ്."}
         body = said + (f" {amount(size, unit)} sold or missing today in all." if size > float(last.gap) + 0.0005 else "")
         body += " This is far more than its usual daily sale." if unusual_drop(effects) else ""
         if rate := await unit_cost(db, item, unit):
@@ -149,5 +151,6 @@ async def notify_odd_count(
         related_item_id=item.id,
         related_purchase_id=bill[0] if bill else None,
         size=size,
+        say=say,
         payload={"item_id": str(item.id), "expected_qty": float(last.expected), "counted_qty": float(last.counted), "unit": unit},
     )

@@ -517,6 +517,7 @@ async def create_trade_purchase(
         )
         await purchase_alerts.rate_changed(db, business_id, user, _m.role, out)
         await whatsapp_po_delivery.order_saved(db, business_id, _m.role, out)
+        await purchase_alerts.order_new(db, business_id, user, out)
         return out
     except tps.TradePurchaseValidationError as e:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, detail=e.details) from e
