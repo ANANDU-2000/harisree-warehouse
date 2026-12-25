@@ -60,8 +60,11 @@ test('business profile validates, settings hub and notifications load', async ({
   await expect(page.getByText('Users & roles')).toBeVisible()
   if (test.info().project.name === 'phone') await page.getByRole('button', { name: 'Back', exact: true }).click() // one Back button: it closes the section, not Settings
   await page.getByRole('tab', { name: 'Notifications' }).click()
-  await page.getByLabel('Local notifications').check()
-  await expect(page.getByLabel('Low stock alerts')).toBeChecked()
+  const low = page.getByRole('checkbox', { name: 'An item is finished or low' })
+  await expect(low).toBeChecked()
+  const kept = page.waitForResponse((r) => r.request().method() === 'PUT' && r.ok())
+  await low.uncheck()
+  await kept // the choice is on the server
   await page.goto('/notifications')
   await expect(page.getByTestId('notifications-page')).toBeVisible()
   await page.getByRole('button', { name: 'Mark all read' }).click()

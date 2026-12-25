@@ -86,7 +86,7 @@ test('user guide: search, Malayalam, voice tour; the About part says what the va
   await expect(page.locator('#deliveries')).toBeVisible()
   await expect(page.locator('#ai-report')).toHaveCount(0)
   await page.getByRole('searchbox', { name: 'Search the guide' }).or(page.getByLabel('Search the guide')).first().fill('damaged')
-  await expect(page.getByTestId('help-topic')).toHaveCount(1)
+  await expect(page.getByTestId('help-topic')).toHaveCount(2) // receiving goods, and "Tell the owner"
   await expect(page.getByText('Say if anything is damaged or missing.')).toBeVisible()
   await page.getByTestId('help-tour').click()
   await expect(page.getByTestId('guide')).toBeVisible()

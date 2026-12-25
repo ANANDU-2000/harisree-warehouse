@@ -48,6 +48,25 @@ test('select several low items and create one purchase with all lines', async ({
   await expect(page).toHaveURL(/\/purchase\/new\?items=/)
 })
 
+test('what was chosen stays chosen when another item is searched', async ({ page }) => {
+  const other = await createSupplierAndItem(s, `ORD SECOND ${tag}`, `MOONG ${tag} 25KG`)
+  await call(`${bp()}/catalog-items/${other.itemId}`, { method: 'PATCH', token: s.owner.access, body: JSON.stringify({ reorder_level: 40 }) })
+  await page.addInitScript((t) => localStorage.setItem('hx.refresh', t), s.owner.refresh)
+  await page.goto('/stock/low-stock')
+  for (const [i, name] of [ref.itemName, other.itemName].entries()) {
+    const answer = page.waitForResponse((r) => r.url().includes('low-stock/operations') && r.url().includes('q='))
+    await page.getByLabel('Search low stock').fill(name)
+    await answer // the list of only this item is loaded: the first one is not in it any more
+    await page.getByLabel(`Select ${name}`).check()
+    await expect(page.getByTestId('low-select-bar')).toContainText(`${i + 1} selected`)
+  }
+  await page.getByRole('button', { name: /^Create purchase \(2\)/ }).click()
+  const lists = page.getByRole('dialog').getByRole('button', { name: /· 1 item$/ }) // two suppliers: one purchase each
+  await expect(lists).toHaveCount(2)
+  await lists.first().click()
+  await expect(page).toHaveURL(/\/purchase\/new\?items=/)
+})
+
 test('stock page Plan column shows the order hint and its pill opens a prefilled purchase', async ({ page }) => {
   await page.addInitScript((t) => localStorage.setItem('hx.refresh', t), s.owner.refresh)
   await page.goto('/stock')

@@ -70,7 +70,7 @@ export default function LowStockPage() {
   const [sub, setSub] = useState('')
   const [open, setOpen] = useState<Set<string>>(new Set())
   const [informed, setInformed] = useState<Set<string>>(new Set())
-  const [picked, setPicked] = useState<Set<string>>(new Set())
+  const [picked, setPicked] = useState<Map<string, Obj>>(new Map()) // the rows too: a new search loads another list, and what was chosen must stay
   const [groupSheet, setGroupSheet] = useState(false)
   const openCard = useItemCard((s) => s.open)
 
@@ -90,14 +90,14 @@ export default function LowStockPage() {
   const shown = useMemo(() => filterLowItems(all, tab, search, sub), [all, tab, search, sub])
   const groups = useMemo(() => groupLow(shown), [shown])
   const orderLink = (it: Obj) => purchaseLink([str(it.id)], { qty: suggestOrderQty(it) })
-  const pickedItems = useMemo(() => all.filter((it) => picked.has(str(it.id))), [all, picked])
+  const pickedItems = useMemo(() => [...picked].map(([id, row]) => all.find((it) => str(it.id) === id) ?? row), [all, picked])
   const pickedGroups = useMemo(() => {
     const m = new Map<string, Obj[]>()
     for (const it of pickedItems) { const k = str(it.supplier_name) || 'No default supplier'; if (!m.has(k)) m.set(k, []); m.get(k)!.push(it) }
     return [...m]
   }, [pickedItems])
   const createForPicked = () => { if (pickedGroups.length <= 1) nav(purchaseLink(pickedItems.map((i) => str(i.id)))); else setGroupSheet(true) }
-  const togglePick = (id: string) => setPicked((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n })
+  const togglePick = (it: Obj) => setPicked((p) => { const n = new Map(p), id = str(it.id); if (!n.delete(id)) n.set(id, it); return n })
   const refresh = () => { void qc.invalidateQueries({ queryKey: ['stock', bid, 'low-ops'] }) }
 
   const notify = async (it: Obj) => {
@@ -146,7 +146,7 @@ export default function LowStockPage() {
                 const tone = out ? 'text-error' : 'text-warning'
                 return (
                   <div key={id || i} className="flex items-center gap-2 border-t border-border px-2 py-2" data-testid="low-row">
-                    {!staff && <input type="checkbox" aria-label={`Select ${str(it.name)}`} className="size-5 shrink-0 accent-primary" checked={picked.has(id)} onChange={() => togglePick(id)} />}
+                    {!staff && <input type="checkbox" aria-label={`Select ${str(it.name)}`} className="size-5 shrink-0 accent-primary" checked={picked.has(id)} onChange={() => togglePick(it)} />}
                     <button type="button" onClick={() => openCard(it)} className="min-w-0 flex-1 text-left">
                       <span className="block font-semibold">{str(it.name) || 'Item'}</span>
                       <span className="block text-sm text-body"><b className={tone}>{label}</b> · {formatStockQtyForUnit(unit, stock)} {unit} left{num(it.reorder_level) > 0 ? `, reorder\u00a0at\u00a0${formatStockQtyNumber(num(it.reorder_level))}` : ''}</span>
@@ -164,7 +164,7 @@ export default function LowStockPage() {
       {!staff && picked.size > 0 && (
         <div className="sticky bottom-2 z-10 mt-3 flex items-center gap-2 rounded-xl border border-border bg-card p-2 shadow-lg" data-testid="low-select-bar">
           <span className="flex-1 font-extrabold">{picked.size} selected</span>
-          <Button small variant="ghost" onClick={() => setPicked(new Set())}>Clear</Button>
+          <Button small variant="ghost" onClick={() => setPicked(new Map())}>Clear</Button>
           <Button small onClick={createForPicked}>Create purchase ({picked.size})</Button>
         </div>
       )}
