@@ -1,8 +1,9 @@
 /** What the person sees right now, for the assistant: "this one", "why is it red", "what do I do here".
  * Only what is visible on the page. Passwords, phone numbers, mail addresses and long codes never leave the phone. */
+import { did } from './actions'
 import { draftNow } from '@/features/purchase/wizard/store'
 
-export interface Screen { page: string; route: string; facts?: string[]; form?: Record<string, unknown> }
+export interface Screen { page: string; route: string; facts?: string[]; form?: Record<string, unknown>; /** the last things the person did */ did?: string[] }
 
 const PRIVATE_PAGE = /^\/settings\/(users|business|backup)/ // people, tax numbers and backups: the name of the page is enough
 const TYPES = new Set(['text', 'search', 'number', 'date', 'checkbox', 'radio'])
@@ -75,6 +76,7 @@ export function screenNow(path = location.pathname, full = false): Screen {
     const d = draftNow()
     s.form = { supplier: d.supplierName, items: d.lines.slice(0, 12).map((l) => ({ item: l.itemName, qty: l.qty, unit: l.unit })) }
   }
+  if (full && did().length) s.did = did()
   if (!full || !root || PRIVATE_PAGE.test(path)) return s
   const chosen = [...root.querySelectorAll('[aria-pressed=true],[aria-selected=true]')].filter((e) => visible(e, root)).map((e) => clean(e.textContent || e.getAttribute('aria-label') || '')).filter(Boolean)
   s.facts = [...(chosen.length ? [`Chosen: ${chosen.slice(0, 8).join(', ')}`] : []), ...fields(root).slice(0, 8), ...rows(root)].map((f) => f.slice(0, 200)).slice(0, 20)

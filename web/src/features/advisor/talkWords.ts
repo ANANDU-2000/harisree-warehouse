@@ -2,6 +2,7 @@
 import { useGuide } from '@/features/guide/guide'
 
 const ML: Record<string, string> = {
+  'Please see the screen.': 'സ്ക്രീനിൽ നോക്കൂ.',
   'Tap to talk': 'സംസാരിക്കാൻ തൊടുക', 'Connecting…': 'കണക്ട് ചെയ്യുന്നു…', Listening: 'കേൾക്കുന്നു', 'Working…': 'നോക്കുന്നു…', Speaking: 'പറയുന്നു', 'Hold the button and speak': 'ബട്ടൺ അമർത്തി സംസാരിക്കുക',
   'Hold to talk': 'അമർത്തി സംസാരിക്കുക', 'Speak now': 'ഇപ്പോൾ പറയൂ', Stop: 'നിർത്തുക', 'Type instead': 'ടൈപ്പ് ചെയ്യാം', 'Noisy shop': 'കടയിൽ ബഹളം', 'Use it': 'ശരി',
   'Noisy here? Hold a button while you speak.': 'ഇവിടെ ബഹളമുണ്ടോ? ബട്ടൺ അമർത്തി സംസാരിക്കാം.', 'Reading the photo…': 'ഫോട്ടോ വായിക്കുന്നു…',

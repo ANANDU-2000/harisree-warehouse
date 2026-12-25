@@ -6,6 +6,7 @@ import { friendlyApiError } from '@/lib/friendlyApiError'
 import { useSession } from '@/auth/session'
 import { BackBtn } from '@/features/contacts/BackBtn'
 import { UnitCheck } from './UnitCheck'
+import { X } from '@/ui/icons'
 import { Card, ErrorState, PageHeader, SkeletonList, confirm, toast } from '@/ui'
 
 interface Learned {
@@ -27,6 +28,12 @@ export default function LearningPage() {
     onError: (e) => toast.error(friendlyApiError(e)),
   })
   const d = q.data
+  const asked = useQuery({ queryKey: ['stock', bid, 'unanswered'], enabled: !!bid && !!d?.can_edit, queryFn: ({ signal }) => api<{ id: string; q: string; at: string; times: number }[]>(bizPath(bid, '/learning/unanswered'), { signal }) })
+  const drop = useMutation({
+    mutationFn: (id?: string) => api(bizPath(bid, '/learning/unanswered'), { method: 'DELETE', query: { id } }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ['stock', bid, 'unanswered'] }),
+    onError: (e) => toast.error(friendlyApiError(e)),
+  })
   const scores = d ? (Object.keys(WHAT) as (keyof typeof WHAT)[]).flatMap((k) => (d.score[k] ? [[WHAT[k], d.score[k]] as const] : [])) : []
   return (
     <div data-testid="learning-page" className="mx-auto grid max-w-3xl gap-4 pb-10">
@@ -54,6 +61,20 @@ export default function LearningPage() {
               <h2 className="text-[17px] font-bold">Same name twice?</h2>
               <p className="text-[15px] leading-6 text-body">If these are one person, use only one of them. The app does not join them by itself.</p>
               <ul className="grid gap-2">{d.twins.map((t) => <li key={t.people.map((p) => p.id).join()} className="grid divide-y divide-border rounded-xl border border-border px-3">{t.people.map((p) => (d.can_edit ? <Link key={p.id} to={`/${t.kind}/${p.id}`} className="flex min-h-11 items-center font-semibold text-link">{p.name}</Link> : <span key={p.id} className="flex min-h-11 items-center font-semibold">{p.name}</span>))}</li>)}</ul>
+            </Card>
+          )}
+          {!!asked.data?.length && (
+            <Card className="grid gap-2 p-4" data-testid="learning-unanswered">
+              <div className="flex items-center gap-3">
+                <h2 className="min-w-0 flex-1 text-[17px] font-bold">Questions I could not answer</h2>
+                <button type="button" disabled={drop.isPending} className="min-h-11 shrink-0 px-2 font-semibold text-error" onClick={async () => { if (await confirm({ title: 'Clear this list?', message: 'The questions are removed. Nothing else changes.', confirmLabel: 'Clear', danger: true })) drop.mutate(undefined) }}>Clear all</button>
+              </div>
+              <p className="text-[15px] leading-6 text-body">The data for these is not saved in Harisree. Who asked is never kept.</p>
+              <ul className="max-h-96 divide-y divide-border overflow-y-auto">{asked.data.map((x) => (
+                <li key={x.id} className="flex min-h-12 items-center gap-2 py-1">
+                  <span className="min-w-0 flex-1"><b className="block font-semibold break-words">{x.q}</b><span className="block text-[13px] text-muted">{new Date(x.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}{x.times > 1 ? ` · asked ${x.times} times` : ''}</span></span>
+                  <button type="button" disabled={drop.isPending} aria-label={`Remove ${x.q}`} onClick={() => drop.mutate(x.id)} className="grid size-11 shrink-0 place-items-center rounded-full text-muted"><X className="size-4" aria-hidden /></button>
+                </li>))}</ul>
             </Card>
           )}
           <Card className="grid gap-2 p-4" data-testid="learning-words">

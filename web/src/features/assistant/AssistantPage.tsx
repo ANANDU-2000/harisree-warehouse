@@ -331,6 +331,8 @@ export default function AssistantPage() {
     const fd = new FormData()
     fd.append('audio', wav, 'speech.wav')
     fd.append('history', JSON.stringify(historyRef.current))
+    const seen = screenBefore()
+    if (seen) fd.append('screen', JSON.stringify(seen))
     return runTurn(`${bizPath(bid, '/agent/voice')}?lang=auto&reply=${lang}`, fd, true, ctrl, mayTalk)
   }
 

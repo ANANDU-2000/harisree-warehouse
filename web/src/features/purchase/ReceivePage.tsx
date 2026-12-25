@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { ApiError } from '@/api/client'
 import { useBusinessId, useIsStaff } from '@/auth/session'
+import { AdviceLine, useSay } from '@/features/advisor/AdviceLine'
 import { friendlyApiError } from '@/lib/friendlyApiError'
 import { Button, EmptyState, ErrorState, formatDate, Input, PageHeader, SkeletonList, StickyActions, toast } from '@/ui'
 import { createPurchaseDamageReport, getReceiveCheck, getTradePurchase, receivePurchase, type ReceiveCheck, type VerifyLineIn } from './api'
@@ -112,6 +113,9 @@ function ReceiveForm({ p, check, staff, onDone }: { p: TradePurchase; check: Rec
   }
 
   const short = lines.filter((l) => Number(recv[l.id] || 0) < l.qty)
+  const say = useSay()
+  const worst = [...short].sort((a, b) => (b.qty - Number(recv[b.id] || 0)) / b.qty - (a.qty - Number(recv[a.id] || 0)) / a.qty)[0]
+  const less = worst && many(worst.qty - Number(recv[worst.id] || 0), worst.unit)
   return (
     <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); void submit() }}>
       <div className="flex items-start gap-3 px-1">
@@ -164,6 +168,7 @@ function ReceiveForm({ p, check, staff, onDone }: { p: TradePurchase; check: Rec
           <Input label="Note (optional)" value={notes} onChange={(e) => setNotes(e.target.value)} />
         </div>
       ) : <button type="button" className="min-h-11 self-start px-1 font-semibold text-primary" onClick={() => setMore(true)}>Add truck or note</button>}
+      {worst && !error && <AdviceLine tip={{ key: `short:${p.id}`, text: say(`${worst.itemName}: ${less} less than ordered. Count once more before you save.`, `${worst.itemName}: ഓർഡർ ചെയ്തതിനേക്കാൾ ${less} കുറവ്. സേവ് ചെയ്യുന്നതിന് മുമ്പ് ഒന്നുകൂടി എണ്ണൂ.`) }} />}
       {error && <p role="alert" className="rounded-xl bg-error-bg px-4 py-3 font-semibold text-error">{error}</p>}
       <StickyActions>
         <Button type="submit" block loading={saving}>{staff && short.length ? 'Send to owner' : 'Receive'}</Button>

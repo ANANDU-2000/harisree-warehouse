@@ -143,7 +143,7 @@ export function LivePanel({ bid, bp, onTalk }: { bid: string; bp: Breakpoint; on
           <button type="button" onClick={main} disabled={s.phase === 'starting'} aria-label={s.phase === 'speaking' ? 'Stop talking and listen' : on ? 'Stop listening' : 'Talk'} data-testid="live-circle" className="rounded-full p-1"><Orb state={STATE_ORB[s.phase]} level={s.level} size={dock ? 52 : 76} /></button>
           <button type="button" onClick={hush} disabled={s.phase !== 'speaking'} data-testid="live-stop" className={clsx('inline-flex min-h-11 items-center gap-1.5 justify-self-end rounded-full bg-surface2 px-3 text-[15px] font-semibold text-text', s.phase !== 'speaking' && 'invisible')}><Square className="size-4" aria-hidden />{w('Stop')}</button>
         </div>
-        <p role="status" aria-live="polite" data-testid="live-state" className="line-clamp-2 min-h-6 text-center text-base font-semibold text-text">{!on && s.note ? s.note : s.phase === 'listening' && s.hold && !s.held ? w('Hold the button and speak') : w(STATE_WORD[s.phase])}</p>
+        <p role="status" aria-live="polite" data-testid="live-state" className="line-clamp-2 min-h-6 text-center text-base font-semibold text-text">{s.note ? w(s.note) : s.phase === 'listening' && s.hold && !s.held ? w('Hold the button and speak') : w(STATE_WORD[s.phase])}</p>
         {on && s.hold && (
           <button
             type="button" data-testid="live-hold" aria-pressed={s.held}

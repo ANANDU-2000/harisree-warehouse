@@ -29,6 +29,8 @@ import { PartyStep, TermsStep } from './wizard/PartyTerms'
 import { TalkLines } from './wizard/TalkLines'
 import { unfinished } from './wizard/fromCard'
 import { draftNow, setDraft, usePageForm, useWizardDraft } from './wizard/store'
+import { note } from '@/features/advisor/actions'
+import { PurchaseAdvice } from '@/features/advisor/AdviceLine'
 import { useStartTalk } from '@/features/advisor/AdvisorHost'
 import { isSynced, pageChanged, pageCloses, pageOpens, pageSaved, pageSaveEnds, pageSaves, useTalk } from '@/features/advisor/liveTalk'
 import {
@@ -96,6 +98,8 @@ function Wizard({ purchaseId }: { purchaseId: string | null }) {
   const [inlineError, setInlineError] = useState<string | null>(null)
   const [supplierError, setSupplierError] = useState<string | null>(null)
   const [brokerError, setBrokerError] = useState<string | null>(null)
+  const refused = inlineError ?? supplierError ?? brokerError
+  useEffect(() => { if (refused) note(`Not saved. The page said: ${refused}`) }, [refused])
   const [sheet, setSheet] = useState<{ open: boolean; index: number | null }>({ open: false, index: null })
   const [justAdded, setJustAdded] = useState<string | null>(null)
   const [saved, setSaved] = useState<{ row: Row; wasEdit: boolean; fallback: { supplier: string | null; date: Date } } | null>(null)
@@ -545,6 +549,7 @@ function Wizard({ purchaseId }: { purchaseId: string | null }) {
         </>
       )}
 
+      {!isEdit && !inlineError && <PurchaseAdvice bid={bid} off={talking || sheet.open || saving} />}
       {inlineError && <p role="alert" className="rounded-md bg-error-bg px-3 py-2 font-semibold text-error" data-testid="wizard-error">{inlineError}</p>}
 
       <footer className={'fixed inset-x-0 bottom-[var(--talk-dock,0px)] z-20 border-t border-white/60 bg-card p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-xl ' + (talking && !isEdit ? 'md:sticky md:inset-x-auto md:rounded-2xl md:border md:border-border' : 'md:static md:border-0 md:bg-transparent md:p-0')}>

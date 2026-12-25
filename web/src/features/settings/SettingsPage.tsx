@@ -7,6 +7,7 @@ import { useNavigate, useSearchParams } from 'react-router'
 import { useIsStaff, useSession } from '@/auth/session'
 import { feedback, isMuted, setMuted, setSoundLevel, setVibrate, soundLevel, vibrateOn, type SoundLevel } from '@/lib/feedback'
 import { setTipsAloud, tipsAloud } from '@/features/advisor/AdvisorHost'
+import { setTipsOn, tipsOn } from '@/features/advisor/tips'
 import { currentPushEndpoint, disablePush, enablePush, pushSupported } from '@/lib/push'
 import { Button, PageHeader, confirm, toast, play, setSoundOn, soundOn } from '@/ui'
 import { useWaiting } from '@/features/connect/waiting'
@@ -87,6 +88,7 @@ export default function SettingsPage() {
           {optIn && NOTIF_KINDS.map(([k, l]) => <SwitchRow key={k} title={l} checked={kinds.includes(k)} onChange={() => toggleKind(k)} />)}
           <SwitchRow title="Sounds" sub="Beep on scan, save and new alerts" data-testid="sound-toggle" defaultChecked={!isMuted()} onChange={(e) => setMuted(!e.target.checked)} />
           <SoundExtras />
+          <SwitchRow title="Show advice" sub="One short line on a page, from your own data" data-testid="tips-on" defaultChecked={tipsOn()} onChange={(e) => setTipsOn(e.target.checked)} />
           <SwitchRow title="Speak tips aloud" sub="Reads one short tip on a page, after your first touch" data-testid="tips-aloud" defaultChecked={tipsAloud()} onChange={(e) => setTipsAloud(e.target.checked)} />
           {pushSupported() && <SwitchRow title="Phone alerts (push)" sub="Low stock and delivery alerts even when the app is closed" data-testid="push-toggle" checked={pushOn} disabled={pushBusy} onChange={(e) => void togglePush(e.target.checked)} />}
           <Nav to="/notifications" title="Open notifications" />

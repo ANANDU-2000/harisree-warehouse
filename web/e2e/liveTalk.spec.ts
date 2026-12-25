@@ -304,7 +304,7 @@ test('it is told quietly about a new page, and can look at the rows in view afte
   await expect.poll(async () => JSON.stringify(await v.tool('look_at_screen'))).toContain(item)
   const seen = await v.tool('look_at_screen')
   expect(JSON.stringify(seen)).not.toMatch(/\d{10}/)
-  expect((seen.facts as string[]).length).toBeLessThanOrEqual(20)
+  expect((seen.rows as string[]).length).toBeLessThanOrEqual(20)
 })
 
 test('noise that stops the voice: it goes on, the hold button is offered, and nothing on the screen moves', async ({ page }) => {
@@ -316,7 +316,7 @@ test('noise that stops the voice: it goes on, the hold button is offered, and no
   for (const n of [1, 2]) {
     v.hear('how is the stock')
     await page.waitForTimeout(1600)
-    v.say('There are four hundred bags in the warehouse, and rice is low.', 6)
+    v.say('The warehouse is in good order, and rice is low.', 6)
     await expect(panel(page)).toHaveAttribute('data-phase', 'speaking')
     await expect(page.getByTestId('live-stop')).toBeVisible()
     expect(await at()).toEqual(still)
@@ -338,6 +338,32 @@ test('noise that stops the voice: it goes on, the hold button is offered, and no
   await page.waitForTimeout(2600)
   expect(v.got.filter((m) => m.realtimeInput?.text?.includes('only noise'))).toHaveLength(2) // stopped by a person, not by noise
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
+})
+
+test('a wrong figure is never heard: the voice gets the right sentence, and after two times the screen answers', async ({ page }) => {
+  const v = await prepare(page)
+  let kept = ''
+  await page.route('**/learning/unanswered', (r) => { kept = r.request().postData() ?? ''; return r.fulfill({ status: 204 }) })
+  await page.goto('/home')
+  await talk(page)
+  const heard = async () => { let spoke = false; for (let i = 0; i < 12; i++) { spoke ||= (await panel(page).getAttribute('data-phase')) === 'speaking'; await page.waitForTimeout(80) } return spoke }
+  v.hear(`how much ${item} do we have`)
+  const r = await v.tool('report', { topic: 'item', name: item })
+  v.say(String(r.say), 1)
+  expect(await heard()).toBe(true) // the truth is spoken
+  await expect(panel(page)).toHaveAttribute('data-phase', 'listening', { timeout: 8000 })
+  v.hear('how much is it')
+  v.say(`${item} has nine hundred bags.`, 1)
+  expect(await heard()).toBe(false)
+  const told = () => v.got.map((m) => m.realtimeInput?.text ?? '').filter((t) => t.includes('The app stopped you'))
+  expect(told()).toHaveLength(1)
+  expect(told()[0]).toContain(String(r.say)) // it is given the server's own sentence
+  await expect(panel(page)).not.toContainText('nine hundred')
+  v.say(`${item} has eight hundred bags.`, 1)
+  expect(await heard()).toBe(false)
+  await expect(page.getByTestId('live-state')).toHaveText('Please see the screen.')
+  await expect.poll(() => kept).toContain('how much is it')
+  expect(told()).toHaveLength(1)
 })
 
 test('when the daily time is used it says so in plain words and opens no microphone', async ({ page }) => {

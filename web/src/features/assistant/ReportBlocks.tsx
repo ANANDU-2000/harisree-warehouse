@@ -40,7 +40,15 @@ export interface Report {
   /** people to ring, with a Call button */
   calls?: { role: 'Supplier' | 'Broker'; id: string; name: string; phone: string | null }[]
   action?: { label: string; to: string }
+  /** the record the answer came from: its day, and where it opens */
+  source?: { date: string; to: string }
+  /** how-to: the guide's own steps */
+  steps?: { en: string; ml: string }[]
+  about?: string
+  /** the data has no answer */
+  missing?: boolean
 }
+const dayOf = (iso: string) => new Date(`${iso.slice(0, 10)}T00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
 
 const TrendChart = lazy(() => import('./TrendChart'))
 const SharePie = lazy(() => import('./SharePie'))
@@ -221,7 +229,10 @@ export function ReportBlocks({ report, said, onRead, folded = false }: { report:
       <div>
         <h2 className="flex flex-wrap items-baseline gap-x-2 text-[17px] leading-6 font-bold text-text">{w(r.title)}{r.period && <span className="text-[13px] font-medium text-muted">{w(r.period)}</span>}</h2>
         <p className="pt-1 text-base leading-7 text-text" data-testid="report-say"><Marked text={text} names={names} /></p>
+        {r.source && <Link to={r.source.to} data-testid="report-source" className="inline-flex min-h-9 items-center text-[14px] font-medium text-muted underline decoration-border underline-offset-4">{lang === 'ml' ? `നിങ്ങളുടെ ബില്ലിൽ നിന്ന്, ${dayOf(r.source.date)}` : `From your bills, ${dayOf(r.source.date)}`}</Link>}
       </div>
+
+      {!!r.steps?.length && <ol className="grid gap-2" data-testid="report-steps">{r.steps.map((x, i) => <li key={x.en} className="flex gap-3 text-base leading-6 text-text"><b className="grid size-7 shrink-0 place-items-center rounded-full bg-primary-soft text-[14px] text-primary">{i + 1}</b><span className="min-w-0 pt-0.5">{x[lang]}</span></li>)}</ol>}
 
       {bid && r.dates && r.again && <DateRow dates={r.dates} busy={busy} onPick={(a) => void otherDays(a)} />}
 

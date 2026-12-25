@@ -5,21 +5,22 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { api, bizPath } from '@/api/client'
 import { useBusinessId, useSession } from '@/auth/session'
+import { useGuide } from '@/features/guide/guide'
+import { word } from '@/features/assistant/words'
 import { createVoicePlayer } from '@/features/assistant/voicePlayer'
 import { toast, useBreakpoint } from '@/ui'
 import { Phone, Volume2, X } from '@/ui/icons'
-import { endTalk, startTalk, tellPage, useTalk } from './liveTalk'
+import { note } from './actions'
+import { adviseTalk, endTalk, startTalk, tellPage, useTalk } from './liveTalk'
 import { LivePanel, STATE_ORB, STATE_WORD } from './LivePanel'
 import { Orb } from './Orb'
 import { rememberScreen, screenNow } from './screenFacts'
 
-interface Tip { key: string; text: string; label?: string; to?: string }
-const today = () => new Date().toLocaleDateString('en-CA')
-const DISMISSED = 'hx.tips.closed'
-const closedTips = (): string[] => { try { const v = JSON.parse(localStorage.getItem(DISMISSED) ?? '{}') as { day?: string; keys?: string[] }; return v.day === today() ? v.keys ?? [] : [] } catch { return [] } }
+import { closedTips, closeTipKey, tipsOn, type Tip } from './tips'
 const SPOT = 'hx.orb.spot'
 const ALOUD = 'hx.tips.aloud'
 const spoken = new Set<string>()
+const told = new Set<string>()
 /** Read tips aloud by themselves: off until someone turns it on in Settings. */
 export const tipsAloud = () => localStorage.getItem(ALOUD) === '1'
 export const setTipsAloud = (on: boolean) => localStorage.setItem(ALOUD, on ? '1' : '0')
@@ -38,17 +39,29 @@ export function useStartTalk() {
   }
 }
 
+/** The pages with advice of their own, and the record that is open on them. */
+export function tipPage(path: string): [string, string | undefined] {
+  const id = /[0-9a-f]{8}-[0-9a-f-]{27}/.exec(path)?.[0]
+  if (/^\/(staff\/)?home$/.test(path)) return ['home', undefined]
+  if (/^\/(staff\/)?stock$/.test(path)) return ['stock', undefined]
+  if (/^\/(staff|stock)\/low-stock$/.test(path)) return ['low', undefined]
+  if (path === '/purchase') return ['purchases', undefined]
+  if (path === '/reports') return ['reports', undefined]
+  if (id && path === `/catalog/item/${id}`) return ['item', id]
+  if (id && path === `/purchase/detail/${id}`) return ['bill', id]
+  if (id && path === `/supplier/${id}`) return ['supplier', id]
+  return ['', undefined]
+}
+
 function useTip(bid: string | null | undefined, path: string, on: boolean): [Tip | null, () => void] {
   const [closed, setClosed] = useState(closedTips)
-  const page = /^\/(staff\/)?home$/.test(path) ? 'home' : /^\/(staff\/)?stock$/.test(path) ? 'stock' : path === '/purchase' ? 'purchases' : path === '/reports' ? 'reports' : /^\/catalog\/item\/[0-9a-f-]{36}$/.test(path) ? 'item' : ''
-  const id = page === 'item' ? path.split('/')[3] : undefined
-  const q = useQuery({ queryKey: ['stock', bid, 'tip', page, id, closed.join(',')], queryFn: ({ signal }) => api<Tip | null>(bizPath(bid!, '/agent/tip'), { query: { page, item_id: id, closed: closed.join(',') || undefined }, signal }), enabled: on && !!bid && !!page, staleTime: 5 * 60_000, retry: false })
+  const lang = useGuide((s) => s.lang)
+  const [page, id] = tipPage(path)
+  const q = useQuery({ queryKey: ['stock', bid, 'tip', page, id, lang, closed.join(',')], queryFn: ({ signal }) => api<Tip | null>(bizPath(bid!, '/agent/tip'), { query: { page, item_id: id, closed: closed.join(',') || undefined, lang }, signal }), enabled: on && !!bid && !!page && tipsOn(), staleTime: 5 * 60_000, retry: false })
   const tip = page && q.data && !closed.includes(q.data.key) ? q.data : null
   const close = () => {
     if (!tip) return
-    const keys = [...closed, tip.key].slice(-60)
-    setClosed(keys)
-    try { localStorage.setItem(DISMISSED, JSON.stringify({ day: today(), keys })) } catch { /* private mode */ }
+    setClosed(closeTipKey(tip.key))
   }
   return [tip, close]
 }
@@ -59,12 +72,13 @@ export function AdvisorHost({ hidden }: { hidden: boolean }) {
   const path = useLocation().pathname
   const signedIn = useSession((s) => !!s.business)
   const start = useStartTalk()
+  const lang = useGuide((s) => s.lang)
   const phase = useTalk((s) => s.phase)
   const open = useTalk((s) => s.open)
   const level = useTalk((s) => s.level)
   const waiting = useTalk((s) => !!(s.card || s.count || s.items || s.change))
   const talking = phase !== 'off'
-  const [tip, dropTip] = useTip(bid, path, !hidden && !talking && !open)
+  const [tip, dropTip] = useTip(bid, path, !hidden && (talking || !open))
   const [player] = useState(() => createVoicePlayer(() => undefined))
   const [ready, setReady] = useState('') // the tip slides in a moment after the page, so it never fights the first look or tap
   useEffect(() => { const t = window.setTimeout(() => setReady(path), 1200); return () => window.clearTimeout(t) }, [path])
@@ -75,6 +89,11 @@ export function AdvisorHost({ hidden }: { hidden: boolean }) {
   useEffect(() => { if (was.current !== path) { was.current = path; if (bp === 'phone' && !waiting) useTalk.setState({ open: false }) } }, [path, bp, waiting])
   // The voice is told about a new page once the page has its name.
   useEffect(() => { if (!talking) return; const t = window.setTimeout(() => tellPage(screenNow(path)), 700); return () => window.clearTimeout(t) }, [path, talking])
+  // For "what did I do?": each page once it has its name.
+  useEffect(() => { const t = window.setTimeout(() => note(`Opened the page ${screenNow(path).page}`), 700); return () => window.clearTimeout(t) }, [path])
+  // While a talk is on, the advice of the page is said, not shown: one time.
+  const advice = talking && tip && ready === path ? tip : null
+  useEffect(() => { if (advice && !told.has(advice.key)) { told.add(advice.key); adviseTalk(advice.text) } }, [advice])
   // Leaving for the assistant's page: what was on the screen is kept for the typed question.
   useEffect(() => {
     const keep = (e: Event) => { if ((e.target as Element | null)?.closest?.('a,button')) rememberScreen(path) }
@@ -123,7 +142,7 @@ export function AdvisorHost({ hidden }: { hidden: boolean }) {
             <button type="button" onClick={closeTip} aria-label="Close tip" className="-mt-1 grid size-9 shrink-0 place-items-center rounded-full text-muted"><X className="size-4" aria-hidden /></button>
           </div>
           <div className="flex items-center gap-1">
-            {tip.to?.startsWith('tel:') ? <a href={tip.to} className="inline-flex min-h-10 items-center gap-1.5 text-[15px] font-semibold text-primary"><Phone className="size-4" aria-hidden />{tip.label}</a> : tip.to && tip.label && <Link to={tip.to} onClick={closeTip} className="inline-flex min-h-10 items-center text-[15px] font-semibold text-primary">{tip.label}</Link>}
+            {tip.to?.startsWith('tel:') ? <a href={tip.to} className="inline-flex min-h-10 items-center gap-1.5 text-[15px] font-semibold text-primary"><Phone className="size-4" aria-hidden />{word(tip.label ?? '', lang)}</a> : tip.to && tip.label && <Link to={tip.to} onClick={closeTip} className="inline-flex min-h-10 items-center text-[15px] font-semibold text-primary">{word(tip.label, lang)}</Link>}
             <span className="flex-1" />
             <button type="button" onClick={() => void player.speak(tip.text)} aria-label="Read the tip aloud" className="grid size-9 shrink-0 place-items-center rounded-full text-muted"><Volume2 className="size-4" aria-hidden /></button>
           </div>

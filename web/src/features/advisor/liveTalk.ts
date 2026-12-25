@@ -11,6 +11,9 @@ import type { ChangeCardData } from '@/features/assistant/ChangeCard'
 import { itemDraftOf, type ItemCardData, type ItemDraft, type SavedItem } from '@/features/assistant/itemDraft'
 import { readPhotos, withSaved, type PhotoStep } from '@/features/assistant/photo'
 import { createGate, crossings } from './noiseGate'
+import { did } from './actions'
+import { Facts } from './grounded'
+import { createVoiceGate, type VoiceGate } from './voiceGate'
 import { screenNow, type Screen } from './screenFacts'
 import { malayalamNumber, malayalamNumbers } from './malayalamNumber'
 import { fromPage, hasContent, toPage, voiceKnowsAll } from '@/features/purchase/wizard/fromCard'
@@ -77,13 +80,16 @@ const READ_TAIL_S = 2.5 // a yes over the last words of the read-back ("shall I 
 
 /** What Google says was used, added up over the talk. */
 interface Used { text_in: number; audio_in: number; text_out: number; audio_out: number }
-interface Key { on: boolean; token: string; url: string; model: string; session_id: string; seconds_left: number }
+interface Key { on: boolean; token: string; url: string; model: string; session_id: string; seconds_left: number; facts?: unknown }
+interface OpenPage { page: Record<string, unknown>; facts: unknown }
 interface Session {
   bid: string; ws: WebSocket; player: StreamPlayer; mic?: { off: () => void }; id: string; timers: number[]
   ready: boolean; active: number; heardAt: number; floor: number
   turn: string; replied: boolean; busy: number; made: boolean
   code: string | null; read: boolean; leaving: boolean; skip: boolean
-  page: string; told: string
+  page: string; told: string; advice: string
+  /** Everything the database answered in this talk, and the gate that plays only what stands in it. */
+  facts: Facts; voice: VoiceGate; lies: number; say: { en: string; ml: string } | null
   gate: ReturnType<typeof createGate>; kept: ArrayBuffer[]; waiting: ArrayBuffer[]; cut: number; cuts: number; handle: string; joining: boolean; used: Used
 }
 let now: Session | null = null
@@ -139,9 +145,11 @@ async function begin(bid: string, screen: Screen): Promise<'live' | 'fallback' |
   if (!key.on) return fail('fallback')
   if (!mic || 'error' in mic) return fail('no', mic && 'error' in mic ? mic.error : '')
   set({ open: true, secondsLeft: key.seconds_left })
-  s = { bid, ws: openLine(key), player, mic, id: key.session_id, timers: [], ready: false, active: Date.now(), heardAt: Date.now(), floor: 0.01, turn: '', replied: false, busy: 0, made: false, code: null, read: false, leaving: false, skip: false, page: '', told: `${screen.page}|${screen.route}`, gate: createGate(), kept: [], waiting: [], cut: 0, cuts: 0, handle: '', joining: false, used: { text_in: 0, audio_in: 0, text_out: 0, audio_out: 0 } }
+  const facts = new Facts()
+  s = { bid, ws: openLine(key), player, mic, id: key.session_id, timers: [], ready: false, active: Date.now(), heardAt: Date.now(), floor: 0.01, turn: '', replied: false, busy: 0, made: false, code: null, read: false, leaving: false, skip: false, page: '', told: `${screen.page}|${screen.route}`, advice: '', facts, voice: createVoiceGate(facts, player.add), lies: 0, say: null, gate: createGate(), kept: [], waiting: [], cut: 0, cuts: 0, handle: '', joining: false, used: { text_in: 0, audio_in: 0, text_out: 0, audio_out: 0 } }
   const it = s
   now = it
+  it.facts.add(key.facts)
   const ok = await connect(it, it.ws, key.model)
   if (now !== it) return 'no' // ended while connecting
   if (!ok) { now = null; it.ws.close(); void post(bid, 'live-beat', { session_id: it.id }).catch(() => undefined); return fail('fallback') }
@@ -193,6 +201,7 @@ async function again(s: Session) {
   s.skip = false
   s.cut = 0
   s.player.clear()
+  s.voice.reset()
   set({ phase: 'starting', level: 0 })
   const old = s.ws
   old.onclose = old.onerror = old.onmessage = null
@@ -207,6 +216,7 @@ async function again(s: Session) {
     }
     if (now !== s) return
     if (!key.on) break
+    s.facts.add(key.facts)
     s.ws = openLine(key)
     const ok = await connect(s, s.ws, key.model)
     if (now !== s) { s.ws.onclose = s.ws.onerror = null; s.ws.close(); return }
@@ -286,8 +296,22 @@ function onMic(s: Session, pcm: ArrayBuffer, rms: number) {
 }
 /** The person went to another page. Told quietly, at a moment when nobody is speaking: it would cut the voice off. */
 export function tellPage(screen: Screen) {
-  if (now) now.page = `${screen.page}|${screen.route}` === now.told ? '' : JSON.stringify(screen)
+  const s = now, key = `${screen.page}|${screen.route}`
+  if (!s) return
+  if (key === s.told) { s.page = ''; return }
+  s.told = key
+  void openPage(s, screen).then((p) => { if (now === s && s.told === key) s.page = JSON.stringify({ ...screen, ...p }) })
 }
+/** The record that is open on this page, read from the database by the server. Its figures may then be said. */
+async function openPage(s: Session, screen: Screen): Promise<Record<string, unknown>> {
+  try {
+    const r = await post<OpenPage>(s.bid, 'page', { page: screen.page, route: screen.route })
+    s.facts.add(r.facts)
+    return { open: r.page }
+  } catch { return {} } // the page's name is enough
+}
+/** The quiet advice line, while a talk is on: said once, when nobody speaks. */
+export function adviseTalk(text: string) { if (now) { now.facts.add(text); now.advice = text } }
 function onVoice(s: Session, on: boolean) {
   s.active = Date.now()
   if (s.joining) return
@@ -300,10 +324,13 @@ function tick(s: Session) {
   if (phase === 'speaking') { s.active = Date.now(); glow(s.player.level() * 5) }
   if (s.cut && Date.now() - s.cut > NO_WORDS_MS) falseStop(s)
   if (s.page && s.ready && phase === 'listening' && !s.busy && !s.code && Date.now() - s.heardAt > 1200 && Date.now() - s.active > 600) {
-    const p = JSON.parse(s.page) as Screen
-    s.told = `${p.page}|${p.route}`
     send(s, { clientContent: { turns: [{ role: 'user', parts: [{ text: `[Screen now: ${s.page}. Only a fact. Do not answer this.]` }] }], turnComplete: false } })
     s.page = ''
+  }
+  if (s.advice && s.ready && phase === 'listening' && !s.busy && !formOpen() && Date.now() - s.heardAt > 4000 && Date.now() - s.active > 1500) {
+    send(s, { realtimeInput: { text: `[Advice for this page: ${s.advice} Say it once, in one short sentence.]` } })
+    s.advice = ''
+    s.active = Date.now()
   }
   if (secondsLeft === 0) return endTalk('Your live voice time for today is used. You can still type.')
   if (s.leaving && s.player.left() === 0) return closePanel()
@@ -316,6 +343,24 @@ function falseStop(s: Session) {
   s.cuts++
   send(s, { realtimeInput: { text: '[That was only noise, nobody spoke. Go on from where you were cut off; do not mention the noise.]' } })
   if (s.cuts >= 2 && !get().hold) set({ offerHold: true })
+}
+
+/** The voice said something no result says. Nothing of it is heard: it is given the server's own sentence. After two times the screen answers. */
+function stopLie(s: Session) {
+  s.lies++
+  s.code = null // a read-back with a wrong figure is not one
+  s.read = false
+  if (s.lies < 2) {
+    const right = s.say && inOneLanguage(s.say, s.turn)
+    send(s, { realtimeInput: { text: right ? `[The app stopped you: you said something that is not in any tool result. Say exactly this and nothing else: ${String(right)}]` : '[The app stopped you: you said something that is not in any tool result. Call the right tool now. If no tool has it, say only that it is not saved in Harisree.]' } })
+    return
+  }
+  lost(s)
+}
+/** The answer cannot be spoken: the report on the screen says it. */
+function lost(s: Session) {
+  set((x) => ({ note: 'Please see the screen.', reply: '', report: x.report }))
+  if (s.turn.trim()) void api(bizPath(s.bid, '/learning/unanswered'), { method: 'POST', body: { q: s.turn.trim().slice(-400) } }).catch(() => undefined)
 }
 
 type Tokens = { modality?: string; tokenCount?: number }[]
@@ -350,25 +395,39 @@ async function onServer(s: Session, m: ServerMsg) {
   if (c) {
     s.active = Date.now()
     if (c.interrupted) {
-      if (s.code && s.replied && s.player.left() < READ_TAIL_S) s.read = true
+      if (s.code && s.replied && !s.voice.holding() && !s.voice.stopped() && s.player.left() < READ_TAIL_S) s.read = true
       if (s.player.left() > 0.3 && !s.skip && !get().hold && Date.now() - s.heardAt > 1500) s.cut = Date.now() // was it a person? The words tell
       s.player.clear()
+      s.voice.reset()
     }
     if (c.inputTranscription?.text) {
       if (c.inputTranscription.text.trim()) s.cut = 0
-      if (s.replied) { flushTurn(s); s.replied = false; s.made = false; s.turn = ''; set({ heard: '', reply: '', note: '', saved: null }) }
+      if (s.replied) { flushTurn(s); s.replied = false; s.made = false; s.turn = ''; s.lies = 0; set({ heard: '', reply: '', note: '', saved: null }) }
       s.turn += c.inputTranscription.text
       s.heardAt = Date.now()
+      s.facts.hear(c.inputTranscription.text)
       set({ heard: s.turn.trim() })
     }
-    for (const p of c.modelTurn?.parts ?? []) if (p.inlineData?.data && !s.skip) { s.replied = true; s.cut = 0; s.player.add(p.inlineData.data) }
-    if (c.outputTranscription?.text) { s.replied = true; set((x) => ({ reply: x.reply + c.outputTranscription!.text! })) }
+    for (const p of c.modelTurn?.parts ?? []) if (p.inlineData?.data && !s.skip) { s.replied = true; s.cut = 0; s.voice.sound(p.inlineData.data) }
+    if (c.outputTranscription?.text && !s.skip) {
+      s.replied = true
+      const was = s.voice.shown()
+      if (s.voice.text(c.outputTranscription.text)) stopLie(s)
+      const more = s.voice.shown().slice(was.length)
+      if (more) set((x) => ({ reply: x.reply + more }))
+    }
+    if (c.turnComplete || c.generationComplete) {
+      const was = s.voice.shown(), end = s.skip ? 'ok' : s.voice.end(), more = s.voice.shown().slice(was.length)
+      if (more) set((x) => ({ reply: x.reply + more }))
+      if (end === 'bad') stopLie(s)
+      else if (end === 'silent') { s.code = null; lost(s) }
+    }
     if (c.turnComplete && s.code && s.replied && !s.skip) {
       // Read to the end only once it has been heard, not once it has been made.
       const code = s.code
       window.setTimeout(() => { if (now === s && s.code === code) s.read = true }, Math.max(0, (s.player.left() - READ_TAIL_S) * 1000))
     }
-    if (c.turnComplete || c.interrupted) s.skip = false
+    if (c.turnComplete || c.interrupted) { s.skip = false; s.voice.reset() }
   }
   const calls = m.toolCall?.functionCalls ?? []
   if (!calls.length) return
@@ -407,6 +466,7 @@ async function fill(s: Session, draft: Draft | Record<string, never>, said: Reco
   const at = round
   const page = pageOpen() ? draftNow() : null
   const r = await post<FormReply>(s.bid, 'live/purchase', { draft, said, heard: s.turn.slice(-600) })
+  s.facts.add({ tell: r.tell, card: r.card })
   if (pageSaving) return { note: PAGE_SAVING }
   if (now !== s || at !== round) return { note: 'That purchase is not open any more.' } // saved or closed in the meantime
   if (page && pageOpen() && draftNow() !== page && tries < 3) return fill(s, fromPage(draftNow(), get().card), said, tries + 1) // changed by hand while this was checked: the hand wins, and what was said is added to it
@@ -426,6 +486,7 @@ async function fillItems(s: Session, draft: ItemDraft | Record<string, never>, s
   s.code = null
   s.read = false
   const r = await post<{ card: ItemCardData; tell: Tell; code?: string }>(s.bid, 'live/items', { draft, said })
+  s.facts.add({ tell: r.tell, card: r.card })
   if (now !== s) return r.tell
   s.code = r.code ?? null
   set({ items: r.card, waiting: park('item'), needsTap: r.tell.needs_tap ?? '', card: null, change: null, count: null, report: null, saved: null, open: true })
@@ -435,6 +496,7 @@ async function fillChange(s: Session, action: string, draft: ChangeCardData['val
   s.code = null
   s.read = false
   const r = await post<{ card: ChangeCardData; tell: Tell; code?: string }>(s.bid, 'live/change', { action, draft, said })
+  s.facts.add({ tell: r.tell, card: r.card })
   if (now !== s) return r.tell
   s.code = r.code ?? null
   set({ change: r.card, waiting: park(action === 'create_supplier' ? 'supplier' : action === 'create_broker' ? 'broker' : null), needsTap: r.tell.needs_tap ?? '', card: null, items: null, count: null, report: null, saved: null, open: true })
@@ -497,6 +559,8 @@ async function runTool(s: Session, name: string, args: Record<string, unknown>):
   try {
     if (name === 'report') {
       const { result } = await post<{ result: Report }>(s.bid, 'tools/report/call', { args })
+      s.facts.add(result)
+      s.say = result.say
       set({ report: result, open: true })
       addLogReport(s, result)
       return { say: result.say, metrics: result.metrics, rows: (result.rows ?? []).slice(0, 5).map((r) => ({ name: r.title, value: r.text ?? r.value, unit: r.unit, note: r.sub })), bills: (result.bills ?? []).slice(0, 4).map((r) => ({ supplier: r.title, total: r.value, note: r.sub })) }
@@ -515,13 +579,18 @@ async function runTool(s: Session, name: string, args: Record<string, unknown>):
       s.code = null
       s.read = false
       const r = await post<{ count: Omit<CountForm, 'tap_code'> | null; tell: Tell; code: string | null; tap_code?: string }>(s.bid, 'live/count', args)
+      s.facts.add({ tell: r.tell, count: r.count })
       s.code = r.code ?? null
       if (r.count) set({ count: { ...r.count, tap_code: r.tap_code!, needsTap: r.tell.needs_tap }, waiting: park(null), card: null, items: null, change: null, report: null, saved: null, open: true })
       return r.tell
     }
     if (name === 'save_now') return await saveBySpokenYes(s)
     if (name === 'close_form') { s.code = null; if (!get().card && comeBack()) return { closed: true, note: 'The purchase that was waiting is open again.' }; set({ card: null, items: null, change: null, count: null, needsTap: '' }); return { closed: true } }
-    if (name === 'look_at_screen') return { ...screenNow(location.pathname, true) }
+    if (name === 'look_at_screen') {
+      const { facts, ...screen } = screenNow(location.pathname, true), done = did()
+      s.facts.add({ form: screen.form, did: done }) // the person's own form and actions; the rows are never a source of figures
+      return { ...screen, ...(await openPage(s, screen)), did: done, rows: facts }
+    }
     if (name === 'end_talk') { s.leaving = true; return { ok: true } }
     return { error: 'That is not possible by voice.' }
   } catch (e) {
@@ -546,6 +615,7 @@ async function saveBySpokenYes(s: Session): Promise<Record<string, unknown>> {
   try {
     const r = await post<SaveReply>(s.bid, 'live/yes', { code, heard: s.turn.slice(-400), draft: card ? draftOf(card) : items ? itemDraftOf(items) : change ? change.values : null })
     onSaved(r)
+    s.facts.add(r.say)
     return { saved: true, say: r.say }
   } catch (e) {
     const d = detail(e)
@@ -709,4 +779,4 @@ export function press(held: boolean) {
   set({ held })
 }
 /** Tap on the circle while it talks: stop talking and listen. */
-export function hush() { if (now) { now.skip = true; now.cut = 0; now.player.clear(); set({ phase: 'listening' }) } }
+export function hush() { if (now) { now.skip = true; now.cut = 0; now.player.clear(); now.voice.reset(); set({ phase: 'listening' }) } }

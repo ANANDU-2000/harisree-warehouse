@@ -88,9 +88,20 @@ function buildUrl(path: string, query?: ApiOptions['query']): string {
 /** Set once by the query client: called after any successful business write so every screen refetches (no stale totals). */
 let writeListener: ((path: string) => void) | undefined
 export const onBusinessWrite = (fn: (path: string) => void) => { writeListener = fn }
+/** Told how every write ended: for "why did it not save?". `error` = undefined when it was saved. */
+let resultListener: ((method: string, path: string, error?: unknown) => void) | undefined
+export const onWriteResult = (fn: NonNullable<typeof resultListener>) => { resultListener = fn }
 const SKIP_WRITE_SYNC = /\/(draft|assistant|ai|push|realtime|auth|telemetry|logs?)(\/|$)/
 
-export async function api<T>(path: string, opts: ApiOptions = {}, retried = false): Promise<T> {
+export async function api<T>(path: string, opts: ApiOptions = {}): Promise<T> {
+  if (!opts.method || opts.method === 'GET' || !path.includes('/businesses/')) return call<T>(path, opts)
+  try {
+    const r = await call<T>(path, opts)
+    resultListener?.(opts.method, path)
+    return r
+  } catch (e) { resultListener?.(opts.method, path, e); throw e }
+}
+async function call<T>(path: string, opts: ApiOptions, retried = false): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json', ...APP_HEADERS, ...opts.headers }
   const isForm = typeof FormData !== 'undefined' && opts.body instanceof FormData
   if (opts.body !== undefined && !isForm) headers['Content-Type'] = 'application/json'
@@ -118,7 +129,7 @@ export async function api<T>(path: string, opts: ApiOptions = {}, retried = fals
 
   if (res.status === 401 && !opts.anonymous && !retried) {
     const r = await refreshTokens()
-    if (r === 'ok') return api<T>(path, opts, true)
+    if (r === 'ok') return call<T>(path, opts, true)
     if (r === 'network') throw new ApiError(0, null)
     tokenStore.clear()
     onAuthLost?.()

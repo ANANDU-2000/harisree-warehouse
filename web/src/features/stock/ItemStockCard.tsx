@@ -2,6 +2,7 @@
  * The one place to see and change an item's stock: phone stock tap, desktop pane, item page and scan result.
  * System = purchased and received (the book). Physical = on the shelf (last check + received since). Checking never changes System.
  */
+import { AdviceLine, useSay } from '@/features/advisor/AdviceLine'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { clsx } from 'clsx'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
@@ -34,6 +35,8 @@ const focusFirst = (el: HTMLInputElement | null) => { el?.setAttribute('autofocu
 export const CARD_LINK = 'flex min-h-12 flex-1 items-center justify-center rounded-xl bg-surface2 px-3 tablet:max-w-56 font-semibold whitespace-nowrap text-text active:bg-border'
 
 /** "7 sold or missing" / "5 extra" / "No change". */
+/** A count this far from the app's own number is worth a second look: a third of it, and at least 5. */
+export const farOff = (hand: number, counted: number) => Math.abs(hand - counted) >= Math.max(5, hand / 3)
 export function gapText(expected: number, counted: number, unit: string): { text: string; tone: string } {
   const gap = expected - counted
   if (Math.abs(gap) < 0.001) return { text: 'No change', tone: 'text-body' }
@@ -129,6 +132,7 @@ export function ItemStockCard({ item: seed, onSaved, onLeave, onDraft, showName,
   useEffect(() => { onDraft?.(unsaved) }, [unsaved, onDraft])
   const text = draft ?? formatStockQtyForUnit(unit, hand).replaceAll(',', '')
   const entered = parseEnteredQty(text)
+  const say = useSay()
   const gap = entered == null ? null : gapText(hand, entered, unit)
   const diff = stockDiff(it)
   const order = suggestOrderQty(it)
@@ -209,6 +213,7 @@ export function ItemStockCard({ item: seed, onSaved, onLeave, onDraft, showName,
           <span data-testid="card-gap">{gap ? (draft == null ? '' : gap.text) : 'Enter a quantity'}</span>
           {gap && draft == null && <span className="font-medium" data-testid="card-source">{inHandSource(it, unit)}</span>}
         </p>
+        {draft != null && entered != null && it.physical_stock_counted_at != null && farOff(hand, entered) && <AdviceLine tip={{ key: `far:${id}:${entered}`, text: say(`The app has ${formatStockQtyForUnit(unit, hand)} ${unit}. Count again?`, `ആപ്പിൽ ${formatStockQtyForUnit(unit, hand)} ${unit} ഉണ്ട്. ഒന്നുകൂടി എണ്ണാമോ?`) }} />}
         {note != null && <input autoFocus aria-label="Note" placeholder="Note (optional)" value={note} onChange={(e) => setNote(e.target.value)} className="min-h-12 rounded-xl border-2 border-border bg-card px-3 outline-none focus:border-primary" />}
         <Button type="submit" block loading={busy} disabled={entered == null || !id}>Save physical stock</Button>
       </form>
