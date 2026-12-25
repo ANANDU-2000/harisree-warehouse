@@ -62,6 +62,8 @@ test('a bill that is late and not received, and a count far from the app, each s
   await expect(tip).toContainText('Ordered 9 days ago, not received yet.')
   await fits(page)
   await tip.getByRole('button', { name: 'Close tip' }).click()
+  await expect(tip).toHaveCount(0) // quiet for the rest of this visit
+  await page.reload()
   await expect(tip).toContainText('6 days late')
   await page.goto(`/supplier/${ref.supplierId}`)
   await expect(tip).toContainText('₹')
@@ -89,6 +91,7 @@ test('receiving less than ordered says so once', async ({ page }) => {
 test('advice can be turned off in Settings', async ({ page }) => {
   await as(page)
   await page.goto('/settings')
+  await page.getByRole('tab', { name: /^Notifications/ }).click()
   const sw = page.getByRole('switch', { name: /Show advice/ }).or(page.getByRole('checkbox', { name: /Show advice/ })).first()
   await expect(sw).toBeChecked()
   await sw.click({ force: true })
