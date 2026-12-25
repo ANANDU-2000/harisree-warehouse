@@ -1,8 +1,8 @@
 /** Small empty-state illustrations (inline SVG, theme colours via CSS variables). */
 export type ArtKind = 'stock' | 'scan' | 'ok' | 'bell'
 
-const P = 'var(--color-primary, #0E4F46)'
-const SOFT = 'var(--color-primary-soft, #DCEFE9)'
+const P = 'var(--color-primary, #0077c8)'
+const SOFT = 'var(--color-primary-soft, #eaf4fc)'
 
 export function Illustration({ kind, size = 96 }: { kind: ArtKind; size?: number }) {
   const common = { width: size, height: size, viewBox: '0 0 96 96', fill: 'none', 'aria-hidden': true as const, className: 'shrink-0' }

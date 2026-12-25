@@ -1,7 +1,8 @@
 /** Web Push opt-in. Needs HTTPS (or localhost), a registered service worker, and a server with VAPID keys. */
 import { api } from '@/api/client'
+import { inDesktopApp } from './desktopApp'
 
-export const pushSupported = () => typeof window !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window
+export const pushSupported = () => !inDesktopApp() && typeof window !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window
 
 const b64ToBytes = (s: string) => {
   const pad = '='.repeat((4 - (s.length % 4)) % 4)

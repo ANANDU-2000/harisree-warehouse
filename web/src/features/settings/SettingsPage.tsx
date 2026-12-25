@@ -54,6 +54,7 @@ export default function SettingsPage() {
     case 'Account':
       body = (
         <Group title="Account">
+          <Nav to="/get-app" title="Get the app" sub="For Android phones and Windows computers" />
           <SwitchRow title="Button sounds" sub="A soft sound when something is saved" data-testid="ui-sound-toggle" defaultChecked={soundOn()} onChange={(e) => { setSoundOn(e.target.checked); if (e.target.checked) play('success') }} />
           <div className="flex min-h-16 flex-wrap items-center gap-3 px-4 py-3"><Words title="Signed in" sub={<span className="break-all">{profile?.email ?? business?.name}</span>} /><Button variant="secondary" className="!text-error" onClick={async () => { if (await confirm({ title: 'Sign out?', message: 'You will need to sign in again.', confirmLabel: 'Sign out', danger: true })) { await signOut(); nav('/login') } }}>Sign out</Button></div>
         </Group>)

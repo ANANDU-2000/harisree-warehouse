@@ -155,11 +155,11 @@ async def public_item_page(token: str, request: Request) -> HTMLResponse:
   <style>
     body {{ font-family: system-ui, -apple-system, Segoe UI, sans-serif; margin: 0; background: #f7f9f6; color: #0f172a; }}
     .card {{ margin: 24px auto; max-width: 420px; background: white; border-radius: 20px; padding: 24px; box-shadow: 0 12px 40px rgba(15, 23, 42, .10); }}
-    .brand {{ color: #0e4f46; font-weight: 800; letter-spacing: .02em; }}
+    .brand {{ color: #0077c8; font-weight: 800; letter-spacing: .02em; }}
     h1 {{ margin: 12px 0 4px; font-size: 26px; }}
     .muted {{ color: #64748b; }}
     .stock {{ margin-top: 18px; padding: 16px; border-radius: 16px; background: #e8f5f2; }}
-    .qty {{ font-size: 34px; font-weight: 900; color: #0e4f46; }}
+    .qty {{ font-size: 34px; font-weight: 900; color: #0077c8; }}
     .status {{ display: inline-block; margin-top: 10px; padding: 6px 10px; border-radius: 999px; background: #fff7ed; color: #c2410c; font-weight: 800; }}
   </style>
 </head>

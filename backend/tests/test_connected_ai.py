@@ -235,3 +235,21 @@ def test_the_owner_is_told_when_the_ai_tool_never_came_for_its_key():
     assert look()["name"] == "Claude"
     assert H.swap(cid, code).status_code == 200
     assert look() is None
+
+
+def test_android_knows_this_address_belongs_to_the_app():
+    """The fingerprint must be the one the build checks (apps.yml), or phones show an address bar over the app."""
+    import re
+    from pathlib import Path
+
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+    from app.routers.oauth import ANDROID_KEY
+
+    r = TestClient(app).get("/.well-known/assetlinks.json")
+    target = r.json()[0]["target"]
+    assert r.status_code == 200 and r.headers["content-type"].startswith("application/json")
+    assert target["sha256_cert_fingerprints"] == [ANDROID_KEY] and re.fullmatch(r"([0-9A-F]{2}:){31}[0-9A-F]{2}", ANDROID_KEY)
+    gradle = (Path(__file__).parents[2] / "apps/android/app/build.gradle").read_text(encoding="utf-8")
+    assert f"applicationId '{target['package_name']}'" in gradle

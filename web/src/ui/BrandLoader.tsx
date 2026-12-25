@@ -18,12 +18,12 @@ export function BrandLoader({ size = 72, label, className }: { size?: number; la
         `}</style>
         <ellipse className="bl-shadow" cx="36" cy="64" rx="22" ry="3.5" fill="#1a1a1a" opacity=".3" />
         <g className="bl-box">
-          <rect x="10" y="44" width="24" height="18" rx="3" fill="#008060" />
+          <rect x="10" y="44" width="24" height="18" rx="3" fill="#0077c8" />
           <path d="M10 50h24" stroke="#fff" strokeOpacity=".35" strokeWidth="1.5" />
           <rect x="19" y="44" width="6" height="6" rx="1" fill="#fff" fillOpacity=".35" />
         </g>
         <g className="bl-box bl-b2">
-          <rect x="38" y="44" width="24" height="18" rx="3" fill="#3cbe81" />
+          <rect x="38" y="44" width="24" height="18" rx="3" fill="#5fb0e6" />
           <path d="M38 50h24" stroke="#fff" strokeOpacity=".4" strokeWidth="1.5" />
           <rect x="47" y="44" width="6" height="6" rx="1" fill="#fff" fillOpacity=".4" />
         </g>

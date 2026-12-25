@@ -1,0 +1,34 @@
+// Opens the live app full screen in the phone's own Chrome engine (Trusted Web Activity), so it is always the newest version.
+// Built and signed by .github/workflows/apps.yml. The key's public fingerprint is also in backend/app/routers/oauth.py.
+plugins { id 'com.android.application' version '8.13.2' }
+
+def host = 'dc.tailcd67a8.ts.net'
+def share = """{"action":"https://$host/share","method":"POST","enctype":"multipart/form-data","params":{"title":"title","text":"text","url":"url","files":[{"name":"files","accept":["image/*","application/pdf"]}]}}"""
+
+android {
+    namespace 'com.harisree.warehouse'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'com.harisree.warehouse'
+        minSdk 24
+        targetSdk 36
+        versionCode Integer.parseInt(System.getenv('APP_BUILD') ?: '1')
+        versionName "1.0.$versionCode"
+        resValue 'string', 'launchUrl', "https://$host/"
+        resValue 'string', 'shareTarget', share.replace('"', '\\"')
+        resValue 'string', 'assetStatements', "[{\"relation\":[\"delegate_permission/common.handle_all_urls\"],\"target\":{\"namespace\":\"web\",\"site\":\"https://$host\"}}]".replace('"', '\\"')
+    }
+    signingConfigs {
+        release {
+            def pass = System.getenv('ANDROID_KEY_PASSWORD')
+            storeFile file(System.getenv('ANDROID_KEY_FILE') ?: 'missing.p12')
+            storeType 'PKCS12'
+            storePassword pass
+            keyAlias 'harisree'
+            keyPassword pass
+        }
+    }
+    buildTypes { release { minifyEnabled true; signingConfig signingConfigs.release } }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
+dependencies { implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.8.0' }

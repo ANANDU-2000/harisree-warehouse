@@ -14,6 +14,7 @@ const g = (body: ReactNode): Glyph => ({ className, filled, strokeWidth = 2, siz
 export const GHome = g(<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-4.5v-6.5h-7V21H4a1 1 0 0 1-1-1z" />)
 export const GStock = g(<><path d="M12 3 4 7v10l8 4 8-4V7z" /><path d="m4 7 8 4 8-4M12 11v10" stroke="var(--glyph-cut, #fff)" /></>)
 export const GReports = g(<><rect x="3" y="12" width="4" height="9" rx="1" /><rect x="10" y="3" width="4" height="18" rx="1" /><rect x="17" y="8" width="4" height="13" rx="1" /></>)
+export const GGrid = g(<><rect x="3" y="3" width="7.5" height="7.5" rx="1.5" /><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5" /><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5" /><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5" /></>)
 export const GPurchases = g(<><rect x="3" y="3" width="18" height="18" rx="4" /><path d="M12 7.500v6m-3-3 3 3 3-3M7.5 17h9" stroke="var(--glyph-cut, currentColor)" /></>)
 export const GSearch = g(<><circle cx="11" cy="11" r="7" /><path d="m20 20-4-4" /></>)
 export const GContacts = g(<><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20c0-3.3 2.9-5.5 6.5-5.500s6.5 2.2 6.5 5.500z" /><path d="M16 5.200a3 3 0 0 1 0 5.600M18 14.800c2.2.6 3.5 2.3 3.5 5.200h-3" /></>)

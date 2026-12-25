@@ -7,3 +7,4 @@ test-results
 !.env.example
 dist-next
 dist-old
+public/download

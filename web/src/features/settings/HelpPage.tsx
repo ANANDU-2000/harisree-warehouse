@@ -21,6 +21,7 @@ const Arrow = () => <ChevronDown className="size-5 shrink-0 text-muted transitio
 export default function HelpPage() {
   const role = useSession((s) => (s.business?.role ?? 'staff').toLowerCase())
   const known = role === 'owner' || role === 'admin' || role === 'manager' ? role : 'staff'
+  const boss = known === 'owner' || known === 'admin' // it tells what the AI costs
   const { lang, open } = useGuide()
   const nav = useNavigate()
   const { hash } = useLocation()
@@ -56,7 +57,7 @@ export default function HelpPage() {
             })}</ol>
           </section>
           <nav aria-label="Parts of the guide" className="mb-5 flex flex-wrap gap-2">
-            {[...chapters.map((c) => [c.key, c.title[lang]] as const), ['about', t.about] as const].map(([k, name]) => <button key={k} type="button" onClick={() => goTo(k)} className="min-h-11 rounded-full border border-border bg-card px-4 text-[15px] font-semibold text-text active:bg-surface2">{name}</button>)}
+            {[...chapters.map((c) => [c.key, c.title[lang]] as const), ...(boss ? [['about', t.about] as const] : [])].map(([k, name]) => <button key={k} type="button" onClick={() => goTo(k)} className="min-h-11 rounded-full border border-border bg-card px-4 text-[15px] font-semibold text-text active:bg-surface2">{name}</button>)}
           </nav>
         </>
       )}
@@ -76,7 +77,7 @@ export default function HelpPage() {
           </div>
         </section>
       ))}
-      {!find && (
+      {!find && boss && (
         <details id="about" className="group scroll-mt-20 rounded-2xl border border-border bg-card" data-testid="help-about">
           <summary className={row}>{t.about}<Arrow /></summary>
           <div className="border-t border-border p-4"><About /></div>

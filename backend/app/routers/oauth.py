@@ -25,6 +25,8 @@ owner_router = APIRouter(prefix="/v1/businesses/{business_id}/connected-ai", tag
 
 _REGISTER = SlidingWindowLimiter(max_requests=30, window_seconds=3600.0)
 _TOKEN = SlidingWindowLimiter(max_requests=120, window_seconds=60.0)
+# The public fingerprint of the key that signs the Android app (apps/android). The key itself is never here.
+ANDROID_KEY = "24:3A:CD:3C:AD:45:D0:06:9E:B5:0B:BE:9A:BF:8C:F7:EF:2C:0F:0E:9B:76:B2:2B:1A:E6:F1:14:69:34:7E:F9"
 _NO_STORE = {"Cache-Control": "no-store", "Pragma": "no-cache"}
 
 Db = Annotated[AsyncSession, Depends(get_db)]
@@ -33,6 +35,13 @@ Owner = Annotated[Membership, Depends(require_owner_membership)]
 
 def _bad(code: str, message: str, status: int = 400) -> JSONResponse:
     return JSONResponse({"error": code, "error_description": message}, status_code=status, headers=_NO_STORE)
+
+
+@router.get("/.well-known/assetlinks.json")
+async def android_app():
+    """Tells Android that this address and the app signed with this key belong together: no address bar, alerts under its own name."""
+    return JSONResponse([{"relation": ["delegate_permission/common.handle_all_urls"], "target": {
+        "namespace": "android_app", "package_name": "com.harisree.warehouse", "sha256_cert_fingerprints": [ANDROID_KEY]}}])
 
 
 @router.get("/.well-known/oauth-protected-resource")

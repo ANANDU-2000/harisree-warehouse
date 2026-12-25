@@ -9,7 +9,7 @@ export {
   GSearch as Search, GRefresh as RefreshCw, GTruck as Truck, GTrash as Trash2, GPurchases as ShoppingCart, GStock as Package, GStock as Boxes,
   GScan as QrCode, GScan as ScanLine, GScan as ScanBarcode, GDotsV as MoreVertical, GDotsH as MoreHorizontal, GWarn as AlertTriangle, GWarn as TriangleAlert,
   GAlert as AlertCircle, GAlert as CircleAlert, GPencil as Pencil, GInfo as Info, GCheckCircle as CheckCircle2, GCheckCircle as CircleCheck, GCheck as Check,
-  GClose as X, GFilter as Filter, GFilter as SlidersHorizontal, GLogout as LogOut, GBell as Bell, GHome as Home, GHome as LayoutGrid,
+  GClose as X, GFilter as Filter, GFilter as SlidersHorizontal, GLogout as LogOut, GBell as Bell, GHome as Home, GGrid as LayoutGrid,
   GReceipt as Receipt, GPurchases as ReceiptText, GSparkle as Sparkles, GSparkle as Bot, GTasks as ClipboardCheck, GTasks as ClipboardList, GContacts as Users,
   GCatalog as Tag, GClock as Clock, GCamera as Camera, GSort as ArrowUpDown,
 } from './Glyph'

@@ -1,6 +1,6 @@
 /** Ported from source/redesign-v2 flutter_app/lib/core/router/app_router.dart (_isStaffAllowedRoute etc.). */
 
-export const PUBLIC_PATHS = ['/splash', '/login', '/forgot-password', '/reset-password']
+export const PUBLIC_PATHS = ['/splash', '/login', '/forgot-password', '/reset-password', '/get-app']
 export function isPublicPath(loc: string): boolean {
   return PUBLIC_PATHS.includes(loc) || loc.startsWith('/scan/') || loc.startsWith('/item/')
 }
@@ -53,7 +53,7 @@ export interface AccessContext {
 export function resolveRedirect(loc: string, ctx: AccessContext): string | null {
   const pub = isPublicPath(loc)
   if (!ctx.signedIn) return pub ? null : '/login'
-  if (loc === '/reset-password' || loc === '/forgot-password') return null
+  if (loc === '/reset-password' || loc === '/forgot-password' || loc === '/get-app') return null
   if (loc.startsWith('/settings/users') && !ctx.canManageUsers) return '/settings'
   if (ctx.isStaff && loc === '/stock/opening-setup') return '/staff/stock'
   // /purchase/edit/:id without purchase_edit -> read-only detail (redesign D5).

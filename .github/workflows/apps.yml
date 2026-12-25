@@ -1,0 +1,100 @@
+# The Android app and the Windows app. Both only open the live app, so they are built again only when apps/ changes.
+# Built, really started in a test, then put on the shop's own server: https://<address>/get-app
+name: Phone and computer apps
+on:
+  push: { branches: [main], paths: ['apps/**', '.github/workflows/apps.yml'] }
+  workflow_dispatch:
+permissions: { contents: read }
+concurrency: apps
+env:
+  APP_BUILD: ${{ github.run_number }}
+  HOST: dc.tailcd67a8.ts.net
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.13' }
+      - name: Build and sign
+        working-directory: apps/android
+        env:
+          KEY: ${{ secrets.ANDROID_KEY_P12 }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_KEY_FILE: ${{ runner.temp }}/key.p12
+        run: |
+          [ -n "$KEY" ] || { echo "::error::The secrets ANDROID_KEY_P12 and ANDROID_KEY_PASSWORD are missing"; exit 1; }
+          echo "$KEY" | base64 -d > "$ANDROID_KEY_FILE"
+          gradle --no-daemon -q assembleRelease
+          rm -f "$ANDROID_KEY_FILE"
+          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/Harisree.apk"
+      - name: Signed with the key the server names
+        run: |
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)
+          got=$("${tools}apksigner" verify --print-certs Harisree.apk | grep -oE 'SHA-256 digest: [0-9a-f]{64}' | head -1 | cut -d' ' -f3)
+          want=$(grep -oE 'ANDROID_KEY = "[0-9A-F:]+"' backend/app/routers/oauth.py | grep -oE '[0-9A-F:]{95}' | tr -d ':' | tr A-F a-f)
+          echo "apk $got"; [ -n "$want" ] && [ "$got" = "$want" ]
+          "${tools}aapt2" dump badging Harisree.apk | grep -E "^package|targetSdk|label:"
+          "${tools}aapt2" dump resources Harisree.apk | grep -A1 -E "string/(shareTarget|assetStatements|launchUrl)"
+      - uses: actions/upload-artifact@v4
+        with: { name: android, path: Harisree.apk, retention-days: 7 }
+      - name: Allow the phone emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Install and open it on a phone
+        uses: reactivecircus/android-emulator-runner@v2
+        with: { api-level: 34, target: google_apis, arch: x86_64, profile: pixel_6, disable-animations: true, script: bash apps/android/test.sh Harisree.apk }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: android-screens, path: screens, retention-days: 7, if-no-files-found: ignore }
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build an older one and this one
+        shell: powershell
+        run: |
+          ./apps/windows/pack.ps1 -Version 0.9.0 -To Releases/old
+          ./apps/windows/pack.ps1 -Version "1.0.$env:APP_BUILD" -To Releases/new
+      - name: Install, open, update itself, remove
+        shell: powershell
+        working-directory: apps/windows
+        run: ./test.ps1 -OldSetup (Resolve-Path Releases/old/HarisreeWarehouse-win-Setup.exe) -New Releases/new -NewVersion "1.0.$env:APP_BUILD"
+      - uses: actions/upload-artifact@v4
+        with: { name: windows, path: apps/windows/Releases/new, retention-days: 7 }
+
+  # On the shop's server. web\public\download is not in git: each later update of the screens copies it along.
+  publish:
+    needs: [android, windows]
+    if: github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, windows, harisree]
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: '${{ runner.temp }}/apps' }
+      - shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $from = Join-Path $env:RUNNER_TEMP 'apps'; $version = "1.0.$env:APP_BUILD"
+          $files = @("$from\android\Harisree.apk") + @(Get-ChildItem "$from\windows" -File | ForEach-Object FullName)
+          foreach ($need in "$from\android\Harisree.apk", "$from\windows\HarisreeWarehouse-win-Setup.exe", "$from\windows\releases.win.json") { if ((Get-Item -LiteralPath $need).Length -lt 100) { throw "Not complete: $need" } }
+          $list = @{ version = $version; android = 'Harisree.apk'; windows = 'HarisreeWarehouse-win-Setup.exe' } | ConvertTo-Json -Compress
+          foreach ($web in 'C:\Warehouse\web\public', 'C:\Warehouse\web\dist') {
+            if (-not (Test-Path -LiteralPath $web)) { continue }
+            $to = Join-Path $web 'download'; New-Item -ItemType Directory -Force $to | Out-Null
+            # The two lists go last: nobody is sent to a file that is not there yet.
+            $files | Where-Object { $_ -notlike '*.json' } | ForEach-Object { Copy-Item -LiteralPath $_ $to -Force }
+            $files | Where-Object { $_ -like '*.json' } | ForEach-Object { Copy-Item -LiteralPath $_ $to -Force }
+            [IO.File]::WriteAllText((Join-Path $to 'apps.json'), $list)
+            Get-ChildItem $to -Filter '*-full.nupkg' | Where-Object Name -ne "HarisreeWarehouse-$version-full.nupkg" | Remove-Item -Force
+          }
+          $seen = Invoke-RestMethod 'http://127.0.0.1:8080/download/apps.json' -TimeoutSec 10
+          if ($seen.version -ne $version) { throw 'The server does not show the new apps' }
+          Write-Host "Apps $version are at https://$env:HOST/get-app"

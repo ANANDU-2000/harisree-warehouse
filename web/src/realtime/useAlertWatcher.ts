@@ -6,6 +6,7 @@ import { useEffect, useRef } from 'react'
 import { useLocation } from 'react-router'
 import { api, bizPath } from '@/api/client'
 import { useBusinessId } from '@/auth/session'
+import { inDesktopApp, tellDesktop } from '@/lib/desktopApp'
 import { feedback } from '@/lib/feedback'
 import { toast } from '@/ui'
 import { speakAlerts, type Say } from './speakAlerts'
@@ -46,7 +47,7 @@ export function useLiveAlerts() {
     queryFn: ({ signal }) => api<LiveAlerts>(bizPath(bid, '/agent/alerts'), { signal }),
     enabled: !!bid,
     refetchInterval: ALERT_POLL_MS,
-    refetchIntervalInBackground: false,
+    refetchIntervalInBackground: inDesktopApp() /* no Web Push there */,
   })
 }
 
@@ -64,7 +65,8 @@ export function useAlertWatcher() {
     if (!lines.length) return
     speakAlerts(says)
     const msg = lines.length > 1 ? `${lines[0]} and ${lines.length - 1} more` : lines[0]
-    if (document.visibilityState === 'hidden' && 'Notification' in window && Notification.permission === 'granted') {
+    if (inDesktopApp() && !document.hasFocus()) tellDesktop('Harisree', msg ?? 'New alert', '/notifications')
+    else if (document.visibilityState === 'hidden' && 'Notification' in window && Notification.permission === 'granted') {
       void navigator.serviceWorker?.ready.then((r) => r.showNotification('Harisree alert', { body: msg, icon: '/logo.webp', tag: 'hx-live-alert', data: { url: '/assistant' } }))
     } else if (here.current !== '/assistant') {
       feedback('alert')
