@@ -757,7 +757,7 @@ class BrokerUpdate(BaseModel):
     notes: str | None = None
     commission_type: str | None = Field(default=None, pattern="^(percent|flat)$")
     commission_value: float | None = Field(default=None, ge=0)
-    default_payment_days: int | None = Field(default=None, ge=0)
+    default_payment_days: int | None = Field(default=None, ge=0, le=3650)
     default_discount: float | None = Field(default=None, ge=0)
     default_delivered_rate: float | None = Field(default=None, ge=0)
     default_billty_rate: float | None = Field(default=None, ge=0)
@@ -840,7 +840,7 @@ class BrokerCreate(BaseModel):
     notes: str | None = None
     commission_type: str = Field(default="percent", pattern="^(percent|flat)$")
     commission_value: float | None = Field(default=None, ge=0)
-    default_payment_days: int | None = Field(default=None, ge=0)
+    default_payment_days: int | None = Field(default=None, ge=0, le=3650)
     default_discount: float | None = Field(default=None, ge=0)
     default_delivered_rate: float | None = Field(default=None, ge=0)
     default_billty_rate: float | None = Field(default=None, ge=0)

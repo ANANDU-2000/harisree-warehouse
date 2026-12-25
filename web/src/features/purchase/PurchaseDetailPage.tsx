@@ -290,7 +290,10 @@ function LoadedPurchase({ p, showRefreshBanner, embedded, hideFinancials, onBack
             <StatStrip data-testid="summary-strip" items={[
               { label: 'Amount', value: inr(p.totalAmount, 0) },
               { label: 'Weight', value: formatSummaryWeight(agg).split(' + ')[0] },
-              { label: 'Profit', value: inr(agg.sumProfit, 0), tone: agg.sumProfit >= 0 ? 'text-success' : 'text-error' },
+              // without a selling price nobody knows the profit: say so, not ₹0
+              p.lines.some((l) => effectiveLineProfit(l) != null && (l.sellingRate ?? l.sellingCost ?? 0) > 0)
+                ? { label: 'Profit', value: inr(agg.sumProfit, 0), tone: agg.sumProfit >= 0 ? 'text-success' : 'text-error' }
+                : { label: 'Profit', value: 'No sell price', tone: 'text-muted' },
             ]} />
           )}
           {!hideFinancials && <ChargesAndBalance p={p} agg={agg} startOpen={twoColumns} />}
@@ -409,7 +412,7 @@ function BillItems({ p, showMoney, received }: { p: TradePurchase; showMoney: bo
           {p.lines.map((l, i) => {
             const profit = showMoney ? effectiveLineProfit(l) : null
             const rates = showMoney ? lineRateLabels(l) : null
-            const extra = [rates && rates.selling !== '—' && !rates.selling.startsWith('₹0.00') && `Sells at ${rates.selling}`, profit != null && `Profit ${inr(profit, 0)}`].filter(Boolean).join(' · ')
+            const extra = [rates && rates.selling !== '—' && !rates.selling.startsWith('₹0.00') && `Sells at ${rates.selling}`, profit != null && (l.sellingRate ?? l.sellingCost ?? 0) > 0 && `Profit ${inr(profit, 0)}`].filter(Boolean).join(' · ')
             const got = l.receivedQty != null && l.receivedQty < l.qty ? l.receivedQty : null
             return (
               <li key={l.id || i} className={clsx('grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-0.5 py-3 @xl:items-baseline', cols)} data-testid="detail-line">

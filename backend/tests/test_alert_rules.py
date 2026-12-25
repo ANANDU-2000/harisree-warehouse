@@ -43,6 +43,11 @@ def rings(monkeypatch):
 
 @pytest.fixture()
 def shop():
+    async def quiet(db):  # what other tests left waiting must not ring in here
+        await db.execute(update(N).values(read_at=datetime.now(timezone.utc)))
+        await db.commit()
+
+    _db(quiet)
     h, bid, uid = _register_and_business()
     return h, bid, uid
 

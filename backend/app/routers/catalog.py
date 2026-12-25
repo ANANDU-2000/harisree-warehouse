@@ -1244,7 +1244,7 @@ async def get_item_category(
 async def category_trade_summary(
     business_id: uuid.UUID,
     category_id: uuid.UUID,
-    _m: Annotated[Membership, Depends(require_membership)],
+    _m: Annotated[Membership, Depends(require_role("owner", "admin", "manager", "super_admin"))],  # prices: never for staff
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Per-item and category totals from trade lines in report statuses (DUP-B-003)."""
@@ -2524,7 +2524,7 @@ async def generate_catalog_item_code(
 async def supplier_purchase_defaults(
     business_id: uuid.UUID,
     item_id: uuid.UUID,
-    _m: Annotated[Membership, Depends(require_membership)],
+    _m: Annotated[Membership, Depends(require_role("owner", "admin", "manager", "super_admin"))],  # prices: never for staff
     db: Annotated[AsyncSession, Depends(get_db)],
     supplier_id: uuid.UUID = Query(...),
 ):
@@ -2573,7 +2573,7 @@ async def supplier_purchase_defaults(
 async def catalog_item_trade_supplier_prices(
     business_id: uuid.UUID,
     item_id: uuid.UUID,
-    _m: Annotated[Membership, Depends(require_membership)],
+    _m: Annotated[Membership, Depends(require_role("owner", "admin", "manager", "super_admin"))],  # prices: never for staff
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Latest landed price per supplier from trade purchases; last five prices; trade-only average."""

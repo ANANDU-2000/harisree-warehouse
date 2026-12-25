@@ -18,6 +18,7 @@ import {
   formatTradeValidateErrors, loadLocalDraft, localWipDraft, parseDec, saveLocalDraft, saveValidation, setBroker, setCommissionMode,
   stepBlockReasons, suggestedBrokerFigureMode, termsStepValidation, tradePurchaseMapLooksValid, CM_PERCENT, type LineDraft, type PurchaseDraft,
 } from './domain/purchaseDraft'
+import { inr } from './domain/detailDisplay'
 import { parseTradePurchase } from './domain/tradePurchase'
 import { invalidatePurchases } from './queries'
 import { planPrefill, prefillIdsFromParams } from './links'
@@ -435,7 +436,7 @@ function Wizard({ purchaseId }: { purchaseId: string | null }) {
       case 'email': {
         const p = parseTradePurchase(s.row)
         const subject = `Purchase ${p.humanId}`
-        const bodyTxt = `Purchase ${p.humanId}\nSupplier: ${p.supplierName ?? '—'}\nDate: ${p.purchaseDate}\nTotal: ₹${p.totalAmount.toFixed(2)}\n`
+        const bodyTxt = `Purchase ${p.humanId}\nSupplier: ${p.supplierName ?? '—'}\nDate: ${p.purchaseDate}\nTotal: ${inr(p.totalAmount)}\n`
         window.location.href = `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(bodyTxt)}`
         break
       }

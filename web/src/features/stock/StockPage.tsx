@@ -50,11 +50,11 @@ export default function StockPage({ staffMode }: { staffMode?: boolean }) {
   const tab = TAB_ONE.has(params.get('tab') ?? '') ? 1 : 0
   const setTab = (t: 0 | 1) => setParams((p) => { const n = new URLSearchParams(p); if (t === 1) n.set('tab', 'changes'); else n.delete('tab'); return n }, { replace: true })
 
-  const [query, setQuery] = useState<StockListQuery>(() => initialStockQuery(useStockPeriod.getState().period, params.get('status')))
+  const [query, setQuery] = useState<StockListQuery>(() => ({ ...initialStockQuery(useStockPeriod.getState().period, params.get('status')), q: params.get('q')?.trim() ?? '' }))
   const [op, setOp] = useState<StockOperationalFilters>(EMPTY_OP)
   const [delivery, setDelivery] = useState<DeliveryFilter>('all')
   const searchOpen = true
-  const [text, setText] = useState('')
+  const [text, setText] = useState(params.get('q') ?? '')
   const [sheet, setSheet] = useState<'period' | 'filters' | 'more' | null>(null)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const openCard = useItemCard((st) => st.open)
@@ -68,6 +68,9 @@ export default function StockPage({ staffMode }: { staffMode?: boolean }) {
   // route ?status= sync (GoRouter re-entry).
   const routeStatus = params.get('status')
   useEffect(() => { if (routeStatus != null) setQuery((q) => ({ ...q, status: initialStockQuery('allTime', routeStatus).status, page: 1 })) }, [routeStatus])
+
+  const routeSearch = params.get('q')
+  useEffect(() => { if (routeSearch != null) setText(routeSearch) }, [routeSearch])
 
   const key = queryKeyOf(query, op)
   const list = useInfiniteQuery({

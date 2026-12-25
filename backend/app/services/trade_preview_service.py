@@ -5,6 +5,9 @@ from __future__ import annotations
 import uuid
 from typing import Any
 
+from fastapi.exceptions import RequestValidationError
+from pydantic import ValidationError
+
 from app.schemas.trade_purchases import (
     TradePurchaseCreateRequest,
     TradePurchasePreviewLineOut,
@@ -32,7 +35,10 @@ def coerce_raw_to_trade_purchase_create(raw: dict[str, Any]) -> TradePurchaseCre
     d = dict(raw)
     if not d.get("supplier_id"):
         d["supplier_id"] = str(_PREVIEW_PLACEHOLDER_SUPPLIER)
-    return TradePurchaseCreateRequest.model_validate(d)
+    try:
+        return TradePurchaseCreateRequest.model_validate(d)
+    except ValidationError as e:  # the wrong field is named, as on every other form
+        raise RequestValidationError(e.errors()) from e
 
 
 def build_trade_purchase_preview(body: TradePurchaseCreateRequest) -> TradePurchasePreviewOut:

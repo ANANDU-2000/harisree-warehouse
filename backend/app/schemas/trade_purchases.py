@@ -468,7 +468,7 @@ class TradePurchaseUpdateRequest(TradePurchaseCreateRequest):
 
 
 class TradePurchasePaymentPatch(DecimalModel):
-    paid_amount: Decimal = Field(..., ge=0)
+    paid_amount: Decimal = Field(..., ge=0, le=MAX_RATE)
     paid_at: datetime | None = None
 
     @model_validator(mode="after")
@@ -480,8 +480,8 @@ class TradePurchasePaymentPatch(DecimalModel):
 class TradePurchasePaymentAdd(DecimalModel):
     """One more payment, added to the earlier ones."""
 
-    amount: Decimal = Field(..., gt=0)
-    paid_before: Decimal | None = Field(None, ge=0)  # what the person saw as already paid
+    amount: Decimal = Field(..., gt=0, le=MAX_RATE)
+    paid_before: Decimal | None = Field(None, ge=0, le=MAX_RATE)  # what the person saw as already paid
     paid_at: datetime | None = None
 
     @model_validator(mode="after")
@@ -493,7 +493,7 @@ class TradePurchasePaymentAdd(DecimalModel):
 class TradeMarkPaidRequest(DecimalModel):
     """Optional partial payment; default pays remaining balance."""
 
-    paid_amount: Decimal | None = Field(None, ge=0)
+    paid_amount: Decimal | None = Field(None, ge=0, le=MAX_RATE)
     paid_at: datetime | None = None
 
     @model_validator(mode="after")
@@ -505,7 +505,7 @@ class TradeMarkPaidRequest(DecimalModel):
 class TradeDuplicateCheckRequest(DecimalModel):
     supplier_id: uuid.UUID | None = None
     purchase_date: date
-    total_amount: Decimal = Field(..., ge=0)
+    total_amount: Decimal = Field(..., ge=0, le=MAX_RATE)
     lines: list[TradePurchaseLineIn] = Field(default_factory=list)
 
     @model_validator(mode="after")

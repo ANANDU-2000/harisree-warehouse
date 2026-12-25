@@ -6,6 +6,7 @@ import asyncio
 import logging
 import uuid
 from datetime import date
+from decimal import Decimal
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Body, Depends, Header, HTTPException, Query, Request, Response, status
@@ -593,8 +594,10 @@ async def get_trade_purchase_delivery_pipeline(
     db: Annotated[AsyncSession, Depends(get_db)],
     _m: Annotated[Membership, Depends(require_membership)],
 ):
-    del _m
-    return await tps.get_trade_purchase_delivery_pipeline(db, business_id)
+    out = await tps.get_trade_purchase_delivery_pipeline(db, business_id)
+    if should_redact_financials(_m.role):  # staff see how many are coming, not what they cost
+        out.total_pending_amount = out.total_stale_amount = Decimal("0")
+    return out
 
 
 @router.patch("/{purchase_id}/delivery", response_model=TradePurchaseOut)

@@ -29,7 +29,7 @@ export const PURCHASE_STATUS_COLOR: Record<PurchaseStatus, string> = {
 }
 export const DELIVERY_STATUS_LABEL: Record<DeliveryStatus, string> = {
   pending: 'Pending delivery', dispatched: 'Dispatched', in_transit: 'In transit', arrived: 'Arrived — verify',
-  staff_verifying: 'Being verified', staff_verified: 'Verified — commit', stock_committed: 'Stock added',
+  staff_verifying: 'Being verified', staff_verified: 'Checked, add to stock', stock_committed: 'Stock added',
   partial: 'Partial delivery', cancelled: 'Cancelled',
 }
 export const DELIVERY_STATUS_COLOR: Record<DeliveryStatus, string> = {
