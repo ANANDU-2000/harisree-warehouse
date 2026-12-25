@@ -21,15 +21,13 @@ Vite, React 19, TypeScript strict, React Router 7 (paths = old Flutter paths), T
 - Test quirks: refresh token is single use (one `page.goto`, then pushState); one Playwright run at a time; never edit `web/src` during a run; no `python -`/`node -e` heredocs (hang); multi-line patches via a temp `.mjs`.
 
 ## DESIGN SYSTEM (authoritative; supersedes every earlier visual spec)
-Source: Refero reference screens (Shopify-style mobile inventory: white list rows, thin borders, one green accent, inline quantity fields, filter/sort icons beside search, 4–6 tab bottom bar). Refero filter `app_id=41` did not narrow results, so the reference is the verified inventory screens, not a confirmed app 41.
+Reference: Instagram (owner confirmed). Real values are the tokens in `web/src/styles.css` (`@theme`).
 - Surfaces: page `#fafafa`, cards white, 1px border `#e1e3e5`, no gradients, no heavy shadows (`0 1px 0 rgba(0,0,0,.05)`). Radius: cards 12, inputs/buttons 10, chips full.
-- Colour: primary `#008060` (pressed `#006e52`, soft `#f1f8f5`), text `#1a1a1a`, body `#4a4a4a`, muted `#6d7175`, error `#b42318`, warning `#8f5f08`, info `#245f94`. Colour carries meaning only (status), never decoration.
+- Colour: primary blue `#0077c8` (pressed `#005fa3`, soft `#eaf4fc`), text `#262626`, muted `#737373`, border `#dbdbdb`. Colour carries meaning only (status), never decoration.
 - Type: Inter, tabular numbers. Page title 18/20px bold, section 15px semibold, body 14–16px, label 12px. Money and quantities bold.
 - Layout: phone header 52px + bottom nav 64px; tablet/desktop sidebar 68/224px (collapsible) + 56px top bar. Content padding 16/24px, card padding 14/16px, max width 1440 (forms 760). Inputs 52px phone / 44–48px desktop, touch targets ≥44px.
-- Icons: Lucide only, stroke 1.75, sizes 18/20/24. SVG empty-state art lives in `web/src/ui/` and is reused.
+- Icons: `@/ui/icons` only, one outline set, sizes 18/20/24; filled when active. SVG empty-state art lives in `web/src/ui/` and is reused.
 - Motion: ≤200ms, ease-out, tied to meaning (sheet, toast, row feedback); honour `prefers-reduced-motion`. Sound optional, off until the user enables it, only for save/scan/error.
-- Reference palette (read from Refero Shopify screens): page #F9F9F9/#FAFAFA, green #008060 for primary actions and the active tab, link blue #3874CA for secondary text links ("Select products", "Add customer" style), grey text #5E6060, placeholder #A4AAB1, danger rose #CD5B77 (ours #B42318 for contrast). Token `--color-link`.
-- Reference icons: thin outline set (Lucide, one weight via `svg.lucide`): back arrow, filter, sort, search, cart, pencil, bell, home, orders, products, store; badges are small red dots/numbers.
 - Reference flows to mirror: (1) Inventory list = search bar flanked by sort + filter icons, rows with thumbnail, name, variant line, trailing editable quantity box. (2) Create order = one scrolling sheet of titled sections (Items, Customer, Market, Tags, Note) with Cancel left, Save right (disabled until valid), blue text links to add things. (3) History = grouped by day, row with thumbnail, name, price, outlined re-order button. (4) Out-of-stock = centred modal with one action.
 - Premium layer (Instagram-feel): story-ring avatars (gradient ring is the only allowed gradient) for quick tools at the top of Home, soft layered card shadow (`card-soft`), press-scale feedback on buttons, filled active nav icon, 16px card radius.
 - Flow rule (reference): phone top bar and tab bar appear only on root screens (tab roots and More destinations). Pushed screens (details, forms, wizards) get the full viewport and their own back header. Pinned bars use `bottom-[var(--nav-h,0px)]`.
@@ -387,6 +385,14 @@ The assistant is a push-to-talk voice chat. The screen must always show which of
 - **Server:** `Caddyfile` passes `/mcp`, `/oauth/*`, `/.well-known/oauth-*`; `watchdog.ps1` restarts the web service within 2 minutes of a changed `Caddyfile`. A new server path must also go in the `sw.ts` denylist and `vite.config.ts`.
 - **History of assistant saves** uses the code `VERIFICATION`: the live database refuses unknown codes, SQLite does not. Test on Postgres too: `TEST_DATABASE_URL` with an empty migrated database.
 - ChatGPT needs a Business plan and the website; the Gemini app does not offer this in India yet.
+
+### How far AI may go, WhatsApp, alerts, App health (2026-12-25)
+- **One table** (`services/ai_risk.py`): free, low, middle (spoken yes), high (one tap: delete, cancel, edit or pay a bill, System stock), never. Voice, chat, save routes and `/mcp` read it. A new action without a level is refused and a test fails. What must be asked is only in `services/must_have.py`.
+- **Bills from any AI**: the tool `prepare_bill`, Share to Harisree (Android) or pasted text open as a filled form (`ScanDraftPage`, `BillSteps`). ChatGPT uses Harisree only when `@Harisree` is chosen in that message.
+- **WhatsApp**: one tap shares the PDF without any key. With the owner's Meta keys (`/settings/credentials`, stored encrypted, last 4 shown) new orders go to the chosen staff 1 minute after saving (`whatsapp_po_delivery.py`). The staff PDF never has a price. Meta's reports come to a public address that checks Meta's signature. "Accepted" is not "delivered".
+- **Alerts** (`alert_rules.py`, `speakAlerts.ts`): each kind has a switch; quiet 21:00 to 07:00; many become one; money only to the owner; sentences come from the database, not from AI.
+- **App health** (`/settings/app-health`, owner): faults are stored without names, amounts, phone numbers or typed text (`app_errors`, 30 days). `update.ps1` builds aside, checks, then switches; a bad build or server keeps the old version.
+- **Scanner**: a text with letters or 8 or more digits typed in the count field is a scanned code at any speed, never a count.
 
 ### Learning, search and guide (2026-12-24)
 - **Learning** (`services/buying_memory.py`, no AI, no cost): simple rules replay each item's bills in order, each bill guessed only from earlier ones; the rule that was right most often leads. Below 5 bills only facts. Left out: drafts, cancelled, deleted, prices over 5x or under 1/5 of usual. Prices compared per kg. It suggests, a person decides.

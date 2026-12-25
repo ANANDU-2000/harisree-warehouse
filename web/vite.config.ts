@@ -29,7 +29,7 @@ export default defineConfig({
         name: 'Harisree Warehouse',
         short_name: 'Harisree',
         description: 'Stock, purchase and delivery management',
-        theme_color: '#0E4F46',
+        theme_color: '#0077c8',
         background_color: '#F7F9F6',
         display: 'standalone',
         start_url: '/',
