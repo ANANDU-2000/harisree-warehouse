@@ -14,7 +14,7 @@ test.beforeAll(async () => {
   supplier = `ADVICE TRADERS ${tag}`
   ref = await createSupplierAndItem(s, supplier, `ADVICE RICE ${tag} 50KG`)
   item = ref.itemName
-  for (const [i, qty] of [19, 20, 21, 20].entries()) await createPurchase(s, ref, { qty, ageDays: 48 - i * 9 })
+  for (const [i, qty] of [18, 19, 21, 22].entries()) await createPurchase(s, ref, { qty, ageDays: 48 - i * 9 })
   late = await createPurchase(s, ref, { qty: 20, ageDays: 9, paymentDays: 3 })
   await call(`/v1/businesses/${s.businessId}/stock/${ref.itemId}/physical-count`, { method: 'POST', token: s.owner.access, body: JSON.stringify({ counted_qty: 40 }) })
 })

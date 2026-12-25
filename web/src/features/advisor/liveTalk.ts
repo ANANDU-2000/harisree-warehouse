@@ -360,6 +360,10 @@ function stopLie(s: Session) {
 /** The answer cannot be spoken: the report on the screen says it. */
 function lost(s: Session) {
   set((x) => ({ note: 'Please see the screen.', reply: '', report: x.report }))
+  unanswered(s)
+}
+/** For the owner's list in Settings, Learning. The person's name is never kept. */
+function unanswered(s: Session) {
   if (s.turn.trim()) void api(bizPath(s.bid, '/learning/unanswered'), { method: 'POST', body: { q: s.turn.trim().slice(-400) } }).catch(() => undefined)
 }
 
@@ -561,6 +565,7 @@ async function runTool(s: Session, name: string, args: Record<string, unknown>):
       const { result } = await post<{ result: Report }>(s.bid, 'tools/report/call', { args })
       s.facts.add(result)
       s.say = result.say
+      if (result.missing) unanswered(s)
       set({ report: result, open: true })
       addLogReport(s, result)
       return { say: result.say, metrics: result.metrics, rows: (result.rows ?? []).slice(0, 5).map((r) => ({ name: r.title, value: r.text ?? r.value, unit: r.unit, note: r.sub })), bills: (result.bills ?? []).slice(0, 4).map((r) => ({ supplier: r.title, total: r.value, note: r.sub })) }

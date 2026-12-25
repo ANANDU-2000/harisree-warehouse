@@ -98,6 +98,9 @@ function Wizard({ purchaseId }: { purchaseId: string | null }) {
   const [inlineError, setInlineError] = useState<string | null>(null)
   const [supplierError, setSupplierError] = useState<string | null>(null)
   const [brokerError, setBrokerError] = useState<string | null>(null)
+  // "Item 2: ..." names the line: one tap opens it.
+  const said = Number(/^Item (\d+)\b/.exec(inlineError ?? '')?.[1] ?? 0) - 1
+  const wrongLine = said < draft.lines.length ? said : -1
   const refused = inlineError ?? supplierError ?? brokerError
   useEffect(() => { if (refused) note(`Not saved. The page said: ${refused}`) }, [refused])
   const [sheet, setSheet] = useState<{ open: boolean; index: number | null }>({ open: false, index: null })
@@ -550,7 +553,12 @@ function Wizard({ purchaseId }: { purchaseId: string | null }) {
       )}
 
       {!isEdit && !inlineError && <PurchaseAdvice bid={bid} off={talking || sheet.open || saving} />}
-      {inlineError && <p role="alert" className="rounded-md bg-error-bg px-3 py-2 font-semibold text-error" data-testid="wizard-error">{inlineError}</p>}
+      {inlineError && (
+        <div className="flex items-center gap-2 rounded-md bg-error-bg px-3 py-2">
+          <p role="alert" className="min-w-0 flex-1 font-semibold text-error" data-testid="wizard-error">{inlineError}</p>
+          {wrongLine >= 0 && !talking && <button type="button" className="min-h-11 shrink-0 px-2 font-semibold text-primary" onClick={() => setSheet({ open: true, index: wrongLine })}>{`Open item ${wrongLine + 1}`}</button>}
+        </div>
+      )}
 
       <footer className={'fixed inset-x-0 bottom-[var(--talk-dock,0px)] z-20 border-t border-white/60 bg-card p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-xl ' + (talking && !isEdit ? 'md:sticky md:inset-x-auto md:rounded-2xl md:border md:border-border' : 'md:static md:border-0 md:bg-transparent md:p-0')}>
         <div className={'mx-auto flex max-w-5xl gap-3 ' + (talking && !isEdit && !phone ? 'flex-row-reverse items-center' : 'flex-col')}>
