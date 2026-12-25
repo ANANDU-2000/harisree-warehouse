@@ -221,7 +221,8 @@ def test_the_morning_message_has_late_goods_and_money_for_the_owner_only(shop, r
         return await run_daily_summary(db, today=date.today())
 
     _db(go)
-    bodies = {b for _u, t, b, _r in rings if t.startswith("Good morning")}
+    here = {u["id"] for u in client.get(f"/v1/businesses/{bid}/users", headers=h).json()}  # other tests leave their own shops in the database
+    bodies = {b for u, t, b, _r in rings if t.startswith("Good morning") and str(u) in here}
     assert len(bodies) == 2
     owner = next(b for b in bodies if "₹" in b)
     other = next(b for b in bodies if "₹" not in b)

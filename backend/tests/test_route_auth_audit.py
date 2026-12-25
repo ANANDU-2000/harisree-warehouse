@@ -18,6 +18,7 @@ PUBLIC_ALLOWED_PREFIXES = (
     "/public/items/",  # QR label pages: stock/location only, no money, rate-limited 60/min/IP
 )
 PUBLIC_ALLOWED_EXACT = {
+    "/v1/whatsapp/webhook/{business_id}",  # called by Meta: refused without its signature (test_whatsapp_orders.py)
     "/",  # root banner
     # Outside AI: /mcp checks its own key (test_connected_ai.py); the rest is the sign-in itself and gives out no shop data
     "/mcp", "/oauth/register", "/oauth/token",
@@ -44,7 +45,7 @@ def test_every_business_scoped_operation_requires_a_bearer_token():
     open_ops = [
         f"{m} {p}"
         for p, m, op in _operations()
-        if "{business_id}" in p and not op.get("security")
+        if "{business_id}" in p and not op.get("security") and p not in PUBLIC_ALLOWED_EXACT
     ]
     assert not open_ops, "business routes without auth:\n" + "\n".join(open_ops)
 
