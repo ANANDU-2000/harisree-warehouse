@@ -59,6 +59,8 @@ async function prepare(page: Page, token = s.owner.refresh, left = 1800) {
   return v
 }
 const panel = (page: Page) => page.getByTestId('live-panel')
+/** The 0.4 s of speech has been played to its end, also on a busy computer. */
+const readOut = (page: Page) => page.waitForTimeout(2000)
 const micOn = (page: Page) => page.evaluate(() => (window as unknown as { micOn: number }).micOn)
 async function talk(page: Page) {
   await page.getByTestId('advisor-circle').click()
@@ -157,7 +159,7 @@ test('the form fills while I talk; only a yes after the read-back saves, once, a
   expect(await v.tool('save_now')).toMatchObject({ saved: false })
   expect(await bills()).toBe(before)
   v.say('Twenty thousand in total. Shall I save it?')
-  await page.waitForTimeout(700)
+  await readOut(page)
   v.hear('make it twelve bags')
   await v.tool('purchase_form', { lines: [{ line: 1, qty: 12 }] })
   await expect(page.getByTestId('card-total')).toContainText('₹24,000')
@@ -165,7 +167,7 @@ test('the form fills while I talk; only a yes after the read-back saves, once, a
   expect(await v.tool('save_now')).toMatchObject({ saved: false })
   expect(await bills()).toBe(before)
   v.say('Twenty four thousand in total. Shall I save it?')
-  await page.waitForTimeout(700)
+  await readOut(page)
   v.hear('yes, save it')
   const done = await v.tool('save_now')
   expect(done, JSON.stringify(done)).toMatchObject({ saved: true })
@@ -229,7 +231,7 @@ test('counting by voice changes Physical only, after a yes', async ({ page }) =>
   expect(String(r.read_back)).toContain('9 bags')
   await expect(page.getByTestId('live-count')).toContainText('9 bags')
   v.say('Nine bags. Shall I save it?')
-  await page.waitForTimeout(700)
+  await readOut(page)
   v.hear('yes')
   const done = await v.tool('save_now')
   if (r.needs_tap) await page.getByTestId('live-count-save').click()
@@ -271,7 +273,7 @@ test('a broken line is opened again by itself: the form stays, the old yes does 
   const full = await v.tool('purchase_form', { supplier, lines: [{ item, qty: 6, unit: 'bag', rate: 2000, rate_basis: 'per_bag', no_selling_rate: true }], no_extras: true })
   expect(full.read_back).toBeTruthy()
   v.say('Twelve thousand. Shall I save it?')
-  await page.waitForTimeout(700)
+  await readOut(page)
   v.resume('talk-1')
   const asked = page.waitForRequest('**/agent/live-token')
   await v.ws!.close()
@@ -592,7 +594,7 @@ test('on New purchase the voice fills the page itself: an unfinished item is mar
   await expect(wizard).toContainText(item)
   await expect(page.getByText('18,450').first()).toBeVisible()
   v.say(String(full.read_back))
-  await page.waitForTimeout(700)
+  await readOut(page)
   await page.screenshot({ path: `test-results/page-full-${size}.png` })
   const strip = (await panel(page).boundingBox())!, button = (await wizard.getByRole('button', { name: /^Save$/ }).boundingBox())!
   expect(button.y + button.height <= strip.y + 1 || button.x + button.width <= strip.x + 1, 'Save is not under the talk').toBe(true)
