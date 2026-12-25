@@ -45,6 +45,7 @@ from app.routers import (
     sales,
     auth,
     catalog,
+    app_health,
     client_errors,
     contacts,
     exports,
@@ -184,6 +185,11 @@ async def lifespan(app: FastAPI):
             except Exception as e:  # noqa: BLE001
                 logger.warning("Stock backfill skipped/failed: %s", e, exc_info=True)
 
+    from app.services.app_health import catcher
+
+    if catcher not in logging.getLogger().handlers:
+        logging.getLogger().addHandler(catcher)
+
     low_stock_task: asyncio.Task | None = None
     idle_delivery_task: asyncio.Task | None = None
 
@@ -306,6 +312,16 @@ async def lifespan(app: FastAPI):
             except Exception as e:  # noqa: BLE001
                 logger.warning("db_keepalive failed: %s", e, exc_info=True)
 
+        async def _minute_tick() -> None:
+            """Every minute: keep the faults of this process and tell the owner about new ones or a failed update."""
+            from app.services import app_health
+
+            try:
+                async with async_session_factory() as sess:
+                    await app_health.warn_owner(sess, await app_health.keep_faults(sess))
+            except Exception as e:  # noqa: BLE001
+                logger.warning("minute_tick failed: %s", type(e).__name__)
+
         async def _nightly_backup_tick() -> None:
             """02:00 IST — JSON backup per business (staggered vs due_soon / evening)."""
             from app.models import Business
@@ -320,6 +336,9 @@ async def lifespan(app: FastAPI):
                     for bid in ids:
                         await write_scheduled_backup(sess, bid, run_type="scheduled")
                         await apply_retention(sess, bid)
+                    from app.services.app_health import tidy
+
+                    await tidy(sess)
                     logger.info("nightly_backup: processed %s businesses", len(ids))
             except Exception as e:  # noqa: BLE001
                 logger.warning("nightly_backup failed: %s", e, exc_info=True)
@@ -383,6 +402,7 @@ async def lifespan(app: FastAPI):
             id="monthly_ai_report",
             replace_existing=True,
         )
+        scheduler.add_job(_minute_tick, "interval", minutes=1, id="minute_tick", replace_existing=True, max_instances=1, coalesce=True)
         scheduler.start()
         logger.info("APScheduler: due_soon, evening, keepalive, nightly_backup registered")
     except Exception as e:  # noqa: BLE001
@@ -879,6 +899,7 @@ app.add_middleware(
 
 app.include_router(health.router)
 app.include_router(client_errors.router)
+app.include_router(app_health.router)
 app.include_router(auth.router)
 app.include_router(me.router)
 app.include_router(exports.router)

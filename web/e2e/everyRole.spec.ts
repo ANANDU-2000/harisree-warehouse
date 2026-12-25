@@ -1,13 +1,13 @@
 /** Owner, admin, manager and staff in the same shop at the same time: every main page opens for each of them, the Assistant answers in Malayalam and in English, and the one guide is there. */
 import type { Browser, Page } from '@playwright/test'
 import { expect, test } from './fixtures'
-import { call, createPurchase, createSupplierAndItem, seed, type Seeded } from './seed'
+import { call, createLead, createPurchase, createSupplierAndItem, seed, type Seeded } from './seed'
 
 type Role = 'owner' | 'admin' | 'manager' | 'staff'
 const ROLES: Role[] = ['owner', 'admin', 'manager', 'staff']
 const OFFICE = ['/home', '/stock', '/purchase', '/purchase/new', '/contacts', '/catalog', '/search', '/notifications', '/barcode/scan', '/settings', '/settings/ai-usage', '/settings/learning', '/settings/help']
 const PAGES: Record<Role, string[]> = {
-  owner: [...OFFICE, '/reports', '/reports/ai', '/settings/users', '/settings/business', '/settings/connected-ai', '/settings/backup', '/waiting'],
+  owner: [...OFFICE, '/reports', '/reports/ai', '/settings/users', '/settings/business', '/settings/connected-ai', '/settings/backup', '/settings/app-health', '/waiting'],
   admin: [...OFFICE, '/reports', '/settings/users'], manager: OFFICE,
   staff: ['/assistant', '/staff/home', '/staff/stock', '/staff/deliveries', '/staff/tasks', '/staff/search', '/staff/scan', '/staff/settings', '/notifications', '/settings/learning', '/settings/ai-usage', '/settings/help'],
 }
@@ -16,12 +16,7 @@ let refresh: Record<Role, string>
 
 test.beforeAll(async () => {
   s = await seed()
-  const add = async (role: 'admin' | 'manager') => {
-    const tag = `${Date.now()}${Math.floor(Math.random() * 1e6)}`, password = `Qa-${tag}-Pass1`, email = `qa${role}${tag}@example.com`
-    const u = await call<{ generated_password?: string | null; login_email?: string | null }>(`/v1/businesses/${s.businessId}/users`, { method: 'POST', token: s.owner.access, body: JSON.stringify({ full_name: `QA ${role}`, email, phone: `9${Math.floor(100000000 + Math.random() * 899999999)}`, role, password }) })
-    return (await call<{ refresh_token: string }>('/v1/auth/login', { method: 'POST', body: JSON.stringify({ email: u.login_email ?? email, password: u.generated_password ?? password }) })).refresh_token
-  }
-  refresh = { owner: s.owner.refresh, staff: s.staff.refresh, admin: await add('admin'), manager: await add('manager') }
+  refresh = { owner: s.owner.refresh, staff: s.staff.refresh, admin: (await createLead(s, 'admin')).refresh, manager: (await createLead(s, 'manager')).refresh }
   const ref = await createSupplierAndItem(s, 'SURAJ TRADERS', 'KOLAM RICE 25KG')
   await createPurchase(s, ref, { qty: 5 })
   await call(`/v1/businesses/${s.businessId}/catalog-items/${ref.itemId}`, { method: 'PATCH', token: s.owner.access, body: JSON.stringify({ reorder_level: 30 }) })

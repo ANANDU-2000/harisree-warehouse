@@ -7,12 +7,14 @@ import { router } from '@/app/router'
 import { useSession } from '@/auth/session'
 import { flushCounts, readQueue } from '@/features/stock/offlineCounts'
 import { keepUpToDate } from '@/lib/appUpdate'
+import { watchFaults } from '@/lib/faults'
 import { ConfirmHost, ToastHost } from '@/ui'
 import './styles.css'
 
 const StockCommitHost = lazy(() => import('@/features/purchase/stockCommit').then((m) => ({ default: m.StockCommitHost })))
 
 keepUpToDate()
+watchFaults(() => useSession.getState().business?.id)
 void useSession.getState().restore()
 
 // Counts saved while offline replay on start-up, when the network returns, and every 15 s until they are through (weak Wi-Fi can fail the first try).

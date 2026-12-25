@@ -74,6 +74,14 @@ export async function createStaff(s: Seeded, opts: { blocked?: boolean } = {}) {
   return { id: created.user.id, email: created.login_email ?? `qastaff${tag}@example.com`, password: created.generated_password ?? password }
 }
 
+/** An admin or a manager of the same shop, signed in. */
+export async function createLead(s: Seeded, role: 'admin' | 'manager') {
+  const tag = `${Date.now()}${Math.floor(Math.random() * 1e6)}`, password = `Qa-${tag}-Pass1`, email = `qa${role}${tag}@example.com`
+  const u = await call<{ generated_password?: string | null; login_email?: string | null }>(`/v1/businesses/${s.businessId}/users`, { method: 'POST', token: s.owner.access, body: JSON.stringify({ full_name: `QA ${role}`, email, phone: `9${Math.floor(100000000 + Math.random() * 899999999)}`, role, password }) })
+  const r = await call<{ access_token: string; refresh_token: string }>('/v1/auth/login', { method: 'POST', body: JSON.stringify({ email: u.login_email ?? email, password: u.generated_password ?? password }) })
+  return { access: r.access_token, refresh: r.refresh_token }
+}
+
 const today = () => {
   const d = new Date()
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`

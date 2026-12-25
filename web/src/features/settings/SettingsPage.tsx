@@ -125,6 +125,7 @@ export default function SettingsPage() {
         <Group title="Troubleshooting">
           <button type="button" className="flex min-h-16 w-full items-center px-4 py-3 text-left active:bg-surface2" onClick={() => { void qc.invalidateQueries(); toast.info('Refreshing numbers...') }}><Words title="Refresh all stats" sub="Loads every number again from the server" /></button>
           <Nav to="/settings/help#fix" title="Something not working?" sub="Short answers in the user guide" />
+          {isOwner && <Nav to="/settings/app-health" title="App health" sub="Problems, last backup and last update" />}
         </Group>)
   }
   const META: Record<Cat, [typeof Users, string]> = {

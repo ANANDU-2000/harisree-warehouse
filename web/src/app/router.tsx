@@ -70,6 +70,7 @@ const PORTED: Record<string, ReactNode> = {
   '/settings/connected-ai': page(lazy(() => import('@/features/connect/ConnectedPage'))),
   '/waiting': page(lazy(() => import('@/features/connect/WaitingPage'))),
   '/settings/ai-usage': page(lazy(() => import('@/features/settings/AiUsagePage'))),
+  '/settings/app-health': page(lazy(() => import('@/features/settings/AppHealthPage'))),
   '/settings/learning': page(lazy(() => import('@/features/settings/LearningPage'))),
   '/settings/about': <Navigate to="/settings/help#about" replace />,
   '/settings/business': page(lazy(() => import('@/features/settings/BusinessProfilePage'))),

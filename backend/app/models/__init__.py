@@ -45,6 +45,7 @@ from app.models.operations import (
     StaffChecklistCompletion,
     StaffChecklistTemplate,
 )
+from app.models.app_error import AppError
 from app.models.owner_ops import (
     AiUsageLog,
     BackupLog,
@@ -54,6 +55,7 @@ from app.models.owner_ops import (
 )
 
 __all__ = [
+    "AppError",
     "ReportSavedView",
     "Base",
     "User",

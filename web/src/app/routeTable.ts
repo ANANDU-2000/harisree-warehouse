@@ -112,6 +112,7 @@ export const ROUTES: RouteSpec[] = [
   { path: '/settings/business', source: F + 'settings/presentation/business_profile_page.dart', phase: 1, shell: 'owner' },
   { path: '/settings/help', source: F + 'settings/presentation/help_guide_page.dart', phase: 1, shell: 'owner' },
   { path: '/settings/ai-usage', source: 'new', phase: 4, shell: 'owner' },
+  { path: '/settings/app-health', source: 'new', phase: 4, shell: 'owner' },
   { path: '/settings/learning', source: 'new', phase: 4, shell: 'owner' },
   { path: '/settings/about', source: 'new', phase: 4, shell: 'owner' },
   { path: '/settings/owner-dashboard', source: F + 'settings/presentation/owner_command_center_page.dart', phase: 3, shell: 'owner' },

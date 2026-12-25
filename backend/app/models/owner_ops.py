@@ -147,6 +147,8 @@ class WhatsAppDeliveryLog(Base):
         DateTime(timezone=True), nullable=True
     )
     error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    message_id: Mapped[str | None] = mapped_column(String(128), nullable=True, index=True)  # Meta's own id, for its delivery reports
+    send_after: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)  # waits, so an undone bill is never sent
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow, index=True
     )
