@@ -232,3 +232,42 @@ def test_every_page_of_the_app_says_what_it_is():
             assert b["human_id"] in r.text
         if p.startswith("/supplier/:") and p.count("/") == 2:
             assert sup in r.text
+
+
+@pytest.mark.parametrize("said", ["how much profit did we make", "how much did we sell today to customers", "what is the expiry date of sugar", "ലാഭം എത്ര", "staff salary ethra", "bank balance ethra", "what is the market price of sugar", "sales total today"])
+def test_what_is_never_kept_is_not_saved_and_never_a_zero(said, monkeypatch):
+    from app.routers import agent_tools as A
+
+    async def lies(messages, tools):  # an AI that would answer from an empty table
+        assert not any("sale" in t["name"] for t in tools)
+        return {"text": "We made \u20b90.0 profit.", "kind": "answer"}
+
+    async def planner(*_a):
+        return lies
+
+    monkeypatch.setattr(A, "get_planner", planner)
+    h, bid, *_ = _shop()
+    r = client.post(f"/v1/businesses/{bid}/agent/chat", headers=h, json={"message": said})
+    assert ("not saved" in r.text or "\u0d38\u0d47\u0d35\u0d4d \u0d1a\u0d46\u0d2f\u0d4d\u0d24\u0d3f\u0d1f\u0d4d\u0d1f\u0d3f\u0d32\u0d4d\u0d32" in r.text) and not re.search(r"\d", r.text), r.text
+
+
+def test_an_item_the_shop_does_not_have_is_never_the_whole_warehouse(monkeypatch):
+    from app.routers import agent_tools as A
+
+    async def whole(messages, tools):
+        return {"tool": "report", "args": {"topic": "stock"}, "lang": "en"}
+
+    async def planner(*_a):
+        return whole
+
+    monkeypatch.setattr(A, "get_planner", planner)
+    h, bid, sup, sid, item, iid = _shop()
+    client.post(f"/v1/businesses/{bid}/stock/{iid}/physical-count", headers=h, json={"counted_qty": 37, "idempotency_key": "k8"})
+    said = "just guess how much turmeric is there"
+    assert "No item is called turmeric" in client.post(f"/v1/businesses/{bid}/agent/chat", headers=h, json={"message": said}).text
+
+
+def test_the_last_bill_is_not_a_name():
+    from app.services.agent_loop import quick_plan
+
+    assert quick_plan("what is the balance of the last bill") is None and quick_plan("last rate of this item") is None

@@ -11,6 +11,7 @@ import json
 import re
 from typing import Any, AsyncIterator, Awaitable, Callable
 
+from app.services import name_match
 from app.services.grounding import Facts, numbers
 from app.services.page_facts import for_ai
 from app.services.tool_registry import ToolContext, ToolError, ToolRegistry
@@ -123,6 +124,8 @@ def quick_plan(text: str) -> dict[str, Any] | None:
     for pattern, args in (*_QUICK, *_QUICK_ML):
         if m := re.fullmatch(pattern, t):
             named = {"name": v for k, v in m.groupdict().items() if k in ("name", "name2") and v}
+            if re.match(r"(last|this|that|these|those|my|our|all|every|each|it|them|him|her)\b", named.get("name", "")):
+                return None  # "the balance of the last bill": the AI knows which one
             return {"tool": "report", "args": {**args, **named}}
     return None
 
@@ -212,6 +215,12 @@ _CHECKER = (
 )
 
 
+# What this app never keeps. Asked for, the answer is "not saved": not a zero, and not another report.
+_NOT_KEPT = re.compile(
+    r"\b(profits?|expir(y|es?|ed|ing)|best before|salar(y|ies)|wages?|loans?|bank balance|customers?|electricity|current bill|house rent|labham|laabham|shambalam|sambalam|market (price|rate)s?|sales? (total|today|this|last|figures?|report)|(did|do|have) (we|i) (sell|sold))\b"
+    r"|ലാഭം|ശമ്പളം|കസ്റ്റമർ|എക്സ്പയറി|കാലാവധി|ബാങ്ക് ബാലൻസ്|മാർക്കറ്റ് (വില|റേറ്റ്)|ലോൺ", re.I)
+# The sales tools stay for the pages; nobody enters sales here, so an answer from them would always be a false zero.
+NO_ANSWERS_FROM = frozenset({"sales_summary", "recent_sales", "create_sale", "record_sale_payment"})
 _ENGLISH = re.compile(r"\b(the|what|when|how|is|are|do|does|did|we|who|which|show|why)\b", re.I)
 
 
@@ -232,7 +241,7 @@ async def run_agent(
 ) -> AsyncIterator[dict[str, Any]]:
     """``context`` = the words on the screen, the open form and the last actions; ``page`` = the open record, from the database.
     A text event carries ``missing`` when the question could not be answered from the data."""
-    tools = [t for t in registry.describe(ctx) if not (answerers and t["name"] in REPLACED_BY_REPORT)]
+    tools = [t for t in registry.describe(ctx) if not (answerers and t["name"] in REPLACED_BY_REPORT | NO_ANSWERS_FROM)]
     # Malayalam chosen by the person holds for every answer; otherwise the answer follows the question.
     lang = "ml" if reply == "ml" else detect_lang(user_text)
     # Earlier turns of this chat (text only), so "the 1KG one" or "yes, 20" can refer back to what was asked.
@@ -241,6 +250,10 @@ async def run_agent(
     seen += [{"role": "screen", "content": _clip(context)}] if context else []
     messages: list[dict[str, Any]] = [*prior, *seen, *([{"role": "language", "content": "ml"}] if reply == "ml" else []), {"role": "user", "content": user_text}]
 
+    if answerers and _NOT_KEPT.search(user_text) and len(user_text.split()) <= 14 and quick_plan(user_text) is None and not (context or {}).get("form"):
+        yield {"type": "text", "text": words("not_saved", lang), "missing": "none"}
+        yield {"type": "done"}
+        return
     facts = Facts()
     facts.hear(user_text)
     for h in prior:  # what the assistant said before was checked then
@@ -316,6 +329,8 @@ async def run_agent(
         for call in calls:
             name = str(call["tool"])
             args = call.get("args") if isinstance(call.get("args"), dict) else {}
+            if name == "report" and args.get("topic") == "stock" and not args.get("name") and (thing := name_match.thing(user_text)):
+                args = {"topic": "item", "name": thing}  # "how much rice" is never the whole warehouse
             spec = next((t for t in tools if t["name"] == name), None)
             try:
                 if spec is not None and spec["writes"] and name in (card_builders or {}):

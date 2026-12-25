@@ -372,6 +372,10 @@
     "ml": "പർച്ചേസ് ആദ്യം വായിച്ചു കേൾപ്പിക്കും. നിങ്ങൾ യെസ് പറഞ്ഞാൽ മാത്രമേ സേവ് ആകൂ. പത്ത് സെക്കൻഡിനുള്ളിൽ അൺഡു ചെയ്യാം."
    },
    {
+    "en": "It answers only from your own data. If something is not saved, it says so. It never guesses.",
+    "ml": "നിങ്ങളുടെ സ്വന്തം ഡാറ്റയിൽ നിന്ന് മാത്രമേ ഉത്തരം പറയൂ. സേവ് ചെയ്യാത്ത കാര്യമാണെങ്കിൽ അത് തുറന്നു പറയും. ഊഹിച്ച് പറയില്ല."
+   },
+   {
     "en": "It knows the page you are on. Ask: what is this? Or: why is this red?",
     "ml": "നിങ്ങൾ ഏത് പേജിലാണെന്ന് അതിന് അറിയാം. ഇത് എന്താണ്, ഇത് എന്താ ചുവപ്പ്, എന്നൊക്കെ ചോദിക്കാം."
    },
@@ -520,6 +524,10 @@
     "ml": "ശബ്ദം, അറിയിപ്പ്, യൂസർമാർ, ബിസിനസ് വിവരങ്ങൾ, എല്ലാം ഇവിടെയാണ്."
    },
    {
+    "en": "Show advice puts one short line on a page when something needs a look. Turn it off here if you do not want it.",
+    "ml": "ശ്രദ്ധിക്കേണ്ട കാര്യം ഉണ്ടെങ്കിൽ പേജിൽ ഒരു ചെറിയ വരി കാണിക്കും. വേണ്ടെങ്കിൽ ഇവിടെ ഓഫ് ചെയ്യാം."
+   },
+   {
     "en": "See how many minutes of voice are left, what the app has learned, and the user guide.",
     "ml": "വോയ്സ് എത്ര മിനിറ്റ് ബാക്കിയുണ്ട്, ആപ്പ് എന്തൊക്കെ പഠിച്ചു, എന്നൊക്കെ ഇവിടെ കാണാം. യൂസർ ഗൈഡും ഇവിടെയാണ്."
    }
@@ -544,6 +552,10 @@
    {
     "en": "It also learns your words. If staff type panchasara and open sugar, it remembers.",
     "ml": "നിങ്ങളുടെ വാക്കുകളും പഠിക്കും. ചക്കര എന്ന് തിരഞ്ഞ് ശർക്കര തുറന്നാൽ അത് ഓർത്തുവെക്കും."
+   },
+   {
+    "en": "Questions the app could not answer are listed here, so you can see which data is missing.",
+    "ml": "ആപ്പിന് ഉത്തരം പറയാൻ പറ്റാത്ത ചോദ്യങ്ങൾ ഇവിടെ കാണാം. ഏത് വിവരമാണ് ഇല്ലാത്തതെന്ന് അതിൽ നിന്ന് അറിയാം."
    },
    {
     "en": "It only suggests. You always decide. Nothing leaves your server for this, and it costs nothing.",

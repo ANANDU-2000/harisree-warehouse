@@ -243,6 +243,11 @@ class Found(NamedTuple):
     near: list[Row]
 
 
+def thing(text: str) -> str | None:
+    """The first thing a shop like this sells that the text names (rice, പഞ്ചസാര, uzhunnu), or None."""
+    return next((w for w in read(text).words if len(w) > 2 and w not in {"loose", "broken", "ലൂസ്"} and sound(w) in _GROUP), None)
+
+
 _SHOP = {"trader", "traders", "trading", "agency", "agencies", "brother", "brothers", "bros", "store", "stores", "company", "co", "enterprise", "enterprises", "mills", "mill", "foods", "sons", "supplier", "broker", "ട്രേഡേഴ്സ്", "ഏജൻസി", "ഏജൻസീസ്"}
 
 

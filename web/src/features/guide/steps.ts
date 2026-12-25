@@ -128,6 +128,7 @@ export const TOPICS: Topic[] = [
       { at: '[data-testid=assistant-live]', en: 'Or tap here and talk, in Malayalam or English. You can stop it any time by speaking.', ml: 'അല്ലെങ്കിൽ ഇവിടെ തൊട്ട് സംസാരിക്കാം. മലയാളമോ ഇംഗ്ലീഷോ ആകാം. ഇടയ്ക്ക് കയറി പറയുകയും ചെയ്യാം.' },
       { at: '[data-testid=attach-button]', en: 'Take a photo of a bill or a notebook page to turn it into a purchase or new items.', ml: 'ബില്ലിന്റെയോ നോട്ട്ബുക്കിന്റെയോ ഫോട്ടോ എടുത്താൽ അത് പർച്ചേസോ പുതിയ ഐറ്റമോ ആക്കാം.' },
       { en: 'It reads a purchase back to you first. It is saved only when you say yes, and you can undo it for ten seconds.', ml: 'പർച്ചേസ് ആദ്യം വായിച്ചു കേൾപ്പിക്കും. നിങ്ങൾ യെസ് പറഞ്ഞാൽ മാത്രമേ സേവ് ആകൂ. പത്ത് സെക്കൻഡിനുള്ളിൽ അൺഡു ചെയ്യാം.' },
+      { en: 'It answers only from your own data. If something is not saved, it says so. It never guesses.', ml: 'നിങ്ങളുടെ സ്വന്തം ഡാറ്റയിൽ നിന്ന് മാത്രമേ ഉത്തരം പറയൂ. സേവ് ചെയ്യാത്ത കാര്യമാണെങ്കിൽ അത് തുറന്നു പറയും. ഊഹിച്ച് പറയില്ല.' },
       { en: 'It knows the page you are on. Ask: what is this? Or: why is this red?', ml: 'നിങ്ങൾ ഏത് പേജിലാണെന്ന് അതിന് അറിയാം. ഇത് എന്താണ്, ഇത് എന്താ ചുവപ്പ്, എന്നൊക്കെ ചോദിക്കാം.' },
       { en: 'Say: new item, Kolam rice, 25 kilo bag. It asks only what is missing, then reads it back.', ml: 'പുതിയ ഐറ്റം, കോലം അരി, 25 കിലോ ബാഗ്, എന്ന് പറഞ്ഞാൽ മതി. ബാക്കി വേണ്ടത് മാത്രം ചോദിക്കും. എന്നിട്ട് വായിച്ചു കേൾപ്പിക്കും.' },
       { en: 'If the shop is noisy, press Hold to talk. It hears you only while you press.', ml: 'കടയിൽ ശബ്ദം കൂടുതലാണെങ്കിൽ ഹോൾഡ് ടു ടോക്ക് അമർത്തുക. അമർത്തിപ്പിടിക്കുമ്പോൾ മാത്രമേ കേൾക്കൂ.' },
@@ -174,6 +175,7 @@ export const TOPICS: Topic[] = [
   {
     key: 'settings', title: { en: 'Settings', ml: 'സെറ്റിങ്സ്' }, match: /^\/(staff\/)?settings$/, go: { owner: '/settings' }, steps: [
       { at: '[aria-label="Settings sections"]', en: 'Sound, alerts, users and business details are here.', ml: 'ശബ്ദം, അറിയിപ്പ്, യൂസർമാർ, ബിസിനസ് വിവരങ്ങൾ, എല്ലാം ഇവിടെയാണ്.' },
+      { at: '[data-testid=tips-on]', en: 'Show advice puts one short line on a page when something needs a look. Turn it off here if you do not want it.', ml: 'ശ്രദ്ധിക്കേണ്ട കാര്യം ഉണ്ടെങ്കിൽ പേജിൽ ഒരു ചെറിയ വരി കാണിക്കും. വേണ്ടെങ്കിൽ ഇവിടെ ഓഫ് ചെയ്യാം.' },
       { at: '[data-testid=settings-learn]', en: 'See how many minutes of voice are left, what the app has learned, and the user guide.', ml: 'വോയ്സ് എത്ര മിനിറ്റ് ബാക്കിയുണ്ട്, ആപ്പ് എന്തൊക്കെ പഠിച്ചു, എന്നൊക്കെ ഇവിടെ കാണാം. യൂസർ ഗൈഡും ഇവിടെയാണ്.' },
     ],
   },
@@ -182,6 +184,7 @@ export const TOPICS: Topic[] = [
       { en: 'Every purchase you save teaches the app: who sells an item, the usual rate, how much, and how often.', ml: 'നിങ്ങൾ സേവ് ചെയ്യുന്ന ഓരോ പർച്ചേസിൽ നിന്നും ആപ്പ് പഠിക്കും. ആരാണ് തരുന്നത്, സാധാരണ റേറ്റ് എത്ര, എത്ര ബാഗ്, എത്ര ദിവസം കൂടുമ്പോൾ.' },
       { at: '[data-testid=learning-score]', en: 'It tests itself on your old bills, and shows how often it was right.', ml: 'പഴയ ബില്ലുകൾ വെച്ച് ആപ്പ് സ്വയം പരീക്ഷിക്കും. എത്ര തവണ ശരിയായി എന്ന് ഇവിടെ കാണാം.' },
       { at: '[data-testid=learning-words]', en: 'It also learns your words. If staff type panchasara and open sugar, it remembers.', ml: 'നിങ്ങളുടെ വാക്കുകളും പഠിക്കും. ചക്കര എന്ന് തിരഞ്ഞ് ശർക്കര തുറന്നാൽ അത് ഓർത്തുവെക്കും.' },
+      { at: '[data-testid=learning-unanswered]', en: 'Questions the app could not answer are listed here, so you can see which data is missing.', ml: 'ആപ്പിന് ഉത്തരം പറയാൻ പറ്റാത്ത ചോദ്യങ്ങൾ ഇവിടെ കാണാം. ഏത് വിവരമാണ് ഇല്ലാത്തതെന്ന് അതിൽ നിന്ന് അറിയാം.' },
       { en: 'It only suggests. You always decide. Nothing leaves your server for this, and it costs nothing.', ml: 'ആപ്പ് നിർദ്ദേശിക്കുക മാത്രമേ ചെയ്യൂ. തീരുമാനം എപ്പോഴും നിങ്ങളുടേതാണ്. ഇതിന് ചെലവില്ല.' },
     ],
   },
