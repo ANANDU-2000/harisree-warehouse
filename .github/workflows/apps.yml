@@ -68,6 +68,9 @@ jobs:
         working-directory: apps/windows
         run: ./test.ps1 -OldSetup (Resolve-Path Releases/old/HarisreeWarehouse-win-Setup.exe) -New Releases/new -NewVersion "1.0.$env:APP_BUILD"
       - uses: actions/upload-artifact@v4
+        if: failure()
+        with: { name: windows-screen, path: apps/windows/failed.png, retention-days: 7, if-no-files-found: ignore }
+      - uses: actions/upload-artifact@v4
         with: { name: windows, path: apps/windows/Releases/new, retention-days: 7 }
 
   # On the shop's server. web\public\download is not in git: each later update of the screens copies it along.

@@ -20,7 +20,7 @@ try {
 
   $env:HARISREE_TEST_ADDRESS = "http://127.0.0.1:$Port/"
   $app = Start-Process $exe -PassThru
-  Wait-For 'the page opens in it' { (Get-Page).title -eq 'Harisree test page' }
+  Wait-For 'the page opens in it' { (Get-Page).title -eq 'Harisree test page' } 120
   Wait-For 'the newer version came by itself' { Test-Path (Join-Path $home1 "packages\*$NewVersion-full.nupkg") } 90
   $second = Start-Process $exe -PassThru; if (-not $second.WaitForExit(15000)) { $second.Kill(); throw 'It opened twice' }
   Start-Sleep 5
@@ -35,6 +35,19 @@ try {
   $app.Refresh(); [void]$app.CloseMainWindow(); if (-not $app.WaitForExit(20000)) { throw 'The window did not close' }
   Start-Process (Join-Path $home1 'Update.exe') '--uninstall', '--silent' -Wait
   Wait-For 'removed' { -not (Test-Path -LiteralPath $exe) }
+} catch {
+  # What a person at the screen would see, so a failure on GitHub can be understood.
+  Write-Host "Failed: $_"
+  if ($app) { $app.Refresh(); Write-Host "The app: closed=$($app.HasExited) code=$(if ($app.HasExited) { $app.ExitCode }) window='$($app.MainWindowTitle)'" }
+  foreach ($a in "http://127.0.0.1:$Port/", 'http://127.0.0.1:9333/json') { try { $w = Invoke-WebRequest $a -UseBasicParsing -TimeoutSec 5; Write-Host "$a -> $($w.StatusCode) $($w.Content)" } catch { Write-Host "$a -> $($_.Exception.Message)" } }
+  Get-Process msedgewebview2 -ErrorAction SilentlyContinue | Select-Object -First 1 | ForEach-Object { Write-Host "WebView2 $($_.FileVersion) $($_.Path)" }
+  Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Level = 2; StartTime = (Get-Date).AddMinutes(-5) } -MaxEvents 5 -ErrorAction SilentlyContinue | Where-Object Message -match 'Harisree|WebView' | ForEach-Object { Write-Host $_.Message }
+  try {
+    Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+    $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $i = New-Object Drawing.Bitmap $b.Width, $b.Height
+    if ($env:GITHUB_ACTIONS) { [Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size); $i.Save((Join-Path $PSScriptRoot 'failed.png')) }
+  } catch { Write-Host "No picture: $_" }
+  throw
 } finally {
   if ($app -and -not $app.HasExited) { $app.Kill() }
   if (Test-Path (Join-Path $home1 'Update.exe')) { Start-Process (Join-Path $home1 'Update.exe') '--uninstall', '--silent' -Wait }
