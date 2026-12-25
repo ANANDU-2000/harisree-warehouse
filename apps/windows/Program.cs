@@ -38,27 +38,30 @@ namespace Harisree
             Application.SetCompatibleTextRenderingDefault(false);
             using var window = new MainWindow();
             var wait = ThreadPool.RegisterWaitForSingleObject(show, (_, _) => window.Later(window.ToFront), null, -1, false);
-            _ = Task.Run(Update);
             Application.Run(window);
             wait.Unregister(null);
             try { ready?.Invoke(); } catch (Exception) { /* the next start puts it in */ }
         }
 
         static Action? ready; // a newer version is here: put in once the window is closed
+        static bool looking;
+        /// Called when the page has opened, so there is a connection.
+        public static void LookForUpdates() { if (looking) return; looking = true; _ = Task.Run(Update); }
         static async Task Update()
         {
-            try
+            while (true)
             {
-                var m = new UpdateManager(new SimpleWebSource(new Uri(Home, "/download/")));
-                if (!m.IsInstalled) return;
-                while (true)
+                var wait = TimeSpan.FromHours(6);
+                try
                 {
+                    var m = new UpdateManager(new SimpleWebSource(new Uri(Home, "/download/")));
+                    if (!m.IsInstalled) return;
                     var found = await m.CheckForUpdatesAsync();
                     if (found != null) { await m.DownloadUpdatesAsync(found); ready = () => m.WaitExitThenApplyUpdates(found, silent: true, restart: false); return; }
-                    await Task.Delay(TimeSpan.FromHours(6));
                 }
+                catch (Exception) { wait = TimeSpan.FromMinutes(30); /* the internet went, or there is no list there yet */ }
+                await Task.Delay(wait);
             }
-            catch (Exception) { /* no internet, or no newer version there: the next start looks again */ }
         }
     }
 
@@ -141,7 +144,7 @@ namespace Harisree
             words.Visible = again.Visible = bad;
             reached = !bad;
             Named();
-            if (!bad) return;
+            if (!bad) { Program.LookForUpdates(); return; }
             words.Text = "Harisree cannot be reached.\nCheck the internet. It tries again by itself.";
             retry.Start();
         }

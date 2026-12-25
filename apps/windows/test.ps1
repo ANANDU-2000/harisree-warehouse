@@ -20,8 +20,9 @@ try {
   $env:HARISREE_TEST_ADDRESS = "http://127.0.0.1:$Port/"
   $app = Start-Process $exe -PassThru
   Wait-For 'without a connection it says so' { (Get-Title) -eq 'Harisree: no connection' } 90
+  Start-Sleep 20 # long enough that a look for updates at the start would have failed
   $server = Start-Process $Python -ArgumentList '-m', 'http.server', $Port, '--bind', '127.0.0.1', '--directory', "`"$site`"" -PassThru -WindowStyle Hidden
-  Wait-For 'the page opens by itself when the connection is back' { (Get-Title) -like 'Test page*Harisree' }
+  Wait-For 'the page opens by itself when the connection is back' { (Get-Title) -like 'Test page*Harisree' } 120
   Wait-For 'the newer version came by itself' { Test-Path (Join-Path $home1 "packages\*$NewVersion-full.nupkg") } 90
   $second = Start-Process $exe -PassThru; if (-not $second.WaitForExit(15000)) { $second.Kill(); throw 'It opened twice' }
   Start-Sleep 5
