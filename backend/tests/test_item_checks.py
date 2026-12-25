@@ -150,3 +150,14 @@ def test_a_missing_subcategory_is_asked_with_the_names_there_are():
     assert any(n.startswith("Nuts and seeds") for n in r["tell"]["subcategories_there_are"]) and "code" not in r
     r = say({}, supplier=sup, no_broker=True, subcategory="Nuts and seeds", lines=[{"name": "PEANUT", "unit": "bag", "size": 50}])
     assert "subcategories_there_are" not in r["tell"] and r["code"]
+
+
+def test_the_size_is_put_into_a_name_once():
+    """HP0L is no size of 0 litre, and the 1 litre of the bottles is not the 25 kg of the bag."""
+    from app.services.agent_item_card import _full_name, weight_in
+
+    for name, size, want in (("PHOTO HP0L", 25, "PHOTO HP0L 25KG"), ("OIL 1L 25KG", 25, "OIL 1L 25KG"), ("OIL 1L 25KG", 30, "OIL 1L 30KG"), ("SUGAR 50 kg", 25, "SUGAR 25 kg"), ("SUGAR", 50, "SUGAR 50KG")):
+        once, _ = _full_name(name, "bag", size, "kg")
+        assert once == want
+        assert _full_name(once, "bag", size, "kg")[0] == want
+    assert weight_in("OIL 1L 25KG") == 25 and weight_in("PHOTO HP0L") is None

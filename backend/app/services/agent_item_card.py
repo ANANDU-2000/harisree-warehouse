@@ -43,9 +43,14 @@ def unit_of(v: Any) -> str | None:
     return u if u in UNITS else None
 
 
+def _sizes(name: str) -> list[re.Match[str]]:
+    return [m for m in _WEIGHT.finditer(name or "") if float(m.group(1)) > 0]
+
+
 def weight_in(name: str) -> float | None:
-    m = _WEIGHT.search(name or "")
-    return float(m.group(1)) if m and float(m.group(1)) > 0 else None
+    """The last size counts: OIL 1L 25KG is a bag of 25 kg."""
+    found = _sizes(name)
+    return float(found[-1].group(1)) if found else None
 
 
 def core(name: str) -> str:
@@ -66,8 +71,9 @@ def _full_name(name: str, unit: str | None, size: float | None, size_unit: str) 
         return name, said
     if said is None:
         return f"{name} {_g(size)}{'LTR' if size_unit == 'litre' else 'KG'}".strip(), size
-    if abs(said - size) > 0.0005:
-        return _WEIGHT.sub(lambda m: f"{_g(size)}{m.group(2)}", name, count=1), size
+    found = _sizes(name)
+    if all(abs(float(m.group(1)) - size) > 0.0005 for m in found):
+        return f"{name[:found[-1].start(1)]}{_g(size)}{name[found[-1].end(1):]}", size
     return name, size
 
 
