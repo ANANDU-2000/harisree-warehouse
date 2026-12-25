@@ -198,7 +198,7 @@ export function ItemStockCard({ item: seed, onSaved, onLeave, onDraft, showName,
         <Tile label="Physical" sub={diff == null ? 'Not checked' : 'On the shelf'} value={diff == null ? '—' : formatStockQtyForUnit(unit, hand)} valueId="card-in-hand" onEdit={() => countRef.current?.focus()} />
         <Tile label="Difference" testid="card-diff" sub={diff == null ? 'Check first' : diff > 0 ? 'Sold or missing' : diff < 0 ? 'Extra' : 'Matching'} value={diff == null ? '—' : formatStockQtyForUnit(unit, Math.abs(diff))} tone={diff ? (diff < 0 ? 'text-error' : 'text-text') : 'text-muted'} />
       </div>
-      <form className="btn-fill flex flex-col gap-2 rounded-xl bg-surface2/60 p-3" onSubmit={(e) => { e.preventDefault(); void saveCount() }}>
+      <form className="btn-fill flex w-full max-w-md flex-col gap-2 rounded-xl bg-surface2/60 p-3" onSubmit={(e) => { e.preventDefault(); void saveCount() }}>
         <div className="flex items-center justify-between gap-2">
           <label htmlFor={`count-${id}`} className="font-bold text-text">Physical stock now <span className="font-semibold text-muted">({unit})</span></label>
           {note == null && <button type="button" className="min-h-9 shrink-0 px-1 text-sm font-semibold text-link" onClick={() => setNote('')}>Add a note</button>}
