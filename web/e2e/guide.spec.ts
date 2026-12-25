@@ -91,6 +91,8 @@ test('user guide: search, Malayalam, voice tour; the About part says what the va
   await page.getByTestId('help-tour').click()
   await expect(page.getByTestId('guide')).toBeVisible()
   await page.getByTestId('guide-close').click()
+  await expect(page.getByTestId('help-about')).toHaveCount(0) // what the AI costs is not for staff
+  await as(page, 'owner')
   await page.goto('/settings/about') // the old address opens that part of the one guide
   await expect(page).toHaveURL(/\/settings\/help#about$/)
   await expect(page.getByTestId('about-page')).toBeVisible()
