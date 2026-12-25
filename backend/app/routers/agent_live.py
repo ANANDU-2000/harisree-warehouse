@@ -510,6 +510,8 @@ def _tell(card: dict[str, Any]) -> dict[str, Any]:
                                  "ml": f"ഈ ഐറ്റം app-ൽ kg-ലാണ്. {num(help_['kg'])} kg എന്ന് എഴുതട്ടെ?"}
         out["missing"] = ([i["message"] for i in card["issues"]] + [f"What is the selling rate of {ln['item']['name']}?" for ln in sell if ln["item"]["name"]])[:8]
         out["ask"] = {"en": "Please tell me " + ", ".join(_ASK.get(f, (f, f))[0] for f in fields) + ".", "ml": ", ".join(_ASK.get(f, (f, f))[1] for f in fields) + " എന്ന് പറയാമോ?"}
+        if any(not ln["item"]["name"] for ln in card["lines"]):
+            out["left_out"] = "A line has no item name. If they said it, do not ask: call purchase_form again now with that line's number and the item. Ask only when they did not say it."
         choose = {}
         for key, r in [("supplier", card["supplier"]), ("broker", card.get("broker") or {}), *((f"item {i + 1}", ln["item"]) for i, ln in enumerate(card["lines"]))]:
             if r.get("state") == "choose":

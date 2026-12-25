@@ -359,3 +359,25 @@ def test_prices_do_not_follow_to_another_item_or_unit():
     assert per_kg["rate"] == 18 and per_kg["selling_rate_basis"] == "per_bag"
     assert "selling_rate" not in m(no_selling_rate=True) and m(no_selling_rate=True)["no_selling_rate"] is True
     assert m(selling_rate=960)["selling_rate"] == 960 and "same_selling_rate" not in m(selling_rate=960, same_selling_rate=True)
+
+
+def test_two_lines_without_an_item_name_stay_two_lines():
+    """The real voice once left the names out of one sentence with two items; the second took the place of the first."""
+    said = {"lines": [{"item": "", "qty": 15, "unit": "bag", "rate": 1900}, {"qty": 5, "unit": "bag", "rate": 2100}]}
+    d = L.merge_draft({}, said)
+    assert [x["qty"] for x in d["lines"]] == [15, 5]
+    d = L.merge_draft(d, {"lines": [{"line": 1, "item": "KURUVA RICE"}, {"line": 2, "item": "SUGAR"}]})
+    assert [(x["item"], x["qty"], x["rate"]) for x in d["lines"]] == [("KURUVA RICE", 15, 1900), ("SUGAR", 5, 2100)]
+    d = L.merge_draft(d, {"lines": [{"item": "", "qty": 6}]})  # one correction without a name still means the last line
+    assert [x["qty"] for x in d["lines"]] == [15, 6]
+
+
+@pytest.mark.parametrize("heard,basis", [
+    ("at 2,100 rupees per bag, selling 2,200", "per_bag"), ("പർച്ചേസ് റേറ്റ് ചാക്കിന് 1900 രൂപ", "per_bag"), ("അരി 50 കിലോ, ചാക്കിന് ₹1000", "per_bag"),
+    ("sugar 42 rupees per kg", "per_kg"), ("കിലോയ്ക്ക് 42 രൂപ", "per_kg"), ("one bag at 2,100", None), ("I bought a bag of sugar at 42", None),
+    ("ചാക്കിന് 50 കിലോ, 42 രൂപ", None), ("per bag 2100, that is 42 per kg", None),
+])
+def test_per_bag_that_was_said_is_not_asked_again(heard, basis):
+    got = L.only_what_was_said({"lines": [{"item": "SUGAR", "rate": 1900, "selling_rate": 2000}, {"item": "RICE", "rate": 5, "rate_basis": "per_kg"}]}, heard)["lines"]
+    assert (got[0].get("rate_basis"), got[0].get("selling_rate_basis")) == (basis, basis)
+    assert got[1]["rate_basis"] == "per_kg"  # what the voice did send stays

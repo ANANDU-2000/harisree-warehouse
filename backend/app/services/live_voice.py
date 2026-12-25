@@ -143,7 +143,7 @@ def tools_for(can_buy: bool, can_count: bool, money: bool, can_add: bool = False
             "type": "OBJECT",
             "properties": {
                 "line": {"type": "INTEGER", "description": "1 for the first item on the form, when changing one that is already there"},
-                "item": _S, "qty": _N, "add_qty": {"type": "NUMBER", "description": "'add 10 more': how many to add to the quantity on the form"}, "unit": {"type": "STRING", "enum": ["bag", "kg", "box", "tin", "piece"]}, "rate": {"type": "NUMBER", "description": "the purchase rate: what we pay the supplier"},
+                "item": {"type": "STRING", "description": "the item's name. Always send it; empty only when they named no item"}, "qty": _N, "add_qty": {"type": "NUMBER", "description": "'add 10 more': how many to add to the quantity on the form"}, "unit": {"type": "STRING", "enum": ["bag", "kg", "box", "tin", "piece"]}, "rate": {"type": "NUMBER", "description": "the purchase rate: what we pay the supplier"},
                 "rate_basis": {"type": "STRING", "enum": ["per_bag", "per_kg"]},
                 "selling_rate": {"type": "NUMBER", "description": "the price we will sell at; never put it in rate"}, "selling_rate_basis": {"type": "STRING", "enum": ["per_bag", "per_kg"]},
                 "same_rate": {"type": "BOOLEAN", "description": "the person said the purchase rate is the same as last time"},
@@ -151,6 +151,7 @@ def tools_for(can_buy: bool, can_count: bool, money: bool, can_add: bool = False
                 "no_selling_rate": {"type": "BOOLEAN", "description": "the person does not want to give a selling rate"},
                 "remove": {"type": "BOOLEAN"},
             },
+            "required": ["item"],
         }
         out.append(_fn(
             "purchase_form",
@@ -224,7 +225,7 @@ def instructions(*, name: str, role: str, items: list[str], suppliers: list[str]
         "TWO PRICES: rate is what we pay (purchase rate, buying rate, വാങ്ങുന്ന വില, or just 'rate'). selling_rate is what we sell at (selling rate, sale price, വിൽക്കുന്ന വില, വിൽപന വില). One price alone is the purchase rate. Always ask for both when missing, in the same question, and say last_time if it is given, so they can answer 'same'. "
         "'Same as last time' for one of them: send only same_rate or only same_selling_rate; for both, send both. 'No selling rate', 'skip it', 'later': send no_selling_rate. Never send same_rate, same_selling_rate or no_selling_rate unless the person said so. "
         "If the result says needs_tap, tell them why and ask them to press Save on the screen. Never say something is saved until save_now says saved.",
-        "COUNTING: 'there are 12 bags of rice' is count_stock; follow read_back in the same way. You cannot delete, send money, record sales or change System stock by voice: tell them which page does it.",
+        "COUNTING: 'there are 12 bags of rice' is count_stock; follow read_back in the same way. A delete, a cancel and a payment: open it with change_form when it has that action; the person finishes it with one tap. You cannot record sales or change System stock by voice: tell them which page does it.",
         "NEW ITEMS: 'add an item', 'create', 'new item', 'പുതിയ ഐറ്റം' is item_form, never purchase_form. 'Kolam rice in 5, 10 and 25 kg' is three lines. Follow its result like buying: ask only what is missing, in one question; when already_there is given, ask if it is that item. "
         "Say an offer_once one time only and link that supplier or broker only after they agree. Then read_back, wait, save_now.",
         "OTHER CHANGES: a new supplier, broker, category or subcategory, a change of a supplier or broker ('this is Ravi broker's number' is edit_broker), a change of an item, goods that came, damage, money paid to a supplier, a wrong or cancelled bill: change_form with its action. Follow its result like buying. For bills, receiving, damage and payments they press Save themselves; a payment is only written down.",
@@ -331,10 +332,13 @@ def merge_draft(draft: dict[str, Any] | None, said: dict[str, Any]) -> dict[str,
     _merge_terms(out, said)
     lines = [dict(x) for x in (out.get("lines") or []) if isinstance(x, dict)]
     gone: set[int] = set()
+    several = len([x for x in said.get("lines") or [] if isinstance(x, dict)]) > 1
     for new in said.get("lines") or []:
         if not isinstance(new, dict):
             continue
         i = _line_for(lines, new)
+        if several and not _w(new.get("item")) and not new.get("line"):
+            i = None  # two items in one sentence and the voice left out a name: never put one over the other
         if new.get("remove"):
             if i is not None:
                 gone.add(i)
@@ -440,8 +444,21 @@ def only_what_was_said(said: dict[str, Any], heard: str) -> dict[str, Any]:
     """The voice likes to add "percent" to a commission by itself. When the word is not in what the person said, it is left open, so it is asked."""
     t, per = str(heard or "").lower(), str(said.get("commission_per") or "")
     if per and ("commi" in t or "കമ്മി" in t or "കമ്മീ" in t) and not any(w in t for w in _KIND_WORDS.get(per, ())):
-        return {k: v for k, v in said.items() if k != "commission_per"}
+        said = {k: v for k, v in said.items() if k != "commission_per"}
+    basis = _said_basis(t)
+    if basis and isinstance(said.get("lines"), list):
+        said = {**said, "lines": [{**x, **{b: basis for p, b in (("rate", "rate_basis"), ("selling_rate", "selling_rate_basis")) if x.get(p) not in (None, "") and not x.get(b)}} if isinstance(x, dict) else x for x in said["lines"]]}
     return said
+
+
+_PER_BAG = re.compile(r"\b(?:per|a|each|every)\s+(?:bag|sack|chakk\w*)\b(?!\s+(?:of|is|has|size))|(?:ചാക്കി|ബാഗി)(?:ന്|നു)(?!\s*[\d.]+\s*(?:കിലോ|kg))|(?:ചാക്ക്|ബാഗ്) ഒന്നിന്")
+_PER_KG = re.compile(r"\b(?:per|a|each|every)\s+(?:kg|kilo)|(?:കിലോ|കിലോഗ്രാമി|കെജി)\s*(?:യ്ക്ക്|ക്ക്|യ്ക്കു|ക്കു|ന്|നു)")
+
+
+def _said_basis(heard: str) -> str | None:
+    """The person said "per bag" and the voice left it out: it is not asked again. Only when just one of the two was said."""
+    bag, kg = bool(_PER_BAG.search(heard)), bool(_PER_KG.search(heard))
+    return "per_bag" if bag and not kg else "per_kg" if kg and not bag else None
 
 
 def _same_number(a: Any, b: Any) -> bool:

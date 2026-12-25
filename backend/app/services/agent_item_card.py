@@ -353,6 +353,9 @@ def tell(card: dict[str, Any]) -> dict[str, Any]:
         choose = {k: [c["name"] for c in r["candidates"][:4]] for k, r in [("supplier", card["supplier"]), ("broker", card["broker"]), *((f"subcategory of item {i + 1}", ln["type"]) for i, ln in enumerate(lines))] if r["state"] == "choose"}
         if choose:
             out["choose_from"] = choose
+        if "type" in fields and not any("subcategory" in k for k in choose):
+            out["subcategories_there_are"] = [t["name"] for t in card["types"][:60]]
+            out["note"] = "Name the two or three of these that fit the item best and ask which one: the person may not be looking at the screen."
         return out
     if card["money"] and any(ln["note"] for ln in lines):
         out["needs_tap"] = "The selling rate is below the purchase rate. Ask the person to check it and press Save on the screen."

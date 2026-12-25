@@ -45,8 +45,8 @@ export default function SearchPage() {
   const staff = useIsStaff()
   const nav = useNavigate()
   const loc = useLocation()
-  const [text, setText] = useState('')
-  const [q, setQ] = useState('')
+  const [text, setText] = useState(() => new URLSearchParams(loc.search).get('q') ?? '') // an item opened by its name
+  const [q, setQ] = useState(text)
   const [section, setSection] = useState('all')
   const [recents, setRecents] = useState<string[]>(() => loadRecents(bid))
   const input = useRef<HTMLInputElement>(null)

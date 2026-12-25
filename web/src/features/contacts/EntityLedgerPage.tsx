@@ -93,7 +93,7 @@ export const SupplierLedgerPage = () => <EntityLedgerPage kind="supplier" />
 export const BrokerLedgerPage = () => <EntityLedgerPage kind="broker" />
 
 /** Port of category_items_page.dart (/contacts/category?name=). */
-import { useSearchParams } from 'react-router'
+import { Navigate, useSearchParams } from 'react-router'
 import { api, bizPath } from '@/api/client'
 const dstr = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 export function CategoryItemsPage() {
@@ -104,6 +104,7 @@ export function CategoryItemsPage() {
   const to = new Date(); const from = new Date(); from.setDate(from.getDate() - 90)
   const q = useQuery({ queryKey: ['contacts', bid, 'category-items', name], enabled: !!bid, queryFn: ({ signal }) => api<Record<string, unknown>[]>(bizPath(bid, '/contacts/category-items'), { signal, query: { category: name, from: dstr(from), to: dstr(to) } }) })
   const rows = q.data ?? []
+  if (!name) return <Navigate to="/contacts" replace />
   return (
     <div data-testid="category-items-page" className="mx-auto max-w-4xl">
       <PageHeader title={name || 'Category'} back={<BackBtn to="/contacts" />} />

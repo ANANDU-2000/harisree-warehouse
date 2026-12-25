@@ -86,7 +86,8 @@ interface Session {
   bid: string; ws: WebSocket; player: StreamPlayer; mic?: { off: () => void }; id: string; timers: number[]
   ready: boolean; active: number; heardAt: number; floor: number
   turn: string; replied: boolean; busy: number; made: boolean
-  code: string | null; read: boolean; leaving: boolean; skip: boolean
+  /** done = the last thing was saved, and no form was changed since. */
+  code: string | null; read: boolean; done: boolean; leaving: boolean; skip: boolean
   page: string; told: string; advice: string
   /** Everything the database answered in this talk, and the gate that plays only what stands in it. */
   facts: Facts; voice: VoiceGate; lies: number; say: { en: string; ml: string } | null
@@ -146,9 +147,10 @@ async function begin(bid: string, screen: Screen): Promise<'live' | 'fallback' |
   if (!mic || 'error' in mic) return fail('no', mic && 'error' in mic ? mic.error : '')
   set({ open: true, secondsLeft: key.seconds_left })
   const facts = new Facts()
-  s = { bid, ws: openLine(key), player, mic, id: key.session_id, timers: [], ready: false, active: Date.now(), heardAt: Date.now(), floor: 0.01, turn: '', replied: false, busy: 0, made: false, code: null, read: false, leaving: false, skip: false, page: '', told: `${screen.page}|${screen.route}`, advice: '', facts, voice: createVoiceGate(facts, player.add), lies: 0, say: null, gate: createGate(), kept: [], waiting: [], cut: 0, cuts: 0, handle: '', joining: false, used: { text_in: 0, audio_in: 0, text_out: 0, audio_out: 0 } }
+  s = { bid, ws: openLine(key), player, mic, id: key.session_id, timers: [], ready: false, active: Date.now(), heardAt: Date.now(), floor: 0.01, turn: '', replied: false, busy: 0, made: false, code: null, read: false, done: false, leaving: false, skip: false, page: '', told: `${screen.page}|${screen.route}`, advice: '', facts, voice: createVoiceGate(facts, player.add), lies: 0, say: null, gate: createGate(), kept: [], waiting: [], cut: 0, cuts: 0, handle: '', joining: false, used: { text_in: 0, audio_in: 0, text_out: 0, audio_out: 0 } }
   const it = s
   now = it
+  it.facts.unsaved = () => !it.done && (formOpen() || !!get().count)
   it.facts.add(key.facts)
   const ok = await connect(it, it.ws, key.model)
   if (now !== it) return 'no' // ended while connecting
@@ -348,6 +350,10 @@ function falseStop(s: Session) {
 /** The voice said something no result says. Nothing of it is heard: it is given the server's own sentence. After two times the screen answers. */
 function stopLie(s: Session) {
   s.lies++
+  if (s.facts.claimed) {
+    s.facts.claimed = false
+    if (s.lies < 3) return void saveForReal(s)
+  }
   s.code = null // a read-back with a wrong figure is not one
   s.read = false
   if (s.lies < 2) {
@@ -356,6 +362,15 @@ function stopLie(s: Session) {
     return
   }
   lost(s)
+}
+/** The voice said "saved" and saved nothing. After a clear yes the app does it now; without one the voice is told that nothing is saved. */
+async function saveForReal(s: Session) {
+  s.busy++
+  const r = await saveBySpokenYes(s)
+  s.busy = Math.max(0, s.busy - 1)
+  s.active = Date.now()
+  if (now !== s) return
+  send(s, { realtimeInput: { text: r.saved ? `[The app has saved it now. Say exactly this and nothing else: ${String(inOneLanguage(r.say, s.turn))}]` : `[The app stopped you: nothing is saved yet. Never say it is saved before save_now says so. The form now: ${JSON.stringify(inOneLanguage(r, s.turn))} Go on from this.]` } })
 }
 /** The answer cannot be spoken: the report on the screen says it. */
 function lost(s: Session) {
@@ -570,6 +585,7 @@ async function runTool(s: Session, name: string, args: Record<string, unknown>):
       addLogReport(s, result)
       return { say: result.say, metrics: result.metrics, rows: (result.rows ?? []).slice(0, 5).map((r) => ({ name: r.title, value: r.text ?? r.value, unit: r.unit, note: r.sub })), bills: (result.bills ?? []).slice(0, 4).map((r) => ({ supplier: r.title, total: r.value, note: r.sub })) }
     }
+    if (name.endsWith('_form') || name === 'count_stock') s.done = false
     if (name === 'purchase_form') {
       if (args.start_new && pageOpen() && hasContent(draftNow())) return { error: 'A purchase is open on the page. Ask the person to save it or clear it first.' }
       return { ...(await fill(s, args.start_new ? {} : purchaseNow(), args)) }
@@ -632,6 +648,7 @@ async function saveBySpokenYes(s: Session): Promise<Record<string, unknown>> {
 
 interface SaveReply { say: { en: string; ml: string }; id?: string; undo_code?: string; items?: SavedItem[] }
 function onSaved(r: SaveReply) {
+  if (now) now.done = true
   const made = madeBy(r.id, r.items)
   round++
   if (get().card && pageOpen()) { useWizardDraft.getState().reset(); usePageForm.setState((p) => ({ voiceSaved: p.voiceSaved + 1 })) }

@@ -137,6 +137,11 @@ const sentences = (t: string) => t.split(/(?<=[!?;\n])\s*|(?<=[^\s\d]\.)\s+|(?<=
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const meet = (a: Set<string>, b: Set<string>) => { for (const x of a) if (b.has(x)) return true; return false }
 
+const SAID_SAVED = /\bsaved\b(?=\s*(?:[.,!:;]|$|it\b|the\b|your\b|now\b|successfully\b|bill\b|and\b|for\b|in\b|to\b))|(?:സേവ്|\bsave)\s*(?:ചെയ്തു|ചെയ്തിട്ടുണ്ട്|ആയി|ഡ്)(?!\s*(?:തര|കൊള്ള|കഴിഞ്ഞാ|നോക്ക|വെ|വയ്))/i
+const NOT_YET = /\b(?:not|never|once|when|after|until|before|if|unless|will|can|cannot|could|would|should|be|get|gets|last|yet|to)\b|n't\b|\b(?:the|a|any) saved\b|ല്ല|ഇല്ല/i
+/** "It is saved", told as something that has happened. */
+export const saysSaved = (sentence: string) => SAID_SAVED.test(sentence) && !NOT_YET.test(sentence) && !sentence.trimEnd().endsWith('?')
+
 interface Fact { value: number; unit: string; owners: Set<string> }
 
 /** Everything the database answered in this talk. */
@@ -146,6 +151,10 @@ export class Facts {
   private names = new Map<string, string>() // full name -> name without its size
   private patterns: [string, RegExp][] | null = null
   private text = ''
+  /** Is there something on the screen that is not saved? Then "saved" is not true. */
+  unsaved: () => boolean = () => false
+  /** The last wrong sentence said that something was saved. */
+  claimed = false
 
   get empty() { return !this.facts.length && !this.names.size }
 
@@ -236,6 +245,11 @@ export class Facts {
     const parts = sentences(text)
     for (const [k, sentence] of parts.entries()) {
       const open = !final && k === parts.length - 1
+      if (saysSaved(sentence) && this.unsaved()) {
+        if (open) { waiting = true; continue }
+        this.claimed = true
+        return 'bad'
+      }
       const { text: masked, found } = this.mask(sentence)
       const asks = sentence.trimEnd().endsWith('?')
       const all = new Set([...found.values(), ...this.named(norm(sentence))])

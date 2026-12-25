@@ -138,3 +138,15 @@ def test_per_bag_or_per_kg_is_not_asked_when_the_known_price_tells():
         c = _buy(h, bid, sup, name, rate=rate, no_selling_rate=True)["card"]
         assert (c["lines"][0]["rate_basis_key"], c["total"]) == (key, total)
     assert _buy(h, bid, sup, name, rate=700, no_selling_rate=True)["card"]["total"] is None  # near neither: it asks
+
+
+def test_a_missing_subcategory_is_asked_with_the_names_there_are():
+    """By voice nobody looks at the list on the screen: "pick one" alone left the person guessing."""
+    h, bid, sup, _, cat = _setup()
+    for n in ("Nuts and seeds", "Dal and pulses"):
+        assert client.post(f"/v1/businesses/{bid}/item-categories/{cat}/category-types", headers=h, json={"name": n}).status_code == 201
+    say = lambda draft, **said: client.post(f"/v1/businesses/{bid}/agent/live/items", headers=h, json={"draft": draft, "said": said}).json()  # noqa: E731
+    r = say({}, supplier=sup, no_broker=True, lines=[{"name": "PEANUT", "unit": "bag", "size": 50, "subcategory": "Biscuits"}])
+    assert any(n.startswith("Nuts and seeds") for n in r["tell"]["subcategories_there_are"]) and "code" not in r
+    r = say({}, supplier=sup, no_broker=True, subcategory="Nuts and seeds", lines=[{"name": "PEANUT", "unit": "bag", "size": 50}])
+    assert "subcategories_there_are" not in r["tell"] and r["code"]

@@ -50,7 +50,7 @@ async function settled(page: Page) {
   if (same < 2) throw new Error('never finished loading')
 }
 async function look(page: Page, who: string, path: string, bad: string[]) {
-  const wrong = page.getByText(/^404$|[Ss]omething went wrong|[Cc]ould not load|\bNaN\b|\bundefined\b|\[object Object\]|Invalid Date/)
+  const wrong = page.getByText(/^404$|[Ss]omething went wrong|[Cc]ould not load|\bNaN\b|\bundefined\b|\[object Object\]|Invalid Date/).filter({ visible: true })
   if (await wrong.count()) bad.push(`${who} ${path}: shows "${(await wrong.first().innerText().catch(() => 'gone again')).slice(0, 90)}"`)
   const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
   if (over > 0) bad.push(`${who} ${path}: ${over}px too wide`)

@@ -130,7 +130,8 @@ export function ReportItemPage() {
 }
 
 export function ReportPurchaseRedirect() { const { purchaseId = '' } = useParams(); const nav = useNavigate(); useEffect(() => { void nav(`/purchase/detail/${purchaseId}`, { replace: true }) }, [purchaseId, nav]); return null }
-export function ItemAnalyticsRedirect() { const { itemKey = '' } = useParams(); const nav = useNavigate(); useEffect(() => { void nav(`/reports/item/${itemKey}`, { replace: true }) }, [itemKey, nav]); return null }
+/** An item id opens its report. Old bills have only a name, which has no report: that opens the search. */
+export function ItemAnalyticsRedirect() { const { itemKey = '' } = useParams(); return <Navigate to={/^[0-9a-f-]{36}$/i.test(itemKey) ? `/reports/item/${itemKey}` : `/search?q=${encodeURIComponent(itemKey)}`} replace /> }
 
 /** /reports/item-detail?k=&n= (ReportsItemReportFallbackPage): same item report, opened by key. */
 export function ReportItemDetailRedirect() { const [sp] = useSearchParams(); const k = sp.get('k') ?? ''; return <Navigate to={k ? `/reports/item/${encodeURIComponent(k)}` : '/reports?tab=items'} replace /> }

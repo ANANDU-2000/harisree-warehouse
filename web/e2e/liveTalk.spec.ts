@@ -183,6 +183,30 @@ test('the form fills while I talk; only a yes after the read-back saves, once, a
   await expect.poll(() => micOn(page)).toBe(0)
 })
 
+test('the voice says "saved" and saves nothing: after a clear yes the app saves by itself, without a yes nothing is saved', async ({ page }) => {
+  const v = await prepare(page)
+  const before = await bills()
+  const told = (words: string) => expect.poll(() => v.got.map((m) => m.realtimeInput?.text ?? '').join(' ')).toContain(words)
+  await page.goto('/home')
+  await talk(page)
+  v.hear(`bought seven bags of ${item} from ${supplier} at two thousand, selling two thousand one hundred per bag, nothing else`)
+  const form = await v.tool('purchase_form', { supplier, no_extras: true, lines: [{ item, qty: 7, unit: 'bag', rate: 2000, selling_rate: 2100 }] })
+  expect(String(form.read_back)).toContain('₹2,000 per bag') // "per bag" was said, so it is not asked
+  v.say('It is saved.')
+  await told('nothing is saved yet')
+  expect(await bills()).toBe(before)
+  v.say('Fourteen thousand in total. Shall I save it?')
+  await readOut(page)
+  v.hear('yes, save it')
+  v.say('Saved. The bill is done.')
+  await told('The app has saved it now')
+  await expect(page.getByTestId('live-saved')).toContainText('Saved')
+  expect(await bills()).toBe(before + 1)
+  v.say('Saved. Anything else?') // now it is true
+  await expect(panel(page)).toContainText('Anything else?')
+  expect(await bills()).toBe(before + 1)
+})
+
 test('a value changed by hand reaches the voice, the old yes no longer counts, and Save on the screen works', async ({ page }) => {
   const v = await prepare(page)
   const before = await bills()

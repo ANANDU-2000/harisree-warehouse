@@ -26,3 +26,18 @@ describe('the truth check of the voice', () => {
     expect(wrong).toEqual([])
   })
 })
+
+describe('"saved" is only said when it is saved', () => {
+  it.each(['It is saved.', 'Saved, bill PUR-2026-0001.', 'I have saved the purchase.', 'സേവ് ചെയ്തു. ഇരുപത് ചാക്ക് വാങ്ങിയത് വരവുവെച്ചു.', 'ഓൾറെഡി സേവ് ആയിട്ടുണ്ട്.', 'സേവ് ചെയ്തു കഴിഞ്ഞു.', 'സാധനങ്ങൾ സേവ്ഡ് ആണ്.'])('%s', (t) => {
+    const f = new Facts()
+    f.add({ say: 'bill PUR-2026-0001, 20 bags' })
+    expect(f.check(t)).toBe('ok')
+    f.unsaved = () => true
+    expect(f.check(t)).toBe('bad')
+  })
+  it.each(['It is not saved yet.', 'Shall I save it?', 'Once it is saved I will tell you.', 'It will be saved after your yes.', 'സേവ് ചെയ്യട്ടെ?', 'ഇത് സേവ് ചെയ്തിട്ടില്ല.', 'സേവ് ആയിട്ടില്ല.', 'സേവ് ചെയ്തു തരാം.', 'I cannot save this without the item name.', 'The last saved price is not known.'])('%s is fine', (t) => {
+    const f = new Facts()
+    f.unsaved = () => true
+    expect(f.check(t)).toBe('ok')
+  })
+})
