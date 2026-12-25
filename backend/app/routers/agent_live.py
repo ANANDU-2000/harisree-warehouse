@@ -19,6 +19,7 @@ from app.middleware.rate_limit import SlidingWindowLimiter
 from app.models import AgentPendingAction, CatalogItem, Membership, User
 from app.models.stock_physical_count import StockPhysicalCount
 from app.routers.agent_tools import REGISTRY, ScreenIn, _ctx, _enforce_cap, _http, _open_page
+from app.services import ai_risk
 from app.services import agent_actions as A
 from app.services import agent_records as RECORDS
 from app.services import agent_reports_more as MORE
@@ -784,13 +785,13 @@ async def live_yes(business_id: uuid.UUID, body: YesIn, m: Member, user: Me, db:
     if tool == "change":
         from app.services import agent_records as C
 
-        if args["action"] not in C.BY_VOICE or not _may(args["action"], ctx):
+        if not ai_risk.by_voice(args["action"]) or "read_back" not in C.tell(await C.build(ctx, args["action"], args["values"])) or not _may(args["action"], ctx):
             raise HTTPException(403, "forbidden")
         now_card = await C.build(ctx, args["action"], body.draft or {})
         if now_card["values"] != args["values"] or not now_card["ready"]:
             raise HTTPException(409, {"code": "read_again", "message": "The form changed after it was read. Read it again."})
         return await _save_change(ctx, args["action"], args["values"])
-    if not _may(tool, ctx):
+    if not _may(tool, ctx) or not ai_risk.by_voice(tool):
         raise HTTPException(403, "forbidden")
     if tool == "create_purchase":
         now = (await build_card(ctx, body.draft))[1] if body.draft is not None else None

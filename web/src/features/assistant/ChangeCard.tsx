@@ -91,12 +91,13 @@ export function ChangeCard({ bid, initial, onSaved, onDismiss, live, cancel = 'C
       saving.current = false
     }
   }
-  if (state === 'saved') return <div data-testid="change-card" className="rounded-2xl border border-border bg-card p-4"><p className="font-semibold text-success">Saved</p></div>
+  if (state === 'saved') return <div data-testid="change-card" className="rounded-2xl border border-border bg-card p-4"><p className="font-semibold text-success">{card.action.startsWith('delete_') ? 'Deleted' : 'Saved'}</p></div>
 
   const busy = state === 'saving'
   const issue = (key: string) => card.issues.find((i) => i.field === key)?.message
   const drawn = new Set(card.fields.map((f) => f.key))
-  const danger = card.action === 'cancel_purchase'
+  const removes = card.action.startsWith('delete_')
+  const danger = removes || card.action === 'cancel_purchase'
   const field = (f: ChangeField) => {
     const err = issue(f.key)
     const old = f.was !== null && f.was !== undefined && f.was !== '' && f.value !== f.was ? `Now ${shown(f, f.was)}` : ''
@@ -140,8 +141,8 @@ export function ChangeCard({ bid, initial, onSaved, onDismiss, live, cancel = 'C
       {error && <p role="alert" className="text-sm font-semibold text-error" data-testid="change-card-error">{error}</p>}
       <div className="flex items-center gap-2 border-t border-border pt-3">
         <p className="min-w-0 flex-1 text-[13px] text-muted" aria-live="polite">{state === 'checking' ? 'Checking…' : ''}</p>
-        <Button variant="secondary" onClick={onDismiss} disabled={busy} className="min-h-12 px-4">{w(danger ? 'Keep the bill' : cancel)}</Button>
-        <Button variant={danger ? 'danger' : undefined} onClick={() => void save()} disabled={busy || state === 'checking' || !card.ready} data-testid="change-card-save" className="min-h-12 px-6">{busy ? 'Saving…' : danger ? 'Cancel bill' : 'Save'}</Button>
+        <Button variant="secondary" onClick={onDismiss} disabled={busy} className="min-h-12 px-4">{w(removes ? 'Keep it' : danger ? 'Keep the bill' : cancel)}</Button>
+        <Button variant={danger ? 'danger' : undefined} onClick={() => void save()} disabled={busy || state === 'checking' || !card.ready} data-testid="change-card-save" className="min-h-12 px-6">{busy ? (removes ? 'Deleting…' : 'Saving…') : removes ? 'Delete' : danger ? 'Cancel bill' : 'Save'}</Button>
       </div>
     </div>
   )

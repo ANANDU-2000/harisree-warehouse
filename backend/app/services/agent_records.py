@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import re
 import uuid
+from functools import partial
 from decimal import Decimal, InvalidOperation
 from typing import Any, Awaitable, Callable
 
@@ -18,12 +19,15 @@ from sqlalchemy import func, select
 
 from app.models import Broker, CatalogItem, CategoryType, ItemCategory, TradePurchase
 from app.models.contacts import Supplier
+from app.services import ai_risk
+from app.services.must_have import missing
 from app.services import learned_words
 from app.services.name_match import find
 from app.services.staff_view import should_redact_financials
 from app.services.tool_registry import Tool, ToolContext, ToolError
 
 MANAGERS = frozenset({"owner", "admin", "manager", "super_admin"})
+OWNERS = frozenset({"owner", "super_admin"})
 ALIKE = 86  # two names this close are asked about
 REASONS = {"torn_bag": "Torn bag", "wet_damage": "Wet", "wrong_item": "Wrong item", "short_weight": "Short weight", "other": "Other"}
 GST = re.compile(r"\d{2}[A-Z]{5}\d{4}[A-Z][A-Z\d]Z[A-Z\d]")
@@ -721,6 +725,53 @@ async def _save_cancel(ctx: ToolContext, v: dict[str, Any]) -> dict[str, Any]:
     return {"id": v["bill_id"], "to": f"/purchase/detail/{v['bill_id']}", "note": f"{v['bill']} is cancelled."}
 
 
+# ---------------------------------------------------------------- delete: only what nothing else uses, and only with a tap
+
+async def _delete(ctx: ToolContext, v: dict[str, Any], what: str) -> Form:
+    from app.models import CatalogItem, ItemCategory, TradePurchaseLine
+
+    f = Form(f"delete_{what}", f"Delete {what}", v)
+    if v.get("name") and not v.get(what):
+        v[what] = v["name"]
+    v.pop("name", None)
+    model: Any = {"item": CatalogItem, "supplier": Supplier, "broker": Broker, "category": ItemCategory}[what]
+    hit = await _match(ctx, f, what, model, what, model.business_id == _bid(ctx), *([CatalogItem.deleted_at.is_(None)] if what == "item" else []))
+    if hit is None:
+        f.field(what, what.title(), "pick" if v.get(f"{what}_picks") else "text", options=v.get(f"{what}_picks"))
+        return f
+    f.facts.append([what.title(), hit.name])
+
+    async def count(stmt: Any) -> int:
+        return int((await ctx.db.execute(stmt)).scalar() or 0)
+
+    if what == "category":
+        n = await count(select(func.count(CatalogItem.id)).where(CatalogItem.category_id == hit.id))
+        used = f"{n} {'item is' if n == 1 else 'items are'} in it. Move or delete them first." if n else ""
+    elif what == "item":
+        n = await count(select(func.count(func.distinct(TradePurchaseLine.trade_purchase_id))).where(TradePurchaseLine.catalog_item_id == hit.id))
+        used = f"It is on {n} {'bill' if n == 1 else 'bills'}, so it cannot be deleted." if n else ""
+        left = await count(select(CatalogItem.current_stock).where(CatalogItem.id == hit.id))
+        if left:
+            f.facts.append(["System stock", _g(left)])
+    else:
+        col = TradePurchase.supplier_id if what == "supplier" else TradePurchase.broker_id
+        n = await count(select(func.count(TradePurchase.id)).where(TradePurchase.business_id == _bid(ctx), col == hit.id, TradePurchase.status.notin_(("deleted", "cancelled"))))
+        used = f"There {'is' if n == 1 else 'are'} {n} {'bill' if n == 1 else 'bills'} with this {what}, so it cannot be deleted." if n else ""
+    if used:
+        f.issue(what, used)
+    else:
+        f.warning = "It is removed for everybody. This cannot be undone."
+    return f
+
+
+async def _save_delete(ctx: ToolContext, v: dict[str, Any], what: str) -> dict[str, Any]:
+    from app.routers import catalog, contacts
+
+    run = {"item": catalog.delete_catalog_item, "supplier": contacts.delete_supplier, "broker": contacts.delete_broker, "category": catalog.delete_item_category}[what]
+    await run(_bid(ctx), uuid.UUID(v[f"{what}_id"]), ctx.membership, None, ctx.db)
+    return {"id": v[f"{what}_id"], "to": None, "note": f"{v[what]} is deleted."}
+
+
 # ---------------------------------------------------------------- one entry for all
 
 Build = Callable[[ToolContext, dict[str, Any]], Awaitable[Form]]
@@ -729,12 +780,18 @@ ACTIONS: dict[str, tuple[Build, Callable[[ToolContext, dict[str, Any]], Awaitabl
     "edit_supplier": (_edit_supplier, _save_edit_supplier), "edit_broker": (_edit_broker, _save_edit_broker),
     "edit_item": (_item, _save_item), "receive_goods": (_receive, _save_receive), "report_damage": (_damage, _save_damage),
     "supplier_payment": (_payment, _save_payment), "edit_purchase": (_edit, _save_edit), "cancel_purchase": (_cancel, _save_cancel),
+    **{f"delete_{w}": (partial(_delete, what=w), partial(_save_delete, what=w)) for w in ("item", "supplier", "broker", "category")},
 }
 
 
 async def build(ctx: ToolContext, action: str, values: dict[str, Any]) -> dict[str, Any]:
     v = {k: x for k, x in (values or {}).items() if not k.endswith("_picks") and k != "changed"}
-    card = (await ACTIONS[action][0](ctx, v)).out()
+    lacking = missing(action, v)
+    f = await ACTIONS[action][0](ctx, v)
+    for key, ask_for in lacking:  # everything that is missing is asked together, also when the bill is not known yet
+        if f.issues and not any(k.startswith("got:") for k in v):
+            f.issue(key, ask_for)
+    card = f.out()
     card["changed"] = bool(card["values"].pop("changed", False))
     return card
 
@@ -795,8 +852,7 @@ def question(card: dict[str, Any]) -> str:
     return " ".join(out)
 
 
-# Only these may be saved by a spoken yes; the others are filled by voice and need a tap.
-BY_VOICE = frozenset({"create_supplier", "create_broker", "create_category", "create_subcategory", "edit_supplier", "edit_broker", "edit_item"})
+READ_AT_MOST = 6  # more lines than this are not read out: they are checked on the screen
 _ML = {
     "name": "പേര്", "new_name": "പുതിയ പേര്", "supplier": "ഏത് supplier", "payment_days": "payment എത്ര ദിവസം", "discount": "discount എത്ര ശതമാനം", "place": "സ്ഥലം", "phone": "ഫോൺ നമ്പർ", "gst": "GST നമ്പർ", "broker": "broker", "commission": "commission", "category": "category", "item": "ഏത് ഐറ്റം", "type": "subcategory", "bill": "ഏത് bill",
     "qty": "എത്ര എണ്ണം", "reason": "കാരണം", "amount": "എത്ര രൂപ", "rate": "purchase rate", "sell": "selling rate", "reorder": "reorder level", "hsn": "HSN",
@@ -817,11 +873,21 @@ def ask(card: dict[str, Any], lang: str) -> str:
 def read_back(card: dict[str, Any]) -> dict[str, str]:
     """Everything on the form in one sentence, for a spoken yes."""
     fact = " ".join(v for k, v in card["facts"] if k in ("Item", "Supplier", "Broker"))
+    bill = card["values"].get("bill")
+    fact = f"{bill} {fact}".strip() if bill else fact
     parts = []
     for f in card["fields"]:
         v = f["value"]
-        if v in (None, "") or (f["key"] == "commission_type"):
+        if v in (None, "") or (f["key"] == "commission_type") or (f["key"].startswith("bad:") and not v):
             continue
+        if f["key"].startswith("got:"):
+            parts.append(f"{f['title']} {_g(v)} received")
+            continue
+        if f["key"].startswith("bad:"):
+            parts.append(f"{_g(v)} of them damaged")
+            continue
+        if f["options"] and f["kind"] == "select":
+            v = dict(f["options"]).get(v, v)
         shown = _rs(v) if f["kind"] == "money" else _g(v) if f["kind"] == "number" else str(v)
         if f["key"] == "commission":
             kind = card["values"].get("commission_type") or next((x["was"] for x in card["fields"] if x["key"] == "commission_type"), None) or "percent"
@@ -839,7 +905,11 @@ def tell(card: dict[str, Any]) -> dict[str, Any]:
         out: dict[str, Any] = {"ask": {"en": ask(card, "en"), "ml": ask(card, "ml")}}
         picks = {i["field"]: [p[1] for p in card["values"][f"{i['field']}_picks"]] for i in card["issues"] if card["values"].get(f"{i['field']}_picks")}
         return out | ({"choose_from": picks} if picks else {})
-    if card["action"] not in BY_VOICE:
+    if card["action"].startswith("delete_"):
+        return {"needs_tap": f"{card['warning']} Say what will be deleted, and ask the person to press Delete on the screen."}
+    if sum(1 for f in card["fields"] if f["key"].startswith("got:")) > READ_AT_MOST:
+        return {"needs_tap": "There are many items. Ask the person to check the list and press Save on the screen."}
+    if not ai_risk.by_voice(card["action"]):
         return {"needs_tap": "Bills and payments are saved with the button. Ask the person to check the form and press Save on the screen."}
     if card["warning"]:
         return {"needs_tap": f"{card['warning']} Ask the person to check it and press Save on the screen."}
@@ -849,15 +919,16 @@ def tell(card: dict[str, Any]) -> dict[str, Any]:
 def summary(action: str, values: dict[str, Any]) -> str:
     """One line for the list of waiting changes."""
     title = {"create_supplier": "New supplier", "create_broker": "New broker", "create_category": "New category", "create_subcategory": "New subcategory", "edit_supplier": "Change supplier", "edit_broker": "Change broker", "edit_item": "Change item", "receive_goods": "Receive goods",
-             "report_damage": "Damaged goods", "supplier_payment": "Payment", "edit_purchase": "Change bill", "cancel_purchase": "Cancel bill"}[action]
-    what = values.get("bill") or values.get("item") or values.get("name") or (values.get(action.removeprefix("edit_")) if action.startswith("edit_") else "") or ""
+             "report_damage": "Damaged goods", "supplier_payment": "Payment", "edit_purchase": "Change bill", "cancel_purchase": "Cancel bill",
+             "delete_item": "Delete item", "delete_supplier": "Delete supplier", "delete_broker": "Delete broker", "delete_category": "Delete category"}[action]
+    what = values.get("bill") or values.get("item") or values.get("name") or (values.get(action.split("_", 1)[1]) if action.startswith(("edit_", "delete_")) else "") or ""
     more = _rs(values["amount"]) if action == "supplier_payment" and values.get("amount") else values.get("item") if action in ("report_damage", "edit_purchase") else ""
     return f"{title}: {what}" + (f", {more}" if more else "")
 
 
 def tools() -> list[Tool]:
     """The same actions for the chat and connected AI tools."""
-    def one(name: str, description: str, params: dict[str, type], optional: dict[str, type], permission: str | None = None, managers: bool = False) -> Tool:
+    def one(name: str, description: str, params: dict[str, type], optional: dict[str, type], permission: str | None = None, managers: bool = False, owner: bool = False) -> Tool:
         async def prepare(ctx: ToolContext, args: dict[str, Any]) -> dict[str, Any]:
             card = await build(ctx, name, args)
             if not card["ready"]:
@@ -868,7 +939,7 @@ def tools() -> list[Tool]:
             return await save(ctx, name, args)
 
         return Tool(name, description + " Leave out what they did not say: the form asks for it. Never guess.", params, run, writes=True, permission=permission, optional=optional,
-                    summarize=lambda a: summary(name, a), prepare=prepare, roles=MANAGERS if managers else None)
+                    summarize=lambda a: summary(name, a), prepare=prepare, roles=OWNERS if owner else MANAGERS if managers else None)
 
     bill = "bill is the bill number like PUR-2026-0012, or the supplier's name."
     return [
@@ -883,5 +954,6 @@ def tools() -> list[Tool]:
         one("report_damage", f"Some goods of a bill are damaged. {bill} reason is one of {', '.join(REASONS)}.", {}, {"bill": str, "item": str, "qty": float, "reason": str, "notes": str}, "stock_edit"),
         one("supplier_payment", f"Write down money paid to a supplier for a bill, added to what was paid before. No money is sent. {bill} full true when they paid all of the balance.", {}, {"bill": str, "amount": float, "full": bool}, "purchase_edit"),
         one("edit_purchase", f"Change the quantity, purchase rate (rate) or selling rate (sell) of one item on a bill whose goods have not come yet. {bill} rate_basis and sell_basis are per_kg or per_unit.", {}, {"bill": str, "item": str, "qty": float, "rate": float, "rate_basis": str, "sell": float, "sell_basis": str}, "purchase_edit"),
-        one("cancel_purchase", f"Cancel a bill. {bill} reason is why.", {}, {"bill": str, "reason": str}, "purchase_edit"),
+        one("cancel_purchase", f"Cancel a bill. {bill} reason is why. Also when they say delete the bill.", {}, {"bill": str, "reason": str}, "purchase_edit"),
+        *(one(f"delete_{w}", f"Delete {'an' if w == 'item' else 'a'} {w} that nothing uses. {w} is the one that is meant. Only when they clearly said delete or remove.", {}, {w: str}, "delete_access", owner=True) for w in ("item", "supplier", "broker", "category")),
     ]

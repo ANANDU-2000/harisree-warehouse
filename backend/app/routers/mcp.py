@@ -22,6 +22,8 @@ from app.database import get_db
 from app.middleware.rate_limit import SlidingWindowLimiter
 from app.routers.agent_tools import REGISTRY, _ctx
 from app.routers.agent_waiting import BILL, WORDS, hold, hold_bill
+from app.services import ai_risk
+from app.services.must_have import MUST, words
 from app.services import connected_ai as C
 from app.services.agent_reports import TOPICS
 from app.services.notebook_photo import OUTSIDE
@@ -91,7 +93,7 @@ def _tools(ctx: ToolContext) -> list[dict[str, Any]]:
     out = []
     for spec in REGISTRY.describe(ctx):
         name = spec["name"]
-        if name in _HIDDEN:
+        if name in _HIDDEN or (spec["writes"] and not ai_risk.by_tap(name)):
             continue
         tool = REGISTRY._tools[name]
         props: dict[str, Any] = {}
@@ -105,6 +107,8 @@ def _tools(ctx: ToolContext) -> list[dict[str, Any]]:
         title = f"Prepare {WORDS.get(name, 'a change')}" if spec["writes"] else _READS.get(name, name)
         if spec["writes"]:
             desc = f"Prepares a change, saves nothing: the user checks it in Harisree and taps Save. {desc}"
+            if name in MUST:
+                desc += f" Must have: {words(name)}. Ask the user for all that is missing in one message."
         out.append({
             "name": name, "title": title, "description": desc,
             "inputSchema": {"type": "object", "properties": props, "required": list(tool.params), "additionalProperties": False},

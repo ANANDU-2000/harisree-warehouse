@@ -15,6 +15,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Any, Awaitable, Callable
 
+from app.services import ai_risk
 from app.services.staff_view import (
     _LINE_FINANCIAL_KEYS,
     _REPORT_MONEY_KEYS,
@@ -178,6 +179,8 @@ class ToolRegistry:
         tool = self._get(name, ctx)
         if not tool.writes:
             raise ToolError("not_a_write", name)
+        if not ai_risk.by_tap(name):
+            raise ToolError("forbidden", ai_risk.BY_HAND)
         self._check_args(tool, args)
         if tool.prepare is not None:
             args = await tool.prepare(ctx, args)  # may raise ToolError with a message the agent can act on

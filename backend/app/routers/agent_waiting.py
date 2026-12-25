@@ -21,6 +21,7 @@ from app.models.notification import AppNotification
 from app.models.user_session import StaffActivityLog
 from app.routers import agent_live as LIVE
 from app.routers.agent_tools import ACTIVITY_CODE, REGISTRY, DbPendingStore, _ctx
+from app.services import ai_risk
 from app.services import agent_item_card as ITEMS
 from app.services import agent_purchase_card as BUY
 from app.services import agent_records as RECORDS
@@ -38,7 +39,7 @@ WORDS = {
     BILL: "a bill",
     "create_purchase": "a purchase", "create_item": "a new item", "create_supplier": "a new supplier", "create_broker": "a new broker", "edit_supplier": "a change of a supplier", "edit_broker": "a change of a broker", "create_category": "a new category",
     "create_subcategory": "a new subcategory", "edit_item": "a change to an item", "receive_goods": "goods received", "report_damage": "damaged goods", "supplier_payment": "a supplier payment",
-    "edit_purchase": "a change to a bill", "cancel_purchase": "a bill to cancel", "record_physical_count": "a stock count", "adjust_stock": "a stock change", "mark_purchase_arrived": "an arrived delivery",
+    "edit_purchase": "a change to a bill", "cancel_purchase": "a bill to cancel", "delete_item": "an item to delete", "delete_supplier": "a supplier to delete", "delete_broker": "a broker to delete", "delete_category": "a category to delete", "record_physical_count": "a stock count", "adjust_stock": "a stock change", "mark_purchase_arrived": "an arrived delivery",
 }
 
 Member = Annotated[Membership, Depends(require_membership)]
@@ -90,6 +91,8 @@ async def hold(ctx: ToolContext, tool: str, args: dict[str, Any], source: str) -
     t = REGISTRY._get(tool, ctx)
     if not t.writes:
         raise ToolError("not_a_write", tool)
+    if not ai_risk.by_tap(tool):
+        raise ToolError("forbidden", tool)
     REGISTRY._check_args(t, args)
     if len(json.dumps(args, default=str)) > MAX_SIZE:
         raise ToolError("too_long", "This is too long for one request. Send fewer lines.")

@@ -35,8 +35,11 @@ test('a bill ChatGPT read: the new item, then the purchase, one record each', as
   await page.screenshot({ path: `test-results/bill-items-${test.info().project.name}.png`, fullPage: true })
   const items = page.getByTestId('item-card')
   await expect(items).toContainText(fresh)
-  const type = items.getByRole('combobox').first()
-  if (!(await items.getByTestId('item-card-save').isEnabled()) && (await type.count())) await type.selectOption({ index: 1 }).catch(() => {})
+  if (await items.getByText('Which subcategory?').count()) { // asked, unless a known item is much like it
+    await items.getByTestId('new-type-0').getByRole('button').first().click()
+    await items.getByLabel('Subcategory').selectOption({ index: 1 })
+  }
+  await expect(items.getByTestId('item-card-save')).toBeEnabled()
   await items.getByTestId('item-card-save').click()
   const buy = page.getByTestId('purchase-card')
   await expect(buy).toContainText(fresh)
@@ -85,4 +88,23 @@ test('a bill from a new supplier: added on the form, without leaving it', async 
   await page.getByTestId('card-save').click()
   await expect(page.getByTestId('scan-done')).toContainText('All done')
   expect(await count()).toBe(before + 1)
+})
+
+test('a delete asked by an AI tool waits: Keep it changes nothing, Delete removes it', async ({ page }) => {
+  const name = `GONER ${tag}${test.info().project.name.slice(0, 1).toUpperCase()}`
+  await call(`/v1/businesses/${s.businessId}/suppliers`, { method: 'POST', token: s.owner.access, body: JSON.stringify({ name, phone: null }) })
+  const there = async () => JSON.stringify(await call(`/v1/businesses/${s.businessId}/suppliers`, { token: s.owner.access })).includes(name)
+  const r = await callTool(API, key, 'delete_supplier', { supplier: name })
+  expect(r.bad, r.text).toBe(false)
+  expect(await there()).toBe(true)
+  await page.goto('/waiting')
+  await page.getByTestId('waiting-row').filter({ hasText: name }).click()
+  const card = page.getByTestId('change-card')
+  await expect(card).toContainText('cannot be undone')
+  await expect(card.getByTestId('change-card-save')).toHaveText('Delete')
+  await expect(card.getByRole('button', { name: 'Keep it' })).toBeVisible()
+  await noSideways(page)
+  await page.screenshot({ path: `test-results/delete-${test.info().project.name}.png`, fullPage: true })
+  await card.getByTestId('change-card-save').click()
+  await expect.poll(there).toBe(false)
 })
