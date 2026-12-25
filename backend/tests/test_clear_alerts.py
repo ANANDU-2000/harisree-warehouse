@@ -1,6 +1,7 @@
 """Alerts say who, what, how much and when; money goes to the owner only; staff never get what is about them."""
 
 import asyncio
+import uuid
 
 from app.database import async_session_factory
 from app.services.scheduled_notification_jobs import run_evening_summary
@@ -117,3 +118,29 @@ def test_the_evening_message_comes_once_with_money_for_the_owner_only():
     m = t.got(t.manager, "evening_summary")
     assert len(m) == 1 and "₹" not in m[0]["body"]
     assert t.got(t.staff, "evening_summary") == []
+
+
+def test_items_that_do_not_move_are_told_on_monday_only(monkeypatch):
+    from datetime import date
+
+    from app.services import business_time, scheduled_notification_jobs as jobs
+
+    t = Team()
+    t.bought(50)
+    t.count(50)
+
+    async def run(day):
+        async with async_session_factory() as db:
+            assert await jobs._not_moving(db, uuid.UUID(t.bid)) == []  # bought today
+            monkeypatch.setattr(jobs, "_not_moving", two)
+            monkeypatch.setattr(business_time, "business_today", lambda: day)
+            await run_evening_summary(db)
+            monkeypatch.undo()
+
+    async def two(_db, _bid):
+        return ["OLD RICE", "OLD DAL"]
+
+    asyncio.run(run(date(2026, 12, 22)))  # Tuesday
+    assert "Not moving" not in t.got(t.manager, "evening_summary")[0]["body"]
+    asyncio.run(run(date(2026, 12, 21)))  # Monday
+    assert any("Not moving for 60 days: 2 items, most stock: OLD RICE, OLD DAL." in n["body"] for n in t.got(t.manager, "evening_summary"))

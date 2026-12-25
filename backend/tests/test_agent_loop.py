@@ -257,6 +257,10 @@ def test_what_is_this_needs_no_ai():
     item = {"what": "item", "id": "abc"}
     for q in ("What is this?", "what's this page", "explain this item", "ഇത് എന്താണ്?"):
         assert here_plan(q, item) == {"tool": "report", "args": {"topic": "item", "id": "abc"}}
+    bill = {"what": "bill", "id": "b1"}
+    for q in ("Share this bill", "send this on WhatsApp", "please send this bill pdf to the staff", "ഈ ബിൽ അയക്കൂ", "ithu whatsapp share cheyyu".replace("whatsapp ", "")):
+        assert here_plan(q, bill) == {"tool": "report", "args": {"topic": "bill", "id": "b1", "show": "share"}}, q
+        assert here_plan(q, item) is None  # only a bill has a PDF to send
     assert here_plan("what is here", {"guide": "stock"})["args"] == {"topic": "how_to", "name": "stock"}
     assert here_plan("what is this price", item) is None and here_plan("what is this", None) is None
 
@@ -270,3 +274,11 @@ def test_a_writing_tool_without_a_risk_level_is_refused():
     reg.register(Tool("wipe_all", "delete everything", {}, wipe, writes=True, permission="stock_edit", summarize=lambda a: "Wipe"))
     ev = _collect(reg, OWNER, _scripted([{"tool": "wipe_all", "args": {}}] * 10))
     assert not [e for e in ev if e["type"] == "confirm"] and writes == []
+
+
+def test_sending_a_bill_by_its_number_or_supplier():
+    from app.services.agent_loop import quick_plan
+
+    assert quick_plan("Send the last bill of Kalpaka traders on WhatsApp")["args"] == {"topic": "bill", "show": "share", "name": "kalpaka traders"}
+    assert quick_plan("share bill 12 to staff")["args"] == {"topic": "bill", "show": "share", "name": "bill 12"}
+    assert quick_plan("share rice with ravi") is None

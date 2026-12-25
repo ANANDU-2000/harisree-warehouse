@@ -58,6 +58,8 @@ def test_a_bill_a_supplier_and_payments_equal_their_pages():
     assert _report(h, bid, topic="bill", name=old["human_id"])["title"] == r["title"]
     assert _report(h, bid, topic="bill", name=sup)["title"] == f"Bill {new['human_id']}"  # their last one
     assert _report(h, bid, topic="bill", name="bill 99999")["missing"] is True
+    sent = _report(h, bid, topic="bill", id=old["id"], show="share")  # opens the bill at its WhatsApp button; the person is chosen by hand
+    assert sent["action"] == {"label": "Send the PDF", "to": f"/purchase/detail/{old['id']}#share"} and "choose the person" in sent["say"]["en"]
     owed = float(old["total_amount"]) + float(new["total_amount"])
     assert _values(_report(h, bid, topic="supplier", name=sup))["Balance"] == pytest.approx(owed)
     pay = _values(_report(h, bid, topic="payments"))

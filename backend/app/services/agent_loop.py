@@ -48,6 +48,7 @@ _QUICK: tuple[tuple[str, dict[str, Any]], ...] = (
     (r"(what|how much|who) (do|should|must) (we|i) (have to |need to |still )?(owe|pay)( to)?( now| today)?( suppliers?)?|(show )?(the |our |supplier )?(pending |due |late )?(payments|dues)( due| pending)?|(what|how much|which bills?)( is| are)? (left |due )?to pay|(show )?(unpaid|late|due) bills", {"topic": "payments"}),
     (r"(how much|what) (do|should|must) (we|i) (have to |need to |still )?(owe|pay)( to)? (the )?(?P<name>.{2,60})|(what is |show )?(the )?(balance|dues?) (of|to|for) (the )?(?P<name2>.{2,60})", {"topic": "payments"}),
     (r"(show |what is |open )?(me )?(the )?last bill (of|from) (the )?(?P<name>.{2,60})", {"topic": "bill"}),
+    (r"(please )?(share|send|whatsapp) (me )?(the |my )?(last (bill|purchase|order) (of|from) (the )?(?P<name>.{2,60}?)|(?P<name2>(bill|purchase|pur|order)( number| no)?[ -]*\d[\d-]*))( pdf)?( (on|by|in|through) whatsapp| to (the )?(staff|supplier))?", {"topic": "bill", "show": "share"}),
     (r"when did (we|i) last (buy|order|purchase|get) (the )?(?P<name>.{2,60})|(what is |what was |show )?(the )?last (purchase |buying )?(rate|price) (of|for) (the )?(?P<name2>.{2,60})", {"topic": "item"}),
     (r"(show |what is )?(me )?(the )?(history of (?P<name>.{2,60})|(?P<name2>.{2,60}) history)", {"topic": "history"}),
     (r"(show |what is |what are |which items are )?(the )?(slow|slow moving|not moving|dead)( stock| items)?", {"topic": "moving", "show": "slow"}),
@@ -208,12 +209,16 @@ def _clip(obj: Any) -> str:
 # What the person asks about the page itself: no AI is needed to know which record is open.
 _HERE = re.compile(r"(what('?s| is) (this|here|open)( page| item| bill| screen| supplier| broker)?|(explain|tell me about|about) this( page| item| bill| supplier| broker)?|(help|how)( me)? (here|with this page)|what (can|do) i do here|"
                    r"(ഇത്|ഈ പേജ്|ithu|ee page) (എന്താണ്|എന്താ|enthanu|entha)|(ഇവിടെ|ivide) (എന്ത് ചെയ്യണം|എന്താ ചെയ്യേണ്ടത്|enthu cheyyanam))")
+_SHARE_HERE = re.compile(r"(please )?(share|send|whatsapp) (this|it|the)( bill| purchase| order| pdf)*( (on|by|in|through) whatsapp| to (the )?(staff|supplier))*|(ഈ (ബിൽ|ബില്ല്|പർച്ചേസ്|ഓർഡർ)|ഇത്|ithu|ee bill)( whatsapp| വാട്സാപ്പിൽ| വാട്സ്ആപ്പിൽ)? (ഷെയർ ചെയ്യൂ|ഷെയർ ചെയ്യ്|അയക്കൂ|അയക്ക്|അയക്കണം|share cheyyu|share cheyyoo|ayakku|ayakkoo|ayakkanam)")
 _BARE = re.compile(r"[\s?.!,]+")
 
 
 def here_plan(text: str, page: dict[str, Any] | None) -> dict[str, Any] | None:
     """"What is this?" becomes the report of the open record, or the guide steps of a page that shows no record."""
-    if not page or not _HERE.fullmatch(_BARE.sub(" ", _plain((text or "").lower())).strip()):
+    said = _BARE.sub(" ", _plain((text or "").lower())).strip()
+    if page and page.get("what") == "bill" and _SHARE_HERE.fullmatch(said):
+        return {"tool": "report", "args": {"topic": "bill", "id": page["id"], "show": "share"}}
+    if not page or not _HERE.fullmatch(said):
         return None
     if page.get("what"):
         return {"tool": "report", "args": {"topic": page["what"], "id": page["id"]}}

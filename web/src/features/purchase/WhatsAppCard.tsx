@@ -2,7 +2,8 @@
  *  owner has set that up in Settings, Connections. */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { clsx } from 'clsx'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { useLocation } from 'react-router'
 import { api, bizPath } from '@/api/client'
 import type { BusinessBrief } from '@/api/types'
 import { friendlyApiError } from '@/lib/friendlyApiError'
@@ -30,10 +31,13 @@ export function WhatsAppCard({ bid, p, business, prices, lead }: { bid: string; 
       if (r.message) (r.ok ? toast.success : toast.info)(r.message)
     } catch { toast.error('Could not make the PDF. Try again.') } finally { setBusy(null) }
   }
+  // "Share this bill" in the Assistant opens the bill here.
+  const box = useRef<HTMLElement>(null), asked = useLocation().hash === '#share'
+  useEffect(() => { if (asked) box.current?.scrollIntoView({ block: 'center' }) }, [asked])
   const people = q.data?.people ?? []
   if (!p.lines.length) return null
   return (
-    <section className="rounded-2xl border border-border bg-card p-4" data-testid="whatsapp-card" aria-label="WhatsApp">
+    <section ref={box} className={clsx('rounded-2xl border bg-card p-4', asked ? 'border-primary ring-2 ring-primary' : 'border-border')} data-testid="whatsapp-card" aria-label="WhatsApp">
       <h3 className="font-bold">Send the PDF on WhatsApp</h3>
       <div className="mt-3 flex flex-wrap gap-2">
         {prices && <Button loading={busy === 'supplier'} disabled={!!busy} onClick={() => void send('supplier')} data-testid="whatsapp-supplier">To the supplier</Button>}

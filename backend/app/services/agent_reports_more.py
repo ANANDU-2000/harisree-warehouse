@@ -109,9 +109,12 @@ async def bill(ctx: ToolContext, args: dict[str, Any], today: date) -> dict[str,
         q, u = float(x.qty or 0), (x.unit or "").lower()
         r = float(x.landing_cost or 0)
         rows.append({"id": str(x.id), "title": x.item_name, "sub": f"{inr(r)} a {u}" if money and r else None, "value": q, "unit": unit_word(u, q), "kind": "qty", **({"to": f"/catalog/item/{x.catalog_item_id}"} if x.catalog_item_id else {})})
+    share = str(args.get("show") or "").lower() == "share" and not dead
+    if share:  # which person gets it is always chosen by hand
+        en, ml = f"Bill {p.human_id} from {sup} is ready to send. Tap Send the PDF, then choose the person.", f"{p.human_id}, {sup}, അയക്കാൻ റെഡിയാണ്. Send the PDF തൊട്ട്, ആർക്കാണെന്ന് തിരഞ്ഞെടുക്കൂ."
     return {
         "title": f"Bill {p.human_id}", "period": f"{p.purchase_date:%d %b %Y}", "say": {"en": en, "ml": ml}, "metrics": metrics, "rows": rows, "rows_title": "Items" if rows else None, "more": max(0, n - len(rows)),
-        "about": sup, "calls": None, "action": {"label": "Open bill", "to": f"/purchase/detail/{p.id}"}, "source": {"date": p.purchase_date.isoformat(), "to": f"/purchase/detail/{p.id}"},
+        "about": sup, "calls": None, "action": {"label": "Send the PDF", "to": f"/purchase/detail/{p.id}#share"} if share else {"label": "Open bill", "to": f"/purchase/detail/{p.id}"}, "source": {"date": p.purchase_date.isoformat(), "to": f"/purchase/detail/{p.id}"},
     }
 
 

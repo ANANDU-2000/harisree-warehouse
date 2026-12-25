@@ -142,6 +142,14 @@ async def late_now(db: AsyncSession, business_id, today: date) -> tuple[str, str
     return a, b
 
 
+async def _not_moving(db: AsyncSession, business_id) -> list[str]:
+    """Items with stock that nobody bought or used for 60 days, the biggest stock first."""
+    from app.routers.operations import operational_reports_summary
+
+    dead = (await operational_reports_summary(business_id, db, None, stale_days=60))["dead_stock"]
+    return [x["name"] for x in sorted(dead, key=lambda x: -x["current_stock"])]
+
+
 async def run_evening_summary(db: AsyncSession) -> int:
     """One message in the evening for the owner, admin and managers: everything that was not serious enough to tell at once."""
     import logging
@@ -157,6 +165,8 @@ async def run_evening_summary(db: AsyncSession) -> int:
             if not facts["any_stock"]:
                 continue
             body, money = words(facts)
+            if today.weekday() == 0 and (still := await _not_moving(db, business_id)):  # once a week: it does not change from day to day
+                body += f"\nNot moving for 60 days: {len(still)} {'item' if len(still) == 1 else 'items'}, most stock: {', '.join(still[:3])}."
             sent += await tell_leads(
                 db, business_id=business_id, kind="evening_summary", title="Today in the warehouse", body=body, money=money, priority=PRIORITY_MEDIUM,
                 category=CATEGORY_WAREHOUSE, dedupe_key=f"evening_summary:{business_id}:{today.isoformat()}", action_route="/home/activity",
