@@ -5,13 +5,12 @@ $home1 = Join-Path $env:LOCALAPPDATA 'HarisreeWarehouse'
 if (Test-Path -LiteralPath $home1) { throw 'Harisree is already installed here: this test would remove it' }
 $site = Join-Path $env:TEMP "harisree-site-$PID"; New-Item -ItemType Directory -Force (Join-Path $site 'download') | Out-Null
 Copy-Item (Join-Path $New '*') (Join-Path $site 'download')
-'<title>Harisree test page</title><script>chrome.webview.postMessage("Harisree\nSUGAR is out\n/notifications")</script>hello' | Out-File -Encoding utf8 (Join-Path $site 'index.html')
+'<title>Test page</title><script>chrome.webview.postMessage("Harisree\nSUGAR is out\n/notifications")</script>hello' | Out-File -Encoding utf8 (Join-Path $site 'index.html')
 $exe = Join-Path $home1 'current\HarisreeWarehouse.exe'
 function Wait-For([string]$what, [scriptblock]$ok, [int]$s = 60) { foreach ($i in 1..$s) { if (& $ok) { Write-Host "ok: $what"; return }; Start-Sleep 1 }; throw "Did not happen: $what" }
-function Get-Page { try { @(Invoke-RestMethod "http://127.0.0.1:9333/json" -TimeoutSec 3) | ForEach-Object { $_ } | Where-Object type -eq 'page' | Select-Object -First 1 } catch { } }
+function Get-Title { $app.Refresh(); $app.MainWindowTitle } # the app writes there what it shows
 function Get-Installed { (Get-Item -LiteralPath $exe -ErrorAction SilentlyContinue).VersionInfo.FileVersion }
-$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9333'
-$server = Start-Process $Python -ArgumentList '-m', 'http.server', $Port, '--bind', '127.0.0.1', '--directory', "`"$site`"" -PassThru -WindowStyle Hidden
+$server = $null
 $app = $null
 try {
   Start-Process $OldSetup '--silent' -Wait
@@ -20,7 +19,9 @@ try {
 
   $env:HARISREE_TEST_ADDRESS = "http://127.0.0.1:$Port/"
   $app = Start-Process $exe -PassThru
-  Wait-For 'the page opens in it' { (Get-Page).title -eq 'Harisree test page' } 120
+  Wait-For 'without a connection it says so' { (Get-Title) -eq 'Harisree: no connection' } 90
+  $server = Start-Process $Python -ArgumentList '-m', 'http.server', $Port, '--bind', '127.0.0.1', '--directory', "`"$site`"" -PassThru -WindowStyle Hidden
+  Wait-For 'the page opens by itself when the connection is back' { (Get-Title) -like 'Test page*Harisree' }
   Wait-For 'the newer version came by itself' { Test-Path (Join-Path $home1 "packages\*$NewVersion-full.nupkg") } 90
   $second = Start-Process $exe -PassThru; if (-not $second.WaitForExit(15000)) { $second.Kill(); throw 'It opened twice' }
   Start-Sleep 5
@@ -31,7 +32,7 @@ try {
   $env:HARISREE_TEST_ADDRESS = ''
   Start-Sleep 2
   $app = Start-Process $exe -PassThru
-  Wait-For 'the live app opens in it' { $p = Get-Page; $p.url -like 'https://dc.tailcd67a8.ts.net/*' -and $p.title -like '*Harisree*' }
+  Wait-For 'the live app opens in it' { $t = Get-Title; $t -eq 'Harisree Warehouse' -or $t -like '*Harisree' } 90
   $app.Refresh(); [void]$app.CloseMainWindow(); if (-not $app.WaitForExit(20000)) { throw 'The window did not close' }
   Start-Process (Join-Path $home1 'Update.exe') '--uninstall', '--silent' -Wait
   Wait-For 'removed' { -not (Test-Path -LiteralPath $exe) }
@@ -39,7 +40,7 @@ try {
   # What a person at the screen would see, so a failure on GitHub can be understood.
   Write-Host "Failed: $_"
   if ($app) { $app.Refresh(); Write-Host "The app: closed=$($app.HasExited) code=$(if ($app.HasExited) { $app.ExitCode }) window='$($app.MainWindowTitle)'" }
-  foreach ($a in "http://127.0.0.1:$Port/", 'http://127.0.0.1:9333/json') { try { $w = Invoke-WebRequest $a -UseBasicParsing -TimeoutSec 5; Write-Host "$a -> $($w.StatusCode) $($w.Content)" } catch { Write-Host "$a -> $($_.Exception.Message)" } }
+  try { $w = Invoke-WebRequest "http://127.0.0.1:$Port/" -UseBasicParsing -TimeoutSec 5; Write-Host "Test page: $($w.StatusCode)" } catch { Write-Host "Test page: $($_.Exception.Message)" }
   Get-Process msedgewebview2 -ErrorAction SilentlyContinue | Select-Object -First 1 | ForEach-Object { Write-Host "WebView2 $($_.FileVersion) $($_.Path)" }
   Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Level = 2; StartTime = (Get-Date).AddMinutes(-5) } -MaxEvents 5 -ErrorAction SilentlyContinue | Where-Object Message -match 'Harisree|WebView' | ForEach-Object { Write-Host $_.Message }
   try {
@@ -51,6 +52,6 @@ try {
 } finally {
   if ($app -and -not $app.HasExited) { $app.Kill() }
   if (Test-Path (Join-Path $home1 'Update.exe')) { Start-Process (Join-Path $home1 'Update.exe') '--uninstall', '--silent' -Wait }
-  if (-not $server.HasExited) { $server.Kill() }
+  if ($server -and -not $server.HasExited) { $server.Kill() }
   Remove-Item -LiteralPath $site -Recurse -Force -ErrorAction SilentlyContinue
 }

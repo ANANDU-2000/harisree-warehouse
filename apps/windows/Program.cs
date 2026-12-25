@@ -74,12 +74,13 @@ namespace Harisree
 
         public MainWindow()
         {
-            Text = Program.Name;
+            Text = "Opening Harisree…";
             Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
             BackColor = Color.FromArgb(247, 249, 246);
             AutoScaleMode = AutoScaleMode.Dpi;
             MinimumSize = new Size(420, 560);
-            Size = new Size(1280, 820);
+            var room = Screen.PrimaryScreen.WorkingArea; // never larger than a small screen
+            Size = new Size(Math.Min(1280, room.Width), Math.Min(820, room.Height));
             StartPosition = FormStartPosition.CenterScreen;
             RestorePlace();
             Controls.AddRange(new Control[] { view, words, again });
@@ -119,7 +120,7 @@ namespace Harisree
             web.NewWindowRequested += OnNewWindow;
             web.NavigationStarting += (_, a) => { if (!Program.Ours(a.Uri) && !a.Uri.StartsWith("blob:") && a.Uri != "about:blank") { a.Cancel = true; Outside(a.Uri); } };
             web.NavigationCompleted += (_, a) => Opened(a);
-            web.DocumentTitleChanged += (_, _) => Text = web.DocumentTitle.Contains("Harisree") || web.DocumentTitle.Length == 0 ? Program.Name : $"{web.DocumentTitle} · Harisree";
+            web.DocumentTitleChanged += (_, _) => Named();
             web.ProcessFailed += (_, a) => { if (a.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited) Later(() => { Application.Restart(); }); else Later(Open); };
             web.WebMessageReceived += OnMessage;
             Open();
@@ -138,9 +139,18 @@ namespace Harisree
             var bad = !a.IsSuccess && a.HttpStatusCode == 0 && a.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled && a.WebErrorStatus != CoreWebView2WebErrorStatus.ConnectionAborted;
             view.Visible = !bad;
             words.Visible = again.Visible = bad;
+            reached = !bad;
+            Named();
             if (!bad) return;
             words.Text = "Harisree cannot be reached.\nCheck the internet. It tries again by itself.";
             retry.Start();
+        }
+
+        bool reached;
+        void Named()
+        {
+            var page = view.CoreWebView2.DocumentTitle;
+            Text = !reached ? "Harisree: no connection" : page.Length == 0 || page.Contains("Harisree") ? Program.Name : $"{page} · Harisree";
         }
 
         /// Microphone, camera and messages only for our own page.
