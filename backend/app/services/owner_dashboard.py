@@ -105,7 +105,7 @@ async def build_owner_dashboard(
             .select_from(WhatsAppDeliveryLog)
             .where(
                 WhatsAppDeliveryLog.business_id == business_id,
-                WhatsAppDeliveryLog.status.in_(("pending_manual", "failed")),
+                WhatsAppDeliveryLog.status == "failed",
             )
         )
     ).scalar() or 0

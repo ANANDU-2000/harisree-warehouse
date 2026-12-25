@@ -140,8 +140,8 @@ class WhatsAppDeliveryLog(Base):
     )
     recipient_number: Mapped[str | None] = mapped_column(String(32), nullable=True)
     status: Mapped[str] = mapped_column(
-        String(32), default="pending_manual", index=True
-    )  # sent|failed|pending_manual
+        String(32), default="waiting", index=True
+    )  # waiting|sending|sent|delivered|read|failed|stopped
     attempt_count: Mapped[int] = mapped_column(Integer, default=0)
     last_attempted_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True

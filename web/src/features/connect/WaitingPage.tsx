@@ -132,7 +132,7 @@ function OpenOne({ bid, id, back }: { bid: string; id: string; back: () => void 
         : !r ? <ErrorState message="Could not open this" onRetry={() => void q.refetch()} />
         : (
           <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
-            <p className="text-[15px] text-muted">{r.source} prepared this, {formatDateTime(r.created_at)}. Nothing is saved until you tap Save.</p>
+            <p className="text-[15px] text-muted">{r.source} prepared this, {formatDateTime(r.created_at)}. {r.kind === 'change' && (r.card as ChangeCardData | null)?.action.startsWith('delete_') ? 'Nothing is deleted until you tap Delete.' : 'Nothing is saved until you tap Save.'}</p>
             {!r.card ? (
               <div className="grid justify-items-start gap-3 rounded-2xl border border-border bg-card p-4"><p className="text-[17px] font-semibold text-text">{r.problem}</p><Button variant="secondary" onClick={no}>Reject</Button></div>
             ) : r.kind === 'bill' ? <><BillSteps bid={bid} first={(r.card as { steps: PhotoStep[] }).steps} save={post} onEnd={finish} end={(n) => <div className="flex flex-wrap justify-center gap-3">{!n && <Button variant="secondary" onClick={no}>Remove this bill</Button>}<Button onClick={back}>Back to the list</Button></div>} /><button type="button" onClick={no} className="min-h-12 justify-self-center px-4 text-[15px] font-semibold text-error" data-testid="bill-reject" hidden={ended}>Reject the whole bill</button></>

@@ -309,6 +309,39 @@ def build_supplier_ledger_pdf(
     return buf.getvalue()
 
 
+def build_staff_order_pdf(*, business_label: str, purchase: TradePurchase, lines: list[TradePurchaseLine], how: str = "new") -> bytes:
+    """What staff need to receive the goods: who sends what, and how much. No price, rate or total, ever."""
+    from xml.sax.saxutils import escape
+
+    buf = io.BytesIO()
+    doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=14 * mm, rightMargin=14 * mm, topMargin=14 * mm, bottomMargin=14 * mm, title=f"Order {purchase.human_id}")
+    st = getSampleStyleSheet()
+    big, cell = st["Normal"].clone("big", fontSize=12, leading=17), st["Normal"].clone("cell", fontSize=12, leading=15)
+
+    def num(x: object) -> str:
+        return f"{Decimal(str(x or 0)):,.3f}".rstrip("0").rstrip(".")
+
+    def who(row: object, word: str) -> str:
+        return f"{word}: <b>{escape(getattr(row, 'name', '') or '')}</b>" + (f", {escape(row.phone)}" if getattr(row, "phone", None) else "") if row is not None else ""
+
+    head = {"cancelled": "Order cancelled", "changed": "Order changed"}.get(how, "New order")
+    day = purchase.purchase_date.strftime("%d %b %Y") if purchase.purchase_date else ""
+    story: list = [Paragraph(escape(business_label), st["Title"]), Paragraph(f"{head} {escape(str(purchase.human_id or ''))}", st["Heading2"])]
+    if how == "cancelled":
+        story.append(Paragraph("<b>Do not receive these goods.</b>", big))
+    story += [Paragraph("<br/>".join(x for x in (f"Date: {day}", who(purchase.supplier_row, "Supplier"), who(purchase.broker_row, "Broker")) if x), big), Spacer(1, 10)]
+    data: list = [["Item", "Quantity", "Kg"]]
+    for ln in lines:
+        data.append([Paragraph(escape((ln.item_name or "").strip()), cell), f"{num(ln.qty)} {(ln.unit or '').strip()}", num(ln.total_weight) if ln.total_weight else ""])
+    table = Table(data, repeatRows=1, colWidths=[112 * mm, 40 * mm, 30 * mm])
+    table.setStyle(TableStyle([
+        ("FONTSIZE", (0, 0), (-1, -1), 12), ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"), ("ALIGN", (1, 0), (-1, -1), "RIGHT"), ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("LINEBELOW", (0, 0), (-1, -1), 0.5, colors.lightgrey), ("TOPPADDING", (0, 0), (-1, -1), 6), ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+    ]))
+    doc.build([*story, table])
+    return buf.getvalue()
+
+
 def build_purchase_order_pdf(
     *,
     business_label: str,

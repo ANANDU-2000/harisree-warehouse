@@ -23,6 +23,7 @@ import {
 } from './domain/detailDisplay'
 import { formatLineQtyWeight, purchasePackSummary } from './domain/packDisplay'
 import { deliveryOf, isDeliveryCommitted, parseTradePurchase, statusOf, type TradePurchase } from './domain/tradePurchase'
+import { WhatsAppCard } from './WhatsAppCard'
 import { invalidatePurchases, purchaseKeys } from './queries'
 
 class PurchaseUnavailableError extends Error {
@@ -293,6 +294,7 @@ function LoadedPurchase({ p, showRefreshBanner, embedded, hideFinancials, onBack
             ]} />
           )}
           {!hideFinancials && <ChargesAndBalance p={p} agg={agg} startOpen={twoColumns} />}
+          {p.storedStatus.toLowerCase() !== 'draft' && <WhatsAppCard bid={bid} p={p} business={business} prices={!hideFinancials} lead={ownerOrManager} />}
           <DamageSection key={damageRev} purchaseId={p.id} canReport={staff || ownerOrManager} canManageStatus={ownerOrManager} onReport={() => setSheet('damage')} />
           <DeliveryTimeline p={p} />
         </div>

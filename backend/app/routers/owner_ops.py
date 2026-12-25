@@ -14,6 +14,7 @@ from app.database import get_db
 from app.deps import (
     get_current_user,
     require_membership,
+    require_owner_membership,
     require_owner_or_admin_membership,
 )
 from app.models import Membership, User
@@ -60,7 +61,7 @@ def _sees_all_tasks(m: Membership, user: User | None = None) -> bool:
 @credentials_router.get("")
 async def get_credentials(
     business_id: uuid.UUID,
-    _m: Annotated[Membership, Depends(require_owner_or_admin_membership)],
+    _m: Annotated[Membership, Depends(require_owner_membership)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
     del _m
@@ -76,8 +77,8 @@ async def put_credential(
     user: Annotated[User, Depends(get_current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
-    if credential_type in ("gemini_key", "groq_key", "openai_key", "openrouter_key") and m.role != "owner":
-        raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Only the owner can change the AI keys.")
+    if (m.role or "").lower() != "owner":
+        raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Only the owner can change keys.")
     try:
         row = await pc.upsert_credential(
             db,
@@ -235,37 +236,3 @@ async def owner_dashboard(
 ) -> dict[str, Any]:
     del _m
     return await od.build_owner_dashboard(db, business_id)
-
-
-@owner_router.get("/whatsapp-deliveries")
-async def list_whatsapp_deliveries(
-    business_id: uuid.UUID,
-    _m: Annotated[Membership, Depends(require_owner_or_admin_membership)],
-    db: Annotated[AsyncSession, Depends(get_db)],
-):
-    from app.services import whatsapp_po_delivery as wad
-
-    del _m
-    rows = await wad.list_deliveries(db, business_id)
-    return {"items": [wad.delivery_to_dict(r) for r in rows]}
-
-
-@owner_router.post("/whatsapp-deliveries/{po_id}/resend")
-async def resend_whatsapp_delivery(
-    business_id: uuid.UUID,
-    po_id: uuid.UUID,
-    _m: Annotated[Membership, Depends(require_owner_or_admin_membership)],
-    user: Annotated[User, Depends(get_current_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
-):
-    from app.services import whatsapp_po_delivery as wad
-
-    del _m
-    row = await wad.deliver_po_whatsapp(
-        db,
-        business_id=business_id,
-        po_id=po_id,
-        actor_id=user.id,
-        force=True,
-    )
-    return wad.delivery_to_dict(row)

@@ -6,11 +6,11 @@ from pydantic import BaseModel, Field
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.config import get_settings
 from app.database import get_db
 from app.deps import get_current_user
 from app.models import Membership, User
 from app.models.push_subscription import PushSubscription
+from app.services.push_sender import alert_keys
 
 router = APIRouter(prefix="/v1/push", tags=["push"])
 
@@ -31,9 +31,11 @@ class PushUnsubscribeIn(BaseModel):
 
 
 @router.get("/public-key")
-async def public_key(user: Annotated[User, Depends(get_current_user)]) -> dict[str, str | None]:
-    """VAPID public key for the browser; null when Web Push is not configured on this server."""
-    return {"public_key": get_settings().vapid_public_key or None}
+async def public_key(user: Annotated[User, Depends(get_current_user)], db: Annotated[AsyncSession, Depends(get_db)], business_id: uuid.UUID | None = None) -> dict[str, str | None]:
+    """The public alert key of the shop, for the browser. The server makes it the first time."""
+    mine = (await db.execute(select(Membership.business_id).where(Membership.user_id == user.id, *([Membership.business_id == business_id] if business_id else [])).limit(1))).scalar_one_or_none()
+    keys = await alert_keys(db, mine) if mine else None
+    return {"public_key": keys[1] if keys else None}
 
 
 @router.post("/subscribe", status_code=status.HTTP_204_NO_CONTENT)

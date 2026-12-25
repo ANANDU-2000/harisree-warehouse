@@ -191,8 +191,15 @@ async def view(db: AsyncSession, business_id: uuid.UUID) -> dict[str, Any]:
 
 
 async def parts(db: AsyncSession, business_id: uuid.UUID) -> list[dict[str, Any]]:
-    """What must be set up to work: phone alerts for now; more parts add themselves here."""
-    from app.services.push_sender import push_enabled
+    """What must be set up to work."""
+    from app.models.owner_ops import WhatsAppDeliveryLog as Log
+    from app.services import whatsapp_po_delivery as W
+    from app.services.push_sender import alert_keys
 
-    on = push_enabled()
-    return [{"name": "Phone alerts", "ok": on, "say": "Ready" if on else "Not switched on for this server yet"}]
+    on = await alert_keys(db, business_id) is not None
+    out = [{"name": "Phone alerts", "ok": on, "say": "Ready" if on else "Not switched on for this server yet"}]
+    if await W.keys(db, business_id) is None:
+        return [*out, {"name": "WhatsApp orders", "ok": None, "say": "Not set up. It is optional: Settings, Connections."}]
+    last = (await db.execute(select(Log).where(Log.business_id == business_id, Log.status.notin_(("waiting", "sending", "stopped"))).order_by(Log.created_at.desc()).limit(1))).scalar_one_or_none()
+    bad = last is not None and last.status == "failed"
+    return [*out, {"name": "WhatsApp orders", "ok": not bad, "say": (last.error_message or "The last one failed") if bad else "Ready"}]

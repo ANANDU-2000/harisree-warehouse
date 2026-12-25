@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parseTradePurchase } from '../domain/tradePurchase'
-import { amountInWordsInr, buildPurchasePdf, buildPurchaseSharePdfFileName, safePdfText, summaryBreakdown, validatePurchaseForExport } from './purchasePdf'
+import { amountInWordsInr, buildPurchasePdf, buildPurchaseSharePdfFileName, safePdfText, summaryBreakdown, validatePurchaseForExport, waNumber } from './purchasePdf'
 
 const p = parseTradePurchase({
   id: 'a1', human_id: 'PUR-2026-0007', purchase_date: '2026-12-05', supplier_name: 'Ravi Traders & Co', total_amount: '27775',
@@ -30,6 +30,19 @@ describe('purchase PDF (purchase_pdf.dart / purchase_invoice_pdf_layout.dart)', 
   it('validation', () => {
     expect(validatePurchaseForExport({ ...p, lines: [] }).message).toBe('This purchase has no line items to export.')
     expect(validatePurchaseForExport(p).ok).toBe(true)
+  })
+  it('the order for staff has no money in it', async () => {
+    const biz = { id: 'b', name: 'Harisree', role: 'owner', phone: '9876500000' }
+    const raw = async (prices: boolean) => [...(await buildPurchasePdf({ ...p, paymentDays: 15 }, biz, prices)).output().matchAll(/\((.*?)\) Tj/g)].map((m) => m[1]).join('\n')
+    const money = /Rs\.|2,?750|27,?775|27,?500|\bRate|FINAL TOTAL|Subtotal|rupees|Commission|Due|Payment|Status/i
+    expect(await raw(true)).toMatch(money)
+    const staff = await raw(false)
+    expect(staff).not.toMatch(money)
+    expect(staff).toContain('SUGAR 50KG')
+    expect(staff).toContain('500')
+  })
+  it('numbers for wa.me', () => {
+    expect(['98765 43210', '+91 98765 43210', '098765 43210', '+971 50 123 4567', '12345', '1234567890', '', null].map(waNumber)).toEqual(['919876543210', '919876543210', '919876543210', '971501234567', '', '', '', ''])
   })
   it('builds a PDF document', async () => {
     const doc = await buildPurchasePdf(p, { id: 'b', name: 'Harisree', role: 'owner', phone: '9876500000' })

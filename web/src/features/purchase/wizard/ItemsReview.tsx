@@ -3,6 +3,7 @@
  * widgets/purchase_entry_summary_strip.dart, wizard/purchase_review_tally_step.dart and widgets/purchase_saved_sheet.dart.
  * All money shown here is from POST /preview-lines (or the saved purchase); nothing is recomputed.
  */
+import type { ReactNode } from 'react'
 import { ChevronRight, Pencil, Plus, Trash2 } from '@/ui/icons'
 import { Button, Sheet, SuccessTick, confirm, formatDate, formatMoney } from '@/ui'
 import type { Row } from '../api'
@@ -186,9 +187,9 @@ export function ReviewStep({ preview, onEditLine, showProfit }: { preview: Row |
   )
 }
 
-export type SavedChoice = 'delivery_yes' | 'delivery_no' | 'add_more' | 'edit_missing' | 'later_missing' | 'home' | 'detail' | 'share' | 'print' | 'email'
+export type SavedChoice = 'delivery_yes' | 'delivery_no' | 'add_more' | 'edit_missing' | 'later_missing' | 'home' | 'detail' | 'print' | 'email'
 /** purchase_saved_sheet.dart */
-export function SavedSheet({ saved, wasEdit, fallback, onChoose }: { saved: Row | null; wasEdit: boolean; fallback: { supplier: string | null; date: Date }; onChoose: (c: SavedChoice) => void }) {
+export function SavedSheet({ saved, wasEdit, fallback, onChoose, send }: { send?: ReactNode; saved: Row | null; wasEdit: boolean; fallback: { supplier: string | null; date: Date }; onChoose: (c: SavedChoice) => void }) {
   if (!saved) return null
   const sup = String(saved.supplier_name ?? '').trim() || fallback.supplier?.trim() || 'Supplier —'
   const date = formatDate(String(saved.purchase_date ?? '') || ymd(fallback.date))
@@ -223,11 +224,11 @@ export function SavedSheet({ saved, wasEdit, fallback, onChoose }: { saved: Row 
             <div className="btn-fill grid grid-cols-2 gap-3"><Button variant="secondary" block onClick={() => onChoose('delivery_no')}>Not yet</Button><Button block onClick={() => onChoose('delivery_yes')}>Yes, receive</Button></div>
           </div>
         )}
+        {send}
         <div className="flex flex-col divide-y divide-border rounded-2xl border border-border">
           {item('detail', 'View bill')}
           {missing && item('edit_missing', 'Add missing details', 'Broker, payment days or freight are not filled in')}
           {item('add_more', 'New purchase')}
-          {item('share', 'Share PDF')}
           {item('print', 'Print')}
           {item('email', 'Email')}
         </div>

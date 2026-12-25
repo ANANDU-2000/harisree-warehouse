@@ -11,6 +11,7 @@ import { friendlyApiError } from '@/lib/friendlyApiError'
 import { Pencil } from '@/ui/icons'
 import { Button, EmptyState, ErrorState, formatDateTime, HeaderAction, Input, ListCard, PageHeader, RowText, SectionTitle, Segmented, Select, Sheet, SkeletonList, StatStrip, confirm, toast } from '@/ui'
 import { deleteUser, patchUser, resetPassword, usersKey, type Obj } from './usersApi'
+import { OrderPeople } from './OrderPeople'
 import { userStatus } from './UsersPage'
 
 const s = (v: unknown) => (v == null ? '' : String(v))
@@ -67,6 +68,7 @@ export default function UserProfilePage() {
             {([['Email', s(u.email)], ['Phone', s(u.phone)], ['Status', userStatus(u)], ['Last login', u.last_login_at != null ? formatDateTime(s(u.last_login_at)) : ''], ['Notes', s(u.notes)]] as const).filter(([, v]) => v).map(([k, v]) => (
               <li key={k} className="flex min-h-12 items-center justify-between gap-4 px-4 py-2.5 text-[15px]"><span className="shrink-0 text-muted">{k}</span><span className="min-w-0 text-right font-medium break-words text-text">{v}</span></li>))}
           </ListCard>
+          {(me?.role === 'owner' || me?.role === 'admin') && active && <div className="mt-3 overflow-hidden rounded-2xl border border-border bg-card"><OrderPeople bid={bid} only={userId} /></div>}
           {canAdmin && !isOwnerRole && (
             <>
               <SectionTitle>Account</SectionTitle>

@@ -1,5 +1,5 @@
 /** Ports: owner_command_center_page.dart (/settings/owner-dashboard) and backup_page.dart (/settings/backup). */
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { api, apiBlob, bizPath } from '@/api/client'
@@ -20,17 +20,14 @@ const Quiet = ({ title, sub, link, onClick }: { title: string; sub?: string; lin
 )
 
 export function OwnerDashboardPage() {
-  const bid = useBusinessId(); const nav = useNavigate(); const qc = useQueryClient()
+  const bid = useBusinessId(); const nav = useNavigate();
   const dash = useQuery({ queryKey: ['ops', bid, 'owner-dashboard'], enabled: !!bid, queryFn: () => api<Obj>(bizPath(bid, '/owner/dashboard')) })
-  const wa = useQuery({ queryKey: ['ops', bid, 'owner-wa'], enabled: !!bid, queryFn: () => api<Obj>(bizPath(bid, '/owner/whatsapp-deliveries')) })
-  const resend = useMutation({ mutationFn: (po: string) => api(bizPath(bid, `/owner/whatsapp-deliveries/${po}/resend`), { method: 'POST' }), onSuccess: () => { toast.success('Resend queued'); void qc.invalidateQueries({ queryKey: ['ops', bid, 'owner-wa'] }) }, onError: (e) => toast.error(friendlyApiError(e)) })
   const d = dash.data ?? {}
   const exceptions = (d.exceptions as Obj[]) ?? []; const staff = Object.entries(o(d.staff_performance)).length ? Object.entries(o(d.staff_performance)) : ((d.staff_performance as Obj[]) ?? []).map((x) => [s(x.staff_id), x] as [string, Obj])
   const stock = o(d.stock); const backup = o(d.backup)
-  const deliveries = ((wa.data?.items ?? wa.data?.deliveries ?? []) as Obj[])
   return (
     <div data-testid="owner-dashboard-page" className="mx-auto max-w-5xl">
-      <PageHeader title="Owner command center" actions={<HeaderAction variant="ghost" label="Refresh" icon={<RefreshCw className="size-5" />} onClick={() => { void dash.refetch(); void wa.refetch() }} />} />
+      <PageHeader title="Owner command center" actions={<HeaderAction variant="ghost" label="Refresh" icon={<RefreshCw className="size-5" />} onClick={() => void dash.refetch()} />} />
       {dash.isLoading ? <SkeletonList rows={5} /> : dash.isError ? <ErrorState message={friendlyApiError(dash.error)} onRetry={() => void dash.refetch()} /> : (
         <div>
           <StatStrip data-testid="owner-summary" items={[
@@ -38,7 +35,7 @@ export function OwnerDashboardPage() {
             { label: 'Out of stock', value: num(stock.out_count), tone: num(stock.out_count) ? 'text-error' : undefined },
             { label: 'Spend (7d)', value: formatMoney(num(o(d.comparison).spend_last_7_days)) },
             { label: 'Damage pending', value: num(o(d.damage).pending_count) },
-            { label: 'WhatsApp queue', value: num(o(d.whatsapp).needs_attention) },
+            { label: 'WhatsApp not sent', value: num(o(d.whatsapp).needs_attention) },
             { label: 'AI requests today', value: num(o(d.ai_usage).requests_today) },
             { label: 'Last backup', value: backup.last_at ? formatDate(s(backup.last_at)) : 'None' },
             { label: 'Backup status', value: s(backup.last_status) || 'None' },
@@ -55,10 +52,6 @@ export function OwnerDashboardPage() {
                 : <ListCard>{staff.map(([id, v]) => <li key={id} className="flex min-h-14 items-center px-4 py-2"><RowText title={`Staff ${id}`} sub={`done ${num(o(v).completed)} · pending ${num(o(v).pending)} · rejected ${num(o(v).rejected)}`} /></li>)}</ListCard>}
             </section>
           </div>
-          <SectionTitle>WhatsApp PO deliveries</SectionTitle>
-          {deliveries.length === 0 ? <Quiet title="No delivery attempts yet" /> : <ListCard>{deliveries.map((w) => (
-            <li key={s(w.po_id)} className="flex min-h-14 items-center gap-2 py-2 pr-2 pl-4"><RowText wrap title={`${s(w.status)} · PO ${s(w.po_id)}`} sub={s(w.error_message)} />
-              {(w.status === 'failed' || w.status === 'pending_manual') && <Button small className="px-3.5" onClick={() => resend.mutate(s(w.po_id))}>Resend</Button>}</li>))}</ListCard>}
         </div>)}
     </div>
   )

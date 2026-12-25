@@ -24,8 +24,8 @@ ALLOWED_TYPES = frozenset(
         "groq_key",
         "openai_key",
         "whatsapp_api_key",
-        "whatsapp_staff_number",
         "whatsapp_phone_number_id",
+        "whatsapp_app_secret",
     }
 )
 

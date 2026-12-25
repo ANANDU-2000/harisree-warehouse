@@ -25,6 +25,7 @@ import { itemMemory, supplierUsualItems } from '@/features/learning/learning'
 import { GuideButton } from '@/features/guide/GuideButton'
 import { ItemEntrySheet } from './wizard/ItemEntrySheet'
 import { ItemsList, ReviewStep, SavedSheet, SummaryStrip, type SavedChoice } from './wizard/ItemsReview'
+import { WhatsAppCard } from './WhatsAppCard'
 import { PartyStep, TermsStep } from './wizard/PartyTerms'
 import { TalkLines } from './wizard/TalkLines'
 import { unfinished } from './wizard/fromCard'
@@ -424,10 +425,10 @@ function Wizard({ purchaseId }: { purchaseId: string | null }) {
       case 'later_missing': break
       case 'home': go(isStaff ? '/purchase' : '/home'); break
       case 'detail': go(`/purchase/detail/${id}`); break
-      case 'share': case 'print': {
+      case 'print': {
         const pdf = await import('./pdf/purchasePdf')
         const p = parseTradePurchase(s.row)
-        const r = await (c === 'share' ? pdf.sharePurchasePdf : pdf.printPurchasePdf)(bid, p, business)
+        const r = await pdf.printPurchasePdf(bid, p, business)
         if (r.ok) toast.success(r.message); else toast.error(r.message)
         break
       }
@@ -578,6 +579,7 @@ function Wizard({ purchaseId }: { purchaseId: string | null }) {
         onCommit={commitLine} onClose={() => { setSheet({ open: false, index: null }); setPrefillLine(null) }} onDefaultsResolved={onDefaultsResolved} />
 
       <SavedSheet saved={saved?.row ?? null} wasEdit={saved?.wasEdit ?? false} fallback={saved?.fallback ?? { supplier: null, date: new Date() }}
+        send={saved && !isStaff && <WhatsAppCard bid={bid} p={parseTradePurchase(saved.row)} business={business} prices lead={false} />}
         onChoose={(c) => void onSaved(c)} />
 
       {exitAsk && (

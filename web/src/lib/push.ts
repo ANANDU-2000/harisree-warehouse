@@ -22,11 +22,14 @@ export async function currentPushEndpoint(): Promise<string | null> {
 
 export async function enablePush(businessId: string): Promise<void> {
   if (!pushSupported()) throw new Error('This browser does not support push alerts. On iPhone, add the app to the Home Screen first.')
-  const key = (await api<{ public_key: string | null }>('/v1/push/public-key')).public_key
+  const key = (await api<{ public_key: string | null }>(`/v1/push/public-key?business_id=${businessId}`)).public_key
   if (!key) throw new Error('Push alerts are not switched on for this server yet.')
   if ((await Notification.requestPermission()) !== 'granted') throw new Error('Notifications are blocked. Allow them in the browser settings.')
   const reg = await registration()
-  const sub = (await reg.pushManager.getSubscription()) ?? (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(key) }))
+  let old = await reg.pushManager.getSubscription()
+  const was = old?.options.applicationServerKey, now = b64ToBytes(key)
+  if (old && was && String(new Uint8Array(was)) !== String(now)) { await old.unsubscribe(); old = null } // made with a key the server no longer has
+  const sub = old ?? (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: now }))
   const j = sub.toJSON()
   await api('/v1/push/subscribe', { method: 'POST', body: { business_id: businessId, endpoint: sub.endpoint, keys: { p256dh: j.keys?.p256dh, auth: j.keys?.auth } } })
 }

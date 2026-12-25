@@ -42,6 +42,7 @@ from app.routers import (
     mcp,
     oauth,
     push,
+    connections,
     sales,
     auth,
     catalog,
@@ -321,6 +322,13 @@ async def lifespan(app: FastAPI):
                     await app_health.warn_owner(sess, await app_health.keep_faults(sess))
             except Exception as e:  # noqa: BLE001
                 logger.warning("minute_tick failed: %s", type(e).__name__)
+            try:
+                from app.services import whatsapp_po_delivery
+
+                async with async_session_factory() as sess:
+                    await whatsapp_po_delivery.send_due(sess)
+            except Exception as e:  # noqa: BLE001
+                logger.warning("order messages failed: %s", type(e).__name__)
 
         async def _nightly_backup_tick() -> None:
             """02:00 IST — JSON backup per business (staggered vs due_soon / evening)."""
@@ -930,6 +938,8 @@ app.include_router(stock_audits.router)
 app.include_router(stock.router)
 app.include_router(operations.router)
 app.include_router(push.router)
+app.include_router(connections.router)
+app.include_router(connections.meta)
 app.include_router(sales.router)
 app.include_router(users.router)
 app.include_router(users.activity_router)

@@ -42,7 +42,7 @@ from app.schemas.trade_purchases import (
     PurchaseLifecycleEventOut,
     PurchaseLifecycleTransitionIn,
 )
-from app.services import purchase_alerts, purchase_receive
+from app.services import purchase_alerts, purchase_receive, whatsapp_po_delivery
 from app.services import trade_purchase_service as tps
 from app.services.staff_view import (
     redact_trade_purchase_dict,
@@ -516,6 +516,7 @@ async def create_trade_purchase(
             item_ids=_catalog_item_ids_from_create(body),
         )
         await purchase_alerts.rate_changed(db, business_id, user, _m.role, out)
+        await whatsapp_po_delivery.order_saved(db, business_id, _m.role, out)
         return out
     except tps.TradePurchaseValidationError as e:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, detail=e.details) from e

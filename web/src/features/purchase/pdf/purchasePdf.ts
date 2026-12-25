@@ -170,7 +170,8 @@ function fetchLogo(url: string | null | undefined): Promise<string | null> {
 }
 
 /* ---- buildProfessionalPurchaseInvoiceDoc ---- */
-export async function buildPurchasePdf(p: TradePurchase, biz: BusinessBrief | null): Promise<jsPDF> {
+/** ``prices`` false = the order for staff: what comes and how much of it, no rate, total, due date or payment. */
+export async function buildPurchasePdf(p: TradePurchase, biz: BusinessBrief | null, prices = true): Promise<jsPDF> {
   const doc = new jsPDF({ unit: 'mm', format: 'a4' })
   const M = 14, W = 210 - 2 * M, BOTTOM = 297 - M
   const black = [0, 0, 0] as const, muted = [100, 116, 139] as const, border = [203, 213, 225] as const
@@ -204,10 +205,10 @@ export async function buildPurchasePdf(p: TradePurchase, biz: BusinessBrief | nu
   y += text('Order', rightX, 11, { bold: true, align: 'right' }) + 1
   y += text(`No. ${empty(p.humanId)}`, rightX, 9, { align: 'right' })
   if (p.invoiceNumber?.trim()) y += text(`Bill / ref: ${safePdfText(p.invoiceNumber)}`, rightX, 9, { c: muted, align: 'right' })
-  y += text(`Date: ${dateTimeFmt(p.purchaseDate)}`, rightX, 9, { align: 'right' })
-  if (p.paymentDays != null) y += text(`Payment days: ${p.paymentDays}`, rightX, 9, { align: 'right' })
-  if (p.dueDate) y += text(`Due: ${dateFmt(p.dueDate)}`, rightX, 9, { align: 'right' })
-  y += text(`Status: ${PURCHASE_STATUS_LABEL[statusOf(p)]}`, rightX, 9, { c: muted, align: 'right' })
+  y += text(`Date: ${dateFmt(p.purchaseDate)}`, rightX, 9, { align: 'right' })
+  if (prices && p.paymentDays != null) y += text(`Payment days: ${p.paymentDays}`, rightX, 9, { align: 'right' })
+  if (prices && p.dueDate) y += text(`Due: ${dateFmt(p.dueDate)}`, rightX, 9, { align: 'right' })
+  if (prices || statusOf(p) === 'cancelled') y += text(`Status: ${PURCHASE_STATUS_LABEL[statusOf(p)]}`, rightX, 9, { c: muted, align: 'right' })
   y = Math.max(y, leftEnd) + 3
   hline(y)
   y += 4
@@ -221,7 +222,7 @@ export async function buildPurchasePdf(p: TradePurchase, biz: BusinessBrief | nu
     for (const r of rows) { y = yy; yy += text(r.t, x + 2, 9, { bold: r.bold, c: r.c, maxW: colW - 4 }) }
     return yy
   }
-  const commLine = commissionBrokerLine(p, s.commission)
+  const commLine = prices ? commissionBrokerLine(p, s.commission) : null
   const e1 = block(M, 'Supplier', [
     { t: empty(p.supplierName), bold: true }, { t: `Phone: ${empty(p.supplierPhone)}` },
     ...(p.supplierAddress?.trim() ? [{ t: safePdfText(p.supplierAddress), c: muted }] : []), { t: `GSTIN: ${empty(p.supplierGst)}` },
@@ -238,7 +239,7 @@ export async function buildPurchasePdf(p: TradePurchase, biz: BusinessBrief | nu
   // line items table
   const cols = [
     { h: 'Item', w: 0, a: 'left' as const }, { h: 'Qty', w: 16, a: 'right' as const }, { h: 'Unit', w: 14, a: 'center' as const },
-    { h: 'P Rate', w: 30, a: 'right' as const }, { h: 'S Rate', w: 30, a: 'right' as const }, { h: 'Total', w: 28, a: 'right' as const },
+    ...(prices ? [{ h: 'P Rate', w: 30, a: 'right' as const }, { h: 'S Rate', w: 30, a: 'right' as const }, { h: 'Total', w: 28, a: 'right' as const }] : [{ h: 'Kg', w: 24, a: 'right' as const }]),
   ]
   cols[0]!.w = W - cols.slice(1).reduce((a, c) => a + c.w, 0)
   const drawRow = (cells: string[], bold: boolean) => {
@@ -258,7 +259,7 @@ export async function buildPurchasePdf(p: TradePurchase, biz: BusinessBrief | nu
     y += h
   }
   drawRow(cols.map((c) => c.h), true)
-  for (const l of p.lines) drawRow([safePdfText(l.itemName), qtyStr(l.unit, l.qty), safePdfText(l.unit.trim()), pRate(l), sRate(l), rsPdf(lineRollup(l))], false)
+  for (const l of p.lines) drawRow([safePdfText(l.itemName), qtyStr(l.unit, l.qty), safePdfText(l.unit.trim()), ...(prices ? [pRate(l), sRate(l), rsPdf(lineRollup(l))] : [num0.format(lineWeightKg(l))])], false)
   y += 5
 
   // summary
@@ -270,6 +271,7 @@ export async function buildPurchasePdf(p: TradePurchase, biz: BusinessBrief | nu
     text(value, M + W, bold ? 11 : 8.5, { bold, align: 'right' })
     y += bold ? 6 : 4.6
   }
+  if (prices) {
   sumRow('Subtotal (incl. line tax)', rsPdf(s.sumLineMoney))
   if (s.headerDiscountAmount > 0.001) sumRow('Header discount', `- ${rsPdf(s.headerDiscountAmount)}`)
   sumRow('Net after discount', rsPdf(s.afterHeader))
@@ -280,6 +282,7 @@ export async function buildPurchasePdf(p: TradePurchase, biz: BusinessBrief | nu
   y += 1.5
   sumRow('FINAL TOTAL', rsPdf(p.totalAmount), true)
   if (mismatch) { ensure(5); y += text('Note: Recomputed total does not match stored total; FINAL TOTAL is the server value.', M + W, 8, { c: muted, align: 'right' }) }
+  }
   y += 4
 
   // footer
@@ -287,7 +290,7 @@ export async function buildPurchasePdf(p: TradePurchase, biz: BusinessBrief | nu
   hline(y, 0.2)
   y += 3
   y += text(`Generated: ${dateTimeFmt(new Date())}`, M, 8.5, { c: muted })
-  y += text(`Amount in words: ${amountInWordsInr(p.totalAmount)}`, M, 9, { maxW: W }) + 0.5
+  if (prices) y += text(`Amount in words: ${amountInWordsInr(p.totalAmount)}`, M, 9, { maxW: W }) + 0.5
   const wl = weightFooterLine(p)
   if (wl) y += text(wl, M, 9)
   if (p.invoiceNumber?.trim()) y += text(`Reference: ${safePdfText(p.invoiceNumber)}`, M, 8.5, { c: muted })
@@ -351,6 +354,38 @@ function printBlob(blob: Blob, filename: string): PdfActionResult {
   document.body.appendChild(frame)
   setTimeout(() => { frame.remove(); URL.revokeObjectURL(url) }, 180_000)
   return { ok: true, message: 'Print dialog opened' }
+}
+
+/** The number as wa.me wants it. Ten digits are an Indian mobile number. */
+export function waNumber(phone: string | null | undefined): string {
+  const d = (phone ?? '').replace(/\D/g, '').replace(/^00/, '').replace(/^0(?=\d{10}$)/, '')
+  return d.length === 10 ? (/^[6-9]/.test(d) ? `91${d}` : '') : d.length >= 11 && d.length <= 15 ? d : ''
+}
+const ready = new Map<string, File>() // made once: a phone allows sharing only right after a tap, and making the PDF can take longer
+/** Phone: its share screen, with the PDF. Computer: the PDF is saved and WhatsApp opens. */
+export async function sendOnWhatsApp(bid: string, p: TradePurchase, biz: BusinessBrief | null, who: 'supplier' | 'staff'): Promise<PdfActionResult> {
+  const check = validatePurchaseForExport(who === 'staff' ? { ...p, totalAmount: 0 } : p)
+  if (!check.ok) return { ok: false, message: check.message ?? UNABLE.share }
+  const key = `${who}:${bid}:${JSON.stringify(p)}`
+  let file = ready.get(key)
+  if (!file) {
+    const name = buildPurchaseSharePdfFileName(p).replace(/^PO_/, who === 'staff' ? 'ORDER_' : 'PO_')
+    file = new File([(await buildPurchasePdf(p, biz, who === 'supplier')).output('blob')], name, { type: 'application/pdf' })
+    if (ready.size > 5) ready.clear()
+    ready.set(key, file)
+  }
+  const touch = matchMedia('(pointer: coarse)').matches
+  const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean }
+  if (touch && nav.share && nav.canShare?.({ files: [file] })) {
+    try { await nav.share({ files: [file], title: `Order ${p.humanId}` }); return { ok: true, message: '' } } catch (e) {
+      if (e instanceof DOMException && e.name === 'AbortError') return { ok: true, message: '' } // closed without choosing anybody
+      if (e instanceof DOMException && e.name === 'NotAllowedError') return { ok: false, message: 'The PDF is ready. Tap once more.' }
+    }
+  }
+  downloadBlob(file, file.name)
+  const text = encodeURIComponent(`Order ${p.humanId}, ${dateFmt(p.purchaseDate)}`)
+  window.open(`https://wa.me/${who === 'supplier' ? waNumber(p.supplierPhone) : ''}?text=${text}`, '_blank', 'noopener')
+  return { ok: true, message: 'The PDF is saved. Add it to the chat in WhatsApp.' }
 }
 
 /* ---- purchase_export_service.dart ---- */

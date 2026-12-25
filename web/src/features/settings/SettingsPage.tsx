@@ -77,6 +77,7 @@ export default function SettingsPage() {
         <Group title="Business">
           <div className="flex min-h-16 items-center px-4 py-3"><Words title={business?.name ?? 'No business selected'} sub={`You are the ${role || 'user'} here`} /></div>
           <Nav to={staffRole ? '/settings/business?readonly=1' : '/settings/business'} title="Purchase order / business profile" sub={staffRole ? 'View GSTIN, address, phone (read-only)' : 'GSTIN, address, phone for purchase order PDFs'} />
+          {isOwner && <Nav to="/settings/credentials" title="Connections" sub="WhatsApp for new orders, keys and tests" />}
           {canUsers && <Nav to="/settings/users" title="Users & roles" sub="Add, change the role, block, delete, new password" />}
           {canUsers && <Nav to="/home/activity" title="Everyone’s activity" sub="Who did what, and when" />}
         </Group>)
