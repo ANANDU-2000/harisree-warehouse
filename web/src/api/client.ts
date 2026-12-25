@@ -60,7 +60,7 @@ async function refreshTokens(): Promise<RefreshResult> {
         body: JSON.stringify({ refresh_token: refresh }),
       })
       // Only a clear "this sign-in is not valid" ends the session; a busy or restarting server must not.
-      if (!res.ok) return res.status >= 500 || res.status === 429 || res.status === 408 ? 'network' : 'rejected'
+      if (!res.ok) return [400, 401, 403, 422].includes(res.status) ? 'rejected' : 'network'
       const data = (await res.json()) as { access_token: string; refresh_token: string }
       tokenStore.set(data.access_token, data.refresh_token)
       return 'ok'
@@ -102,6 +102,8 @@ export async function api<T>(path: string, opts: ApiOptions = {}): Promise<T> {
   } catch (e) { resultListener?.(opts.method, path, e); throw e }
 }
 async function call<T>(path: string, opts: ApiOptions, retried = false): Promise<T> {
+  // Just opened: sign in first, instead of asking, being refused and asking again over a slow line.
+  if (!opts.anonymous && !retried && !tokenStore.access() && tokenStore.refresh() && (await refreshTokens()) === 'network') throw new ApiError(0, null)
   const headers: Record<string, string> = { Accept: 'application/json', ...APP_HEADERS, ...opts.headers }
   const isForm = typeof FormData !== 'undefined' && opts.body instanceof FormData
   if (opts.body !== undefined && !isForm) headers['Content-Type'] = 'application/json'

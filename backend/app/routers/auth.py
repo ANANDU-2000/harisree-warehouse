@@ -6,7 +6,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import delete, or_, select
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import Settings, get_settings
@@ -439,8 +439,12 @@ async def _consume_refresh_jti(db: AsyncSession, user: User, jti: str | None) ->
     if prior is None:
         db.add(UsedRefreshToken(jti=jti, user_id=user.id, used_at=now))
         keep = timedelta(days=get_settings().jwt_refresh_ttl_days + 1)
-        await db.execute(delete(UsedRefreshToken).where(UsedRefreshToken.used_at < now - keep))
-        await db.commit()
+        try:
+            await db.execute(delete(UsedRefreshToken).where(UsedRefreshToken.used_at < now - keep))
+            await db.commit()
+        except IntegrityError:  # two tabs in the same moment: the other one was written first
+            await db.rollback()
+            await db.refresh(user)
         return
     used_at = prior.used_at if prior.used_at.tzinfo else prior.used_at.replace(tzinfo=timezone.utc)
     if now - used_at <= _REFRESH_REUSE_GRACE:
