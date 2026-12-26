@@ -74,8 +74,12 @@ export function Sheet({
     el.addEventListener('focusin', onFocus)
     return () => { vv.removeEventListener('resize', sync); vv.removeEventListener('scroll', sync); el.removeEventListener('focusin', onFocus); setKb({ lift: 0, h: 0 }) }
   }, [open, phone])
+  // With the keyboard up, the home-indicator inset sits under the keyboard: drop it and tighten the footer,
+  // so the buttons sit right above the keyboard and the form keeps its room.
+  const kbOpen = phone && kb.lift > 60
   return (
     <dialog
+      data-keyboard={kbOpen ? 'open' : undefined}
       ref={ref}
       onClose={onClose}
       // Esc / Android back: ask the owner first, so a form can offer "keep editing" without vanishing.
@@ -101,7 +105,7 @@ export function Sheet({
             </div>
           </header>
           <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto"><div className="mx-auto w-full max-w-2xl px-4 py-5">{children}</div></div>
-          {footer && <div className="border-t border-border pb-[env(safe-area-inset-bottom)]"><div className="btn-fill mx-auto w-full max-w-2xl p-4">{footer}</div></div>}
+          {footer && <div data-testid="sheet-footer" className={clsx('border-t border-border', !kbOpen && 'pb-[env(safe-area-inset-bottom)]')}><div className={clsx('btn-fill mx-auto w-full max-w-2xl', kbOpen ? 'px-4 py-2' : 'p-4')}>{footer}</div></div>}
         </div>
       )}
       {open && !full && (
@@ -116,7 +120,7 @@ export function Sheet({
           </div>
           </div>
           <div className="flex-1 overflow-y-auto px-4 pb-4">{children}</div>
-          {footer && <div className="sheet-foot border-t border-border p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">{footer}</div>}
+          {footer && <div data-testid="sheet-footer" className={clsx('sheet-foot border-t border-border', kbOpen ? 'px-4 py-2' : 'p-4 pb-[max(1rem,env(safe-area-inset-bottom))]')}>{footer}</div>}
         </div>
       )}
     </dialog>
