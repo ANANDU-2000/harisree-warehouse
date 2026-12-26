@@ -7,6 +7,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router'
 import { useBusinessId, useHasOwnerDashboard, useIsStaff, useSession } from '@/auth/session'
 import { TellOwner } from './TellOwner'
+import { useGoBack } from '@/shell/titleHooks'
 import { ItemStockCard } from '@/features/stock/ItemStockCard'
 import { formatStockQtyNumber, type Obj } from '@/features/stock/stockList'
 import { useItemCard } from '@/features/stock/stockUpdate'
@@ -333,6 +334,7 @@ export default function ItemDetailPage() {
   const isStaff = useIsStaff()
   const isOwner = useHasOwnerDashboard()
   const navigate = useNavigate()
+  const goBack = useGoBack(isStaff ? '/staff/stock' : '/stock')
   const bizName = useSession((s) => s.business?.name ?? '')
   const [params] = useSearchParams()
   const tabs = itemDetailTabsForRole(isStaff)
@@ -383,12 +385,12 @@ export default function ItemDetailPage() {
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-3 pb-6" data-testid="item-detail">
       <header className="sticky top-0 z-20 -mx-4 -mt-2 flex min-h-14 items-center gap-1 border-b border-border bg-card px-1 py-1 tablet:static tablet:m-0 tablet:min-h-0 tablet:border-0 tablet:bg-transparent tablet:p-0">
-          <button type="button" aria-label="Back" className="grid size-11 shrink-0 place-items-center rounded-full hover:bg-surface2 tablet:hidden" onClick={() => void navigate(-1)}><ArrowLeft className="size-5" strokeWidth={1.75} /></button>
+          <button type="button" aria-label="Back" className="grid size-11 shrink-0 place-items-center rounded-full hover:bg-surface2 tablet:hidden" onClick={goBack}><ArrowLeft className="size-5" strokeWidth={1.75} /></button>
           <div className="min-w-0 flex-1">
             <h1 data-testid="item-detail-title" className="line-clamp-3 text-base leading-tight font-bold break-words text-text tablet:sr-only">{name}</h1>
             <p className="truncate text-xs text-muted tablet:text-sm">{categoryLabel || 'Item'}</p>
           </div>
-          <LinkBtn onClick={() => void navigate(`/catalog/item/${itemId}/edit`)}>Edit</LinkBtn>
+          <LinkBtn onClick={() => void navigate(`/catalog/item/${itemId}/edit`, { state: { fromItem: true } })}>Edit</LinkBtn>
           <button type="button" aria-label="More" className="grid size-11 shrink-0 place-items-center rounded-full hover:bg-surface2" onClick={() => setMore(true)}><MoreVertical className="size-5" strokeWidth={1.75} /></button>
           <GuideButton topic="item" className="grid size-11 shrink-0 place-items-center rounded-full text-body active:bg-surface2 tablet:hidden" />
       </header>

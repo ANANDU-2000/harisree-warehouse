@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, ChevronDown, RefreshCw, Trash2, Pencil } from '@/ui/icons'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
+import { useGoBack } from '@/shell/titleHooks'
 import { api, ApiError, bizPath } from '@/api/client'
 import { useBusinessId } from '@/auth/session'
 import { deleteTradePurchase } from '@/features/purchase/api'
@@ -34,6 +35,7 @@ export default function ItemHistoryPage() {
   const { itemId = '' } = useParams()
   const bid = useBusinessId()
   const navigate = useNavigate()
+  const goBack = useGoBack()
   const qc = useQueryClient()
   const [st, setSt] = useState<LedgerState>(INITIAL)
   const [typing, setTyping] = useState('')
@@ -101,7 +103,7 @@ export default function ItemHistoryPage() {
   return (
     <div className="mx-auto w-full max-w-3xl" data-testid="item-history">
       <header className="flex items-center gap-2 pb-3">
-        <button type="button" aria-label="Back" className="grid size-10 place-items-center rounded-full hover:bg-surface2" onClick={() => void navigate(-1)}><ArrowLeft className="size-5" /></button>
+        <button type="button" aria-label="Back" className="grid size-10 place-items-center rounded-full hover:bg-surface2" onClick={goBack}><ArrowLeft className="size-5" /></button>
         <h1 className="flex-1 truncate text-[1.375rem] font-bold text-text">Item history</h1>
         <button type="button" aria-label="Refresh" disabled={st.loadingInitial} className="grid size-10 place-items-center rounded-full hover:bg-surface2 disabled:opacity-40" onClick={() => void load(true)}><RefreshCw className="size-5" /></button>
       </header>

@@ -5,6 +5,7 @@ import { clsx } from 'clsx'
 import { ArrowLeft, FileText, Pencil, RefreshCw } from '@/ui/icons'
 import { useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
+import { useGoBack } from '@/shell/titleHooks'
 import { api, ApiError, bizPath } from '@/api/client'
 import { useBusinessId, useSession } from '@/auth/session'
 import { deleteTradePurchase, listTradePurchases } from '@/features/purchase/api'
@@ -41,6 +42,7 @@ export default function ItemLedgerPage() {
   const { itemId = '' } = useParams()
   const bid = useBusinessId()
   const navigate = useNavigate()
+  const goBack = useGoBack()
   const qc = useQueryClient()
   const bizName = useSession((s) => s.business?.name ?? '')
   const init = chipRange('This Month')
@@ -145,7 +147,7 @@ export default function ItemLedgerPage() {
   return (
     <div className="mx-auto w-full max-w-3xl pb-6" data-testid="item-ledger-page">
       <header className="flex items-center gap-1">
-        <button type="button" aria-label="Back" className="grid size-10 place-items-center rounded-full hover:bg-surface2" onClick={() => void navigate(-1)}><ArrowLeft className="size-5" /></button>
+        <button type="button" aria-label="Back" className="grid size-10 place-items-center rounded-full hover:bg-surface2" onClick={goBack}><ArrowLeft className="size-5" /></button>
         <h1 className="min-w-0 flex-1 truncate text-lg font-extrabold text-text">Item ledger</h1>
         <button type="button" aria-label="Item details" title="Item details" className="grid size-10 place-items-center rounded-full hover:bg-surface2" onClick={() => void navigate(`/catalog/item/${itemId}`)}><Pencil className="size-5" /></button>
         <button type="button" aria-label="Share statement PDF" title="Share statement PDF" disabled={q.isLoading || !data.length || pdfBusy} className="grid size-10 place-items-center rounded-full hover:bg-surface2 disabled:opacity-40" onClick={sharePdf}><FileText className="size-5" /></button>

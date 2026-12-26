@@ -1,7 +1,8 @@
 /** Ports of catalog_item_create_page.dart (core) and item_edit_page.dart + catalog_item_defaults_edit_form.dart. */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import { useNavigate, useParams, useSearchParams } from 'react-router'
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
+import { hasHistory } from '@/shell/titleHooks'
 import { api, bizPath } from '@/api/client'
 import { useBusinessId } from '@/auth/session'
 import { BackBtn } from '@/features/contacts/BackBtn'
@@ -143,10 +144,11 @@ export function ItemEditPage() {
   const bid = useBusinessId()
   const qc = useQueryClient()
   const nav = useNavigate()
+  const fromItem = (useLocation().state as { fromItem?: boolean } | null)?.fromItem === true
   const item = useQuery({ queryKey: ['catalog', bid, 'item', itemId], enabled: !!bid && !!itemId, queryFn: () => api<Row>(bizPath(bid, `/catalog-items/${itemId}`)) })
   if (item.isLoading) return <SkeletonList rows={6} />
   if (item.isError || !item.data) return <ErrorState message="Could not load item" onRetry={() => void item.refetch()} />
-  return <EditForm key={itemId} item={item.data} onSaved={() => { void qc.invalidateQueries({ queryKey: ['catalog', bid] }); void qc.invalidateQueries({ queryKey: catalogKeys.items(bid) }); void qc.invalidateQueries({ queryKey: ['stock'] }); nav(`/catalog/item/${itemId}`, { replace: true }) }} itemId={itemId} />
+  return <EditForm key={itemId} item={item.data} onSaved={() => { void qc.invalidateQueries({ queryKey: ['catalog', bid] }); void qc.invalidateQueries({ queryKey: catalogKeys.items(bid) }); void qc.invalidateQueries({ queryKey: ['stock'] }); if (fromItem && hasHistory()) void nav(-1); else void nav(`/catalog/item/${itemId}`, { replace: true }) }} itemId={itemId} />
 }
 
 function EditForm({ item, itemId, onSaved }: { item: Row; itemId: string; onSaved: () => void }) {
@@ -180,7 +182,7 @@ function EditForm({ item, itemId, onSaved }: { item: Row; itemId: string; onSave
   })
   return (
     <div data-testid="item-edit-page">
-      <PageHeader title="Edit item" back={<BackBtn to={`/catalog/item/${itemId}`} />} />
+      <PageHeader title="Edit item" back={<BackBtn history to={`/catalog/item/${itemId}`} />} />
       <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); const v = validateDefaults({ unit, name, code, kg }); setErrs(v); if (!v.name && !v.kg) save.mutate() }}>
         <FormSection title="Item identity">
         <Input label="Item name" value={name} onChange={(e) => setName(e.target.value)} error={errs.name} />

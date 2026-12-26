@@ -2,6 +2,7 @@
 import { ArrowLeft, History, RefreshCw } from '@/ui/icons'
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
+import { hasHistory } from '@/shell/titleHooks'
 import { useBusinessId } from '@/auth/session'
 import { Button, Skeleton } from '@/ui'
 import type { HomeActivityItem } from './activityFeed'
@@ -15,7 +16,7 @@ export default function HomeActivityPage() {
   const q = useWarehouseActivity(bid, { full: true })
   const [sheet, setSheet] = useState<HomeActivityItem | null>(null)
   const items = q.data
-  const back = () => (window.history.length > 1 ? void navigate(-1) : void navigate('/home'))
+  const back = () => (hasHistory() ? void navigate(-1) : void navigate('/home'))
 
   return (
     <div className="mx-auto flex w-full max-w-[1100px] flex-col gap-2" data-testid="home-activity-page">

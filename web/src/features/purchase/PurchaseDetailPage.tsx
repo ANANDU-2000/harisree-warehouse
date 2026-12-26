@@ -7,6 +7,7 @@ import {
 } from '@/ui/icons'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useNavigate, useParams } from 'react-router'
+import { hasHistory } from '@/shell/titleHooks'
 import { ApiError } from '@/api/client'
 import { useBusinessId, useIsStaff, usePermission, useSession } from '@/auth/session'
 import { friendlyApiError } from '@/lib/friendlyApiError'
@@ -78,7 +79,7 @@ export function PurchaseDetailView({ purchaseId, seed, embedded = false }: { pur
   const hideFinancials = isStaffShell
   const q = usePurchaseDetail(purchaseId)
   const backRoute = isStaffShell ? '/staff/purchase-history' : '/purchase'
-  const back = () => (window.history.length > 1 && !embedded ? void navigate(-1) : void navigate(backRoute))
+  const back = () => (hasHistory() && !embedded ? void navigate(-1) : void navigate(backRoute))
   const seedOk = !!seed && seed.id === purchaseId
   const [slow, setSlow] = useState(false)
   const handled = useRef(false)

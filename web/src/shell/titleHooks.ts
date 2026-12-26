@@ -1,4 +1,6 @@
 import { useEffect, useState, type RefObject } from 'react'
+import { useLocation, useNavigate } from 'react-router'
+import { useIsStaff } from '@/auth/session'
 
 /** Reads the first <h1> inside `ref` (the page's own title, kept sr-only) so the top bar is the only visible title. */
 export function usePageH1(ref: RefObject<HTMLElement | null>, key: string): string {
@@ -29,4 +31,13 @@ export function parentPath(loc: string, home: string): string {
 export function hasHistory(): boolean {
   const idx = (window.history.state as { idx?: number } | null)?.idx
   return typeof idx === 'number' && idx > 0
+}
+
+/** Back for a page's own header: the previous in-app page when there is one, otherwise the parent page.
+ *  A bare navigate(-1) does nothing when the page was opened first (reload, home-screen app, link, scan). */
+export function useGoBack(fallback?: string): () => void {
+  const nav = useNavigate()
+  const { pathname } = useLocation()
+  const home = useIsStaff() ? '/staff/home' : '/home'
+  return () => { if (hasHistory()) void nav(-1); else void nav(fallback ?? parentPath(pathname, home), { replace: true }) }
 }

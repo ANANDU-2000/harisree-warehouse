@@ -2,6 +2,7 @@
 import { ArrowLeft } from '@/ui/icons'
 import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
+import { hasHistory } from '@/shell/titleHooks'
 import { useBusinessId } from '@/auth/session'
 import { SearchField, Skeleton } from '@/ui'
 import { BREAKDOWN_LABEL, breakdownTabFromQuery, buildBreakdown, totalsLine } from './breakdown'
@@ -19,7 +20,7 @@ export default function HomeBreakdownPage() {
   const [text, setText] = useState('')
   const [applied, setApplied] = useState('')
   useEffect(() => { const t = setTimeout(() => setApplied(text), 300); return () => clearTimeout(t) }, [text])
-  const back = () => (window.history.length > 1 ? void navigate(-1) : void navigate('/home'))
+  const back = () => (hasHistory() ? void navigate(-1) : void navigate('/home'))
   const data = overview.data ? buildBreakdown(overview.data, tab, applied) : null
   const searchable = tab !== 'category'
 

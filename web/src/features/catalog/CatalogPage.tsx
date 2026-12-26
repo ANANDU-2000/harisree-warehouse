@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, ChevronRight, Package, Plus, QrCode, Shapes } from '@/ui/icons'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router'
+import { useGoBack } from '@/shell/titleHooks'
 import { useBusinessId } from '@/auth/session'
 import { friendlyApiError } from '@/lib/friendlyApiError'
 import { catalogFuzzyRank } from '@/lib/fuzzy'
@@ -19,6 +20,7 @@ function Hi({ text, q }: { text: string; q: string }) {
 export default function CatalogPage() {
   const bid = useBusinessId()
   const navigate = useNavigate()
+  const goBack = useGoBack()
   const qc = useQueryClient()
   const cats = useItemCategories()
   const items = useCatalogItems()
@@ -88,7 +90,7 @@ export default function CatalogPage() {
   return (
     <div className="mx-auto w-full max-w-5xl pb-24" data-testid="catalog-page">
       <header className="flex items-center gap-1 pb-2">
-        <button type="button" aria-label="Back" className="grid size-10 place-items-center rounded-full hover:bg-surface2" onClick={() => void navigate(-1)}><ArrowLeft className="size-5" /></button>
+        <button type="button" aria-label="Back" className="grid size-10 place-items-center rounded-full hover:bg-surface2" onClick={goBack}><ArrowLeft className="size-5" /></button>
         <h1 className="min-w-0 flex-1 text-xl font-extrabold text-text">Catalog</h1>
       </header>
       <div className="flex items-center gap-2">
