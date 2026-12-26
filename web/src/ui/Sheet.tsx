@@ -68,7 +68,8 @@ export function Sheet({
     vv.addEventListener('scroll', sync)
     const onFocus = (e: FocusEvent) => {
       const t = e.target as HTMLElement | null
-      if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) setTimeout(() => t.scrollIntoView({ block: 'center', behavior: 'smooth' }), 250)
+      // A typeahead goes to the top, so its suggestion list has the room under it.
+      if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) setTimeout(() => t.scrollIntoView({ block: t.getAttribute('role') === 'combobox' ? 'start' : 'center', behavior: 'smooth' }), 250)
     }
     el.addEventListener('focusin', onFocus)
     return () => { vv.removeEventListener('resize', sync); vv.removeEventListener('scroll', sync); el.removeEventListener('focusin', onFocus); setKb({ lift: 0, h: 0 }) }
